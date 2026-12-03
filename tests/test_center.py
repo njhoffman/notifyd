@@ -90,7 +90,7 @@ def test_volume_without_pactl(monkeypatch, tmp_path):
     assert volume.set_volume(50) is None
 
 
-CENTER_SCRIPT = r"""
+CENTER_PRELUDE = r"""
 import io, sys, time
 sys.path.insert(0, sys.argv[1])
 from notifyd.config import load_config
@@ -145,6 +145,12 @@ manager = Manager(config, log, FakeScheduler())
 renderer = GtkRenderer(manager, log)
 manager.renderer = renderer
 center = renderer.center
+"""
+
+# the center under Xvfb in three parts, each in its own process (GTK and the center from scratch), so
+# none comes near its timeout on a busy machine; they share one Xvfb
+CENTER_PARTS = {
+    'picker-volume-grab': r"""
 center.toggle('show')
 
 picker, = widgets(center.window, Gtk.ComboBoxText)
@@ -200,7 +206,8 @@ assert builds == []
 center.toggle('show')
 assert builds == [1]
 center.hide()
-
+""",
+    'history-cards': r"""
 # history: the newest center.cards, then a button for more, back to the cap once hidden
 manager.config.settings['center']['cards'] = 5
 for i in range(12):
@@ -218,7 +225,8 @@ center.hide()
 center.toggle('show')
 assert len(history_cards()) == 5 + len(manager.listing())
 center.hide()
-
+""",
+    'now-playing-and-art': r"""
 # the now-playing text: one line each, cut with an ellipsis instead of wrapped
 row = center.player_row({'name': 'x', 'player': 'spotify', 'status': 'Playing', 'art': '',
                          'title': 'Resistance ' * 6, 'artist': 'Muse', 'album': 'The Resistance'})
@@ -239,10 +247,12 @@ class Art(http.server.BaseHTTPRequestHandler):
         self.wfile.write(PNG)
     def log_message(self, *a): pass
 httpd = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Art)
-threading.Thread(target=httpd.serve_forever, daemon=True).start()
+threading.Thread(target=httpd.serve_forever, kwargs={'poll_interval': 0.05}, daemon=True).start()
 url = f'http://127.0.0.1:{httpd.server_address[1]}/cover.png'
 playing = {'name': 'x', 'player': 'spotify', 'status': 'Playing', 'art': url, 'title': 't', 'artist': '', 'album': ''}
 row = center.player_row(playing)
+center.toggle('show')                            # builds the window the row is packed into
+center.hide()
 center.window.get_child().pack_start(row, False, False, 0)   # attached, as in a real panel
 slot = row.get_children()[0]
 assert not slot.get_children()
@@ -266,29 +276,47 @@ log.emit('reload')                               # a config change rebuilds it
 center.toggle('show')
 assert not widgets(center.window, Gtk.Scale)
 assert not widgets(center.window, Gtk.ComboBoxText)
-print('ok')
-"""
+""",
+}
 
 
-@pytest.mark.skipif(not shutil.which('Xvfb'), reason='needs Xvfb')
-def test_center_mode_picker_volume_row_and_grab_leave(pactl):
+@pytest.fixture(scope='module')
+def center_display():
+    if not shutil.which('Xvfb'):
+        pytest.skip('needs Xvfb')
     display = f':{90 + os.getpid() % 9}'
     xvfb = subprocess.Popen(['Xvfb', display, '-screen', '0', '1280x720x24'], stdout=subprocess.DEVNULL,
                             stderr=subprocess.DEVNULL)
     try:
         wait_for_xvfb(display)
-        result = subprocess.run([sys.executable, '-c', CENTER_SCRIPT, str(ROOT / 'src'), str(ROOT / 'tests'),
-                                 str(pactl)],
-                                env={**os.environ, 'DISPLAY': display, 'GIO_USE_VFS': 'local',
-                                     'DBUS_SESSION_BUS_ADDRESS': 'disabled:', 'XDG_CACHE_HOME': str(pactl / 'cache')},
-                                capture_output=True, text=True, timeout=30, check=False)
-        assert result.returncode == 0, result.stderr
-        assert result.stdout.strip() == 'ok'
-        changes = [line for line in log_lines(pactl) if line.startswith('set-')]
-        assert changes == ['set-sink-volume @DEFAULT_SINK@ 30%', 'set-sink-mute @DEFAULT_SINK@ toggle'], changes
+        yield display
     finally:
         xvfb.terminate()
         xvfb.wait(5)
+
+
+def run_center(display, pactl, part):
+    script = CENTER_PRELUDE + CENTER_PARTS[part] + "\nprint('ok')\n"
+    result = subprocess.run([sys.executable, '-c', script, str(ROOT / 'src'), str(ROOT / 'tests'), str(pactl)],
+                            env={**os.environ, 'DISPLAY': display, 'GIO_USE_VFS': 'local',
+                                 'DBUS_SESSION_BUS_ADDRESS': 'disabled:', 'XDG_CACHE_HOME': str(pactl / 'cache')},
+                            capture_output=True, text=True, timeout=30, check=False)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == 'ok'
+
+
+def test_center_mode_picker_volume_row_and_grab_leave(center_display, pactl):
+    run_center(center_display, pactl, 'picker-volume-grab')
+    changes = [line for line in log_lines(pactl) if line.startswith('set-')]
+    assert changes == ['set-sink-volume @DEFAULT_SINK@ 30%', 'set-sink-mute @DEFAULT_SINK@ toggle'], changes
+
+
+def test_center_history_cards_and_show_more(center_display, pactl):
+    run_center(center_display, pactl, 'history-cards')
+
+
+def test_center_now_playing_text_and_cover_art(center_display, pactl):
+    run_center(center_display, pactl, 'now-playing-and-art')
 
 
 KEYS_SCRIPT = r"""

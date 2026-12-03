@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.54.1] - 2026-12-02
+
+### Fixed
+
+- The test suite's center test no longer times out on a busy machine: it is three tests (mode picker,
+  volume and grab; history cards; now-playing text and cover art), each well inside its timeout.
+
 ## [0.54.0] - 2026-12-02
 
 ### Added

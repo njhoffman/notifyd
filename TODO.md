@@ -10,15 +10,6 @@ center after popups + history) are under Completed.
 
 Reviewed: 2026-11-27
 
-## 20. Tests
-
-- [ ] **Center test runs at its timeout.** (p2) [test] `test_center_mode_picker_volume_row_and_grab_leave`
-      (tests/test_center.py:280) runs one GTK script under a 30 s subprocess timeout and takes 25-27 s
-      alone, so it times out whenever the machine is busy (seen 2026-12-02, also on the tree before
-      0.53.0). Split the script (picker/volume, history cards, cover art) into separate runs, or cut
-      its waits (the 3 s `rebuilt`/`wait_for` ceilings, the 300 ms spins); raising the timeout alone
-      only hides how slow it is.
-
 ## Completed
 
 ### 1. Decisions (completed 2026-11-10)
@@ -689,3 +680,14 @@ Found in a review on 2026-11-26 of the code and of dunst, deadd, mako, swaync an
       not restart them; popups only, still at 100; `--highlight` recolors; `notifyd check` warns.
 - [x] **Bar styles in the demo.** (p3) [docs] `tools/demo.sh --section progress` shows a gradient,
       shimmer, flow and pulse bar from `examples/demo.yaml` rules.
+
+### 20. Tests (completed 2026-12-02)
+
+- [x] **Center test runs at its timeout.** (p2) [test] `test_center_mode_picker_volume_row_and_grab_leave`
+      (tests/test_center.py:280) runs one GTK script under a 30 s subprocess timeout and takes 25-27 s
+      alone, so it times out whenever the machine is busy (seen 2026-12-02, also on the tree before
+      0.53.0). Split the script (picker/volume, history cards, cover art) into separate runs, or cut
+      its waits (the 3 s `rebuilt`/`wait_for` ceilings, the 300 ms spins); raising the timeout alone
+      only hides how slow it is. Done: three tests (picker/volume/grab, history cards, now-playing
+      and cover art) on one shared Xvfb, 10-13 s each at load 63, and the art server polls every
+      50 ms (its shutdown took 1.6 s).
