@@ -216,6 +216,42 @@ def test_notifyd_send_quits_on_the_first_action_of_a_resident_one(bus, daemon):
     assert [n['id'] for n in json.loads(run(bus, 'ctl', 'list', '--json').stdout)] == [int(nid)]   # still open
 
 
+def test_send_no_wait_then_listen_and_keep_actions(bus, daemon):
+    daemon('', '--renderer', 'none')
+    # --no-wait: the actions go out and it returns at once, with the id
+    nid = subprocess.run([*NOTIFYD_SEND, '-p', '--no-wait', '-A', 'stop=Stop', 'Tests', 'starting'],
+                         env=bus, capture_output=True, text=True, check=True, timeout=10).stdout.strip()
+    listener = subprocess.Popen([*NOTIFYD_SEND, '--listen', nid, '--dont-quit-on-action'], env=bus,
+                                stdout=subprocess.PIPE, text=True)
+
+    def actions():
+        return [n['actions'] for n in json.loads(run(bus, 'ctl', 'list', '--json').stdout) if n['id'] == int(nid)]
+    # updates in place keep the button without sending it, and never block
+    for done in (40, 80):
+        subprocess.run([*NOTIFYD_SEND, '-r', nid, '--keep-actions', '--progress', str(done), 'Tests', f'{done}%'],
+                       env=bus, check=True, timeout=10)
+        assert actions() == [['stop']]
+    assert listener.poll() is None                         # replaced, not closed: still listening
+    run(bus, 'ctl', 'action', nid, 'stop')                 # not resident: the action also dismisses it
+    assert listener.wait(10) == 0 and listener.stdout.read().strip() == 'stop'
+
+
+def test_send_listen_quits_on_the_first_action_and_knows_unknown_ids(bus, daemon):
+    daemon('', '--renderer', 'none')
+    nid = subprocess.run([*NOTIFYD_SEND, '-p', '--no-wait', '--resident', '-A', 'a=A', 'R'], env=bus,
+                         capture_output=True, text=True, check=True, timeout=10).stdout.strip()
+    listener = subprocess.Popen([*NOTIFYD_SEND, '--listen', nid], env=bus, stdout=subprocess.PIPE, text=True)
+    # resident, so the action can be chosen again until the listener (subscribing meanwhile) has seen it
+    assert wait_until(lambda: run(bus, 'ctl', 'action', nid, 'a') and listener.poll() is not None, timeout=15)
+    assert listener.returncode == 0 and listener.stdout.read().strip() == 'a'
+    missing = subprocess.run([*NOTIFYD_SEND, '--listen', '4242'], env=bus, capture_output=True, text=True,
+                             timeout=10)
+    assert missing.returncode == 1 and 'no open notification 4242' in missing.stderr
+    for bad in (['--listen', nid, 'text'], ['--listen', nid, '--close', nid], ['-w', '--no-wait', 'x']):
+        result = subprocess.run([*NOTIFYD_SEND, *bad], env=bus, capture_output=True, text=True, timeout=10)
+        assert result.returncode == 2, (bad, result.stderr)
+
+
 def test_deadd_control_messages(bus, daemon, tmp_path):
     daemon('', '--renderer', 'none')
 

@@ -8,8 +8,10 @@ the text, --dontQuitOnAction, --close). On top, flags for hints that otherwise n
   --image PATH|ICON     image-path hint (a file:// URI, which deadd needs, or an icon name)
   --progress N          value hint: a progress bar at N percent
   --title-end MARKUP    x-notifyd-title-end: drawn at the right of the title (notifyd only)
+  --keep-actions        x-notifyd-keep-actions: a replace that sends no actions keeps the old ones (notifyd only)
   --desktop-entry, --sound-name, --sound-file, --suppress-sound, --resident, --fg, --bg, --frame, --highlight
-With actions it waits and prints the key of the action chosen, then exits (as notify-send does).
+With actions it waits and prints the key of the action chosen, then exits (as notify-send does);
+--no-wait sends them and returns, and --listen ID waits on a notification already sent.
 """
 
 import argparse
@@ -29,6 +31,7 @@ from notifyd import __version__
 BUS_NAME = 'org.freedesktop.Notifications'
 OBJECT_PATH = '/org/freedesktop/Notifications'
 IFACE = 'org.freedesktop.Notifications'
+CONTROL_NAME = CONTROL_IFACE = 'io.github.njhoffman.Notifyd'      # notifyd's own, as in notifyd.server
 URGENCIES = {'low': 0, 'normal': 1, 'critical': 2}
 HINT_TYPES = {'int': 'i', 'double': 'd', 'string': 's', 'byte': 'y', 'boolean': 'b', 'bool': 'b', 'variant': 'v'}
 # flag dest -> (hint, how): 's' a string, 'path' an absolute path, 'b' true when given
@@ -40,6 +43,7 @@ FLAG_HINTS = {
     'suppress_sound': ('suppress-sound', 'b'),
     'resident': ('resident', 'b'),
     'action_icons': ('action-icons', 'b'),
+    'keep_actions': ('x-notifyd-keep-actions', 'b'),
     'fg': ('fgcolor', 's'),
     'bg': ('bgcolor', 's'),
     'frame': ('frcolor', 's'),
@@ -211,6 +215,8 @@ EPILOG = """examples:
   {prog} -A 'change=Change layout' -A keep=Keep 'Monitors changed'   # prints the key chosen
   {prog} 'Monitors changed' --action change:Change keep:Keep          # notify-send.py's form
   {prog} --replace-name backup 'Backup' 'running...'; {prog} --replace-name backup 'Backup' 'done'
+  id=$({prog} -p --no-wait -A stop=Stop 'Tests' 'running'); {prog} --listen "$id" &   # prints stop if chosen
+  {prog} -r "$id" --keep-actions --progress 40 'Tests' '40 of 100'                  # the Stop button stays
   {prog} --title-end '★ 4.5' --image ~/cover.jpg -a MPD 'Song' 'Artist\\nAlbum'
   {prog} --fg '#ffffff' --bg '#5a1d1d' --frame '#ff5555' 'Disk full' '/home at 99%'
 
@@ -260,6 +266,8 @@ def build_parser(prog='notifyd send', standalone=False):
     hints.add_argument('--resident', action='store_true', help='stays open after an action is chosen')
     hints.add_argument('--action-icons', action='store_true',
                        help='each action NAME is an icon name, drawn instead of its text (the text is its tooltip)')
+    hints.add_argument('--keep-actions', action='store_true',
+                       help='replacing (-r) without actions keeps the old notification\'s buttons (notifyd only)')
     hints.add_argument('--fg', default=None, metavar='COLOR', help='text color of this notification (fgcolor)')
     hints.add_argument('--bg', default=None, metavar='COLOR', help='background of this notification (bgcolor)')
     hints.add_argument('--frame', default=None, metavar='COLOR', help='border color of this notification (frcolor)')
@@ -272,6 +280,12 @@ def build_parser(prog='notifyd send', standalone=False):
     acting.add_argument('--dont-quit-on-action', '--dontQuitOnAction', dest='dont_quit', action='store_true',
                         help='after an action, keep waiting (and printing) until it closes')
     acting.add_argument('-w', '--wait', action='store_true', help='wait until it is closed')
+    acting.add_argument('--no-wait', action='store_true',
+                        help='send the actions and return (-p prints the id, --listen ID waits on them)')
+    listen = acting.add_argument('--listen', type=NOTIFICATION_ID, default=None, metavar='ID',
+                                 help='send nothing: print the key of the action chosen on notification ID (each '
+                                      'one until it closes, with --dont-quit-on-action)')
+    listen.complete = 'ids'
     acting.add_argument('-r', '--replace-id', '--replaces-id', dest='replace_id', type=NOTIFICATION_ID, default=0,
                         metavar='ID',
                         help='replace notification ID')
@@ -361,20 +375,36 @@ class Waiter:
             self.gone = True
             self.loop.quit()
 
-    def name_owner(self):
+    def name_owner(self, name=BUS_NAME):
         try:
             return self.connection.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus',
-                                             'GetNameOwner', GLib.Variant('(s)', (BUS_NAME,)),
+                                             'GetNameOwner', GLib.Variant('(s)', (name,)),
                                              GLib.VariantType('(s)'), Gio.DBusCallFlags.NONE, 5000, None).unpack()[0]
         except GLib.Error:
             return None
 
-    def wait(self, nid):
+    def is_open(self, nid):
+        """Whether NID is open, asked of notifyd's own interface when notifyd is the daemon; None when some
+        other daemon is (the spec has no way to ask)."""
+        if self.owner is None or self.owner != self.name_owner(CONTROL_NAME):
+            return None
+        try:
+            listed = self.connection.call_sync(CONTROL_NAME, OBJECT_PATH, CONTROL_IFACE, 'List', None,
+                                               GLib.VariantType('(s)'), Gio.DBusCallFlags.NONE, 5000,
+                                               None).unpack()[0]
+        except GLib.Error:
+            return None
+        return any(entry.get('id') == nid for entry in json.loads(listed))
+
+    def wait(self, nid, listening=False):
         """Until NID closes (or, with quit_on_action, an action is chosen), printing the key of each action
         chosen meanwhile; self.gone when the daemon went away first (it exited or restarted: NID will never
-        close)."""
+        close). LISTENING (NID was sent before): False when notifyd says NID is not open, at once."""
         self.nid = nid
         self.owner = self.name_owner()
+        if listening and self.is_open(nid) is False:
+            self.close_subscriptions()
+            return False
         self.subscriptions.append(self.connection.signal_subscribe(
             'org.freedesktop.DBus', 'org.freedesktop.DBus', 'NameOwnerChanged', '/org/freedesktop/DBus', BUS_NAME,
             Gio.DBusSignalFlags.NONE, self.on_owner_changed))
@@ -384,8 +414,13 @@ class Waiter:
             elif nid not in self.closed:
                 self.loop.run()
         finally:
-            for sub in self.subscriptions:
-                self.connection.signal_unsubscribe(sub)
+            self.close_subscriptions()
+        return True
+
+    def close_subscriptions(self):
+        for sub in self.subscriptions:
+            self.connection.signal_unsubscribe(sub)
+        self.subscriptions = []
 
 
 def bounded_int(low, high, what):
@@ -415,18 +450,24 @@ def main(argv=None, out=None, err=None, prog='notifyd send', standalone=False):
         return 0
     try:
         connection = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        if args.close is not None and args.listen is not None:
+            parser.error('--close and --listen do not go together')
         if args.close is not None:
             call(connection, 'CloseNotification', GLib.Variant('(u)', (args.close,)), None)
             return 0
+        if args.listen is not None:
+            return listen(connection, args, parser, out, err, prog)
         if args.summary is None:
-            parser.error('a summary is required (or --close ID)')
+            parser.error('a summary is required (or --close ID, --listen ID)')
+        if args.no_wait and args.wait:
+            parser.error('--wait and --no-wait do not go together')
         hints = build_hints(args)
         actions = parse_actions(args.action)
         replace_id = args.replace_id
         if args.replace_name and not replace_id:
             replace_id = int(load_ids().get(args.replace_name, 0))
         waiter = None
-        if args.wait or actions:
+        if (args.wait or actions) and not args.no_wait:
             waiter = Waiter(connection, out, quit_on_action=bool(actions) and not args.dont_quit)
         params = GLib.Variant('(susssasa{sv}i)', (args.app_name or 'notifyd-send', replace_id, args.icon,
                                                   unescape(args.summary), unescape(args.body), actions, hints,
@@ -446,6 +487,20 @@ def main(argv=None, out=None, err=None, prog='notifyd send', standalone=False):
         return 2
     except GLib.Error as exc:
         print(f'{prog}: {exc.message}', file=err)
+        return 1
+    return 0
+
+
+def listen(connection, args, parser, out, err, prog):
+    """--listen ID: wait on notification ID's actions, sending nothing."""
+    if args.summary is not None:
+        parser.error('--listen sends nothing: no summary or body')
+    waiter = Waiter(connection, out, quit_on_action=not args.dont_quit)
+    if not waiter.wait(args.listen, listening=True):
+        print(f'{prog}: no open notification {args.listen}', file=err)
+        return 1
+    if waiter.gone:
+        print(f'{prog}: the notification daemon went away', file=err)
         return 1
     return 0
 

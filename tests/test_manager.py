@@ -1259,3 +1259,45 @@ def test_a_preset_switch_restyles_what_is_open(make_manager):
     m.restyle()
     assert m.active[nid].settings['preset'] == 'dracula'
     assert m.active[own].settings['preset'] == 'nord'                 # a rule's preset still wins
+
+
+KEEP = {'x-notifyd-keep-actions': True}
+
+
+def test_a_replace_with_the_keep_actions_hint_keeps_the_senders_actions(make_manager):
+    m, _s, _r, _e, _c, invoked = make_manager(
+        'rules:\n  - match: {app: job}\n    buttons: [{label: Log, run: "true"}]\n')
+    nid = m.notify('job', summary='0%', actions=['stop', 'Stop', 'default', ''], hints={'action-icons': True})
+    again = m.notify('job', replaces_id=nid, summary='40%', hints={**KEEP, 'value': 40})
+    n = m.active[again]
+    assert again == nid and n.summary == '40%'
+    assert n.actions == [('stop', 'Stop'), ('default', ''), ('notifyd-button-0', 'Log')]   # the rule's once
+    assert n.action_icons                                    # it draws them as before
+    # a chain of updates keeps them; one that sends its own actions has those instead
+    m.notify('job', replaces_id=nid, summary='60%', hints=KEEP)
+    assert [k for k, _ in m.active[nid].actions] == ['stop', 'default', 'notifyd-button-0']
+    m.invoke(nid, 'stop')                                    # a kept action signals as the sent one did
+    assert invoked == [(nid, 'stop')]
+    nid = m.notify('job', summary='0%', actions=['stop', 'Stop'])
+    m.notify('job', replaces_id=nid, summary='done', actions=['open', 'Open'], hints=KEEP)
+    assert [k for k, _ in m.active[nid].actions] == ['open', 'notifyd-button-0']
+
+
+def test_keep_actions_needs_the_hint_and_something_to_replace(make_manager):
+    m, *_ = make_manager()
+    nid = m.notify('job', summary='0%', actions=['stop', 'Stop'])
+    m.notify('job', replaces_id=nid, summary='40%')
+    assert m.active[nid].actions == []                       # the spec's replace: without the hint they go
+    m.close(nid)
+    again = m.notify('job', replaces_id=nid, summary='late', hints=KEEP)
+    assert m.active[again].actions == []                     # nothing open to keep them from
+    tagged = m.notify('job', summary='a', actions=['stop', 'Stop'], hints={'x-dunst-stack-tag': 't'})
+    m.notify('job', summary='b', hints={**KEEP, 'x-dunst-stack-tag': 't'})
+    assert m.active[tagged].actions == [('stop', 'Stop')]    # a replace by tag keeps them too
+
+
+def test_kept_actions_go_through_the_new_rules_drops(make_manager):
+    m, *_ = make_manager('rules:\n  - match: {summary: done}\n    actions: {drop: [stop]}\n')
+    nid = m.notify('job', summary='running', actions=['stop', 'Stop', 'log', 'Log'])
+    m.notify('job', replaces_id=nid, summary='done', hints=KEEP)
+    assert m.active[nid].actions == [('log', 'Log')]

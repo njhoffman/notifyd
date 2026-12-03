@@ -10,6 +10,15 @@ center after popups + history) are under Completed.
 
 Reviewed: 2026-11-27
 
+## 20. Tests
+
+- [ ] **Center test runs at its timeout.** (p2) [test] `test_center_mode_picker_volume_row_and_grab_leave`
+      (tests/test_center.py:280) runs one GTK script under a 30 s subprocess timeout and takes 25-27 s
+      alone, so it times out whenever the machine is busy (seen 2026-12-02, also on the tree before
+      0.53.0). Split the script (picker/volume, history cards, cover art) into separate runs, or cut
+      its waits (the 3 s `rebuilt`/`wait_for` ceilings, the 300 ms spins); raising the timeout alone
+      only hides how slow it is.
+
 ## Completed
 
 ### 1. Decisions (completed 2026-11-10)
@@ -656,3 +665,18 @@ Found in a review on 2026-11-26 of the code and of dunst, deadd, mako, swaync an
       a raw GError traceback (`daemon.py:199`); the logind lock check is a 500 ms `call_sync` on the main
       loop every 2 s (`effects.py:229`; make it async); `ctl bar` refuses a valid `{shown:02d}` and misses
       `{shown:>2}` when deciding whether to show; a symlinked config is not followed by the file monitor.
+
+### 19. Senders that keep a notification up to date (completed 2026-12-02)
+
+- [x] **Actions without waiting.** (p2) [feature] `notifyd-send` waits for an action whenever
+      it is given one (`-A`), so a sender cannot update a notification in place (`-r ID`) and
+      keep its buttons: each update would block. test-progress's notify layout (a run's
+      progress with a Stop button, updated each second) sends its updates over D-Bus with
+      gdbus instead. Add `--no-wait` (send the actions, print the id with `-p`, return).
+- [x] **Wait on an existing notification's actions.** (p2) [feature] `notifyd-send --listen ID`
+      (with `--dont-quit-on-action`): print the key of each action invoked on notification ID
+      until it closes, without sending anything. With `--no-wait` that splits sending from
+      waiting: one long-lived listener, any number of updates.
+- [x] **Keep actions across a replace that names none.** (p3) [feature] A replace (`-r ID`)
+      without actions drops the buttons. A hint (`x-notifyd-keep-actions`) or a flag that
+      keeps the notification's actions would let a progress update leave them alone.

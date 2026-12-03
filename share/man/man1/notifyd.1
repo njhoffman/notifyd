@@ -1,4 +1,4 @@
-.TH NOTIFYD 1 2026-11-28 "notifyd 0.52.4" "User Commands"
+.TH NOTIFYD 1 2026-12-02 "notifyd 0.53.0" "User Commands"
 .SH NAME
 notifyd \- desktop notification daemon for X11 with rules, presets and a colorful log
 .SH SYNOPSIS
@@ -213,6 +213,12 @@ Each action's
 .I name
 is an icon name, drawn as an icon button with the action's text as its tooltip.
 .TP
+.B \-\-keep\-actions
+The x\-notifyd\-keep\-actions hint (notifyd only): a replace
+.RB ( \-r )
+that sends no actions keeps the buttons of the notification it replaces, so a progress update leaves
+them alone.
+.TP
 .BR \-\-fg ", " \-\-bg ", " \-\-frame ", " \-\-highlight " \fIcolor\fR"
 dunst's fgcolor, bgcolor, frcolor and hlcolor hints: the text, background, border and progress bar
 color of this notification. fgcolor colors all its text, over the preset's part and urgency colors,
@@ -232,6 +238,21 @@ After an action, keep waiting (printing each one chosen) until the notification 
 .TP
 .BR \-w ", " \-\-wait
 Wait until it is closed.
+.TP
+.B \-\-no\-wait
+Send the actions and return without waiting; with
+.B \-p
+it prints the id, and
+.B \-\-listen
+waits on them.
+.TP
+.BR \-\-listen " \fIid\fR"
+Send nothing: print the name of the action chosen on notification
+.I id
+(sent before, by this or any other sender) and exit; with
+.BR \-\-dont\-quit\-on\-action ,
+print each one until it closes. Exits 1 at once when notifyd has no open notification
+.IR id .
 .TP
 .BR \-r ", " \-\-replace\-id ", " \-\-replaces\-id " \fIid\fR"
 Replace notification

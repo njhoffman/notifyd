@@ -251,6 +251,21 @@ one `--hint` or `--action`, `\n` and `\t` in the summary and body). `-h` is `--h
 notify-send. With actions it waits, prints the key of the one chosen and exits;
 `--dont-quit-on-action` keeps it waiting (and printing) until the notification closes.
 
+A sender that keeps a notification up to date (a progress bar with a Stop button) splits sending from
+waiting: `--no-wait` sends the actions and returns (`-p` prints the id), `--listen ID` sends nothing and
+prints the key of each action chosen on ID (the first only, unless `--dont-quit-on-action`), and each
+update replaces it with `--keep-actions`, so the buttons stay without being sent again:
+
+```
+long-job & job=$!
+id=$(notifyd-send -p --no-wait -A stop=Stop 'Tests' 'starting')
+[ "$(notifyd-send --listen "$id")" = stop ] && kill "$job" &
+notifyd-send -r "$id" --keep-actions --progress 40 'Tests' '40 of 100'
+```
+
+`--listen` exits 1 at once when notifyd has no open notification with that id (other daemons cannot
+be asked, so there it waits).
+
 Flags for hints that otherwise take `-h TYPE:NAME:VALUE`:
 
 | Flag | Hint |
@@ -263,6 +278,7 @@ Flags for hints that otherwise take `-h TYPE:NAME:VALUE`:
 | `--desktop-entry NAME` | `desktop-entry` |
 | `--sound-name NAME`, `--sound-file PATH`, `--suppress-sound` | `sound-name`, `sound-file`, `suppress-sound` |
 | `--resident` | `resident`: stays open after an action |
+| `--keep-actions` | `x-notifyd-keep-actions`: a replace that sends no actions keeps the old notification's (notifyd only) |
 | `--action-icons` | `action-icons`: each action's key is an icon name, drawn as an icon button (its text is the tooltip) |
 | `--fg`, `--bg`, `--frame`, `--highlight COLOR` | dunst's `fgcolor`, `bgcolor`, `frcolor`, `hlcolor` |
 

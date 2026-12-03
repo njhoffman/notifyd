@@ -15,6 +15,9 @@ TAG_HINTS = ('x-dunst-stack-tag', 'x-canonical-private-synchronous', 'synchronou
 
 # markup drawn at the right end of the title line (a rating, a count): never cut, the title is
 TITLE_END_HINT = 'x-notifyd-title-end'
+# a replace that sends no actions keeps the ones of the notification it replaces (a progress update
+# leaves the sender's buttons alone)
+KEEP_ACTIONS_HINT = 'x-notifyd-keep-actions'
 # the action key that asks for a typed reply (KDE's inline-reply): answered with NotificationReplied
 REPLY_ACTION = 'inline-reply'
 # the action notifyd adds when the text holds a one-time code (copy-code): copies it, nothing is sent

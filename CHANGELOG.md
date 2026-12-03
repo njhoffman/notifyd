@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.53.0] - 2026-12-02
+
+### Added
+
+- `notifyd-send --no-wait`: send actions and return at once (with `-p`, the id) instead of waiting for
+  one, so a sender can keep updating a notification that has buttons.
+- `notifyd-send --listen ID`: send nothing and print the key of the action chosen on notification ID
+  (each one until it closes, with `--dont-quit-on-action`); exits 1 at once when notifyd has no open
+  notification ID. With `--no-wait`, one long-lived listener serves any number of updates.
+- The `x-notifyd-keep-actions` hint (`notifyd-send --keep-actions`): a replace that sends no actions
+  keeps the sender's actions (and `action-icons`) of the notification it replaces, so a progress update
+  leaves its Stop button alone. Rule buttons are added fresh and the new rules' `actions.drop` applies.
+
 ## [0.52.4] - 2026-11-28
 
 ### Changed

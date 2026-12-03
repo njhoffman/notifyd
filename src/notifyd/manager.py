@@ -21,6 +21,7 @@ from notifyd.model import (
     COPY_CODE_ACTION,
     DISMISSED,
     EXPIRED,
+    KEEP_ACTIONS_HINT,
     REASON_NAMES,
     REPLY_ACTION,
     TITLE_END_HINT,
@@ -153,12 +154,14 @@ class Manager:
             n.sender['desktop_entry'] = str(n.hints['desktop-entry'])
         n.fullscreen = self._fullscreen()
         resolve(self.config, n, extra)
+        target = self._replace_target(n)
+        if target and not n.actions and n.hints.get(KEEP_ACTIONS_HINT):
+            self._keep_actions(n, target)
         drop_actions(n)                               # before the rule's own buttons join them
         for index, button in enumerate(n.settings.get('buttons') or []):
             key = f'notifyd-button-{index}'
             n.actions.append((key, button['label']))
             n.commands[key] = button['run']
-        target = self._replace_target(n)
         n.id = target or self._free_replaces_id(n) or self._new_id()
         self.filtering.pop(n.id, None)            # a newer one with its id: the older filter's answer is moot
         if target not in self.active:             # it replaced one still in its filter: that one never showed
@@ -218,6 +221,18 @@ class Manager:
             self.active[n.id] = n
             self._place(n)
         return n.id
+
+    def _keep_actions(self, n, target):
+        """N replaces TARGET and sent no actions but the keep-actions hint: it takes TARGET's own actions
+        (not the ones rules or notifyd added: N gets those from its own rules, which may also drop some),
+        and TARGET's action-icons hint unless N sent one."""
+        old = self.active.get(target) or (self.filtering.get(target) or (None,))[0]
+        if old is None:
+            return
+        kept = [(key, label) for key, label in old.actions if not key.startswith('notifyd-')]
+        n.actions = kept
+        if kept and 'action-icons' not in n.hints and 'action-icons' in old.hints:
+            n.hints['action-icons'] = old.hints['action-icons']
 
     def _free_replaces_id(self, n):
         """The spec returns a non-zero replaces_id as it is, also when that notification is gone (a
