@@ -7,7 +7,9 @@ Style keys, all optional:
     title / title-end / body / appname / time / count: { size, weight, style, color, family, opacity },
         (title-end: the x-notifyd-title-end hint at the right of the title; quieter than it by default)
     low / normal / critical: { background, foreground, border-color },
-    progress: { color, background, height },
+    progress: { color, background, height, radius, fill, colors, animation },
+        (fill: solid, gradient (over colors, laid out across the whole trough) or striped;
+         animation: none, shimmer, flow or pulse; any but a plain solid bar is drawn by the renderer)
     timeout-bar: { color, background, height }   (drawn by the renderer, not CSS)
     button: { background, foreground, hover, radius, on },   (on: a center button whose state is on)
     accent: the on-color of center buttons when button.on is not set,
@@ -82,6 +84,59 @@ def part_props(part):
     return props
 
 
+PROGRESS_FILLS = ('solid', 'gradient', 'striped')
+PROGRESS_ANIMATIONS = ('none', 'shimmer', 'flow', 'pulse')
+PROGRESS_DEFAULTS = {'background': 'rgba(255, 255, 255, 0.15)', 'height': 6, 'radius': 3}
+ANIMATION_PERIOD = 1.6      # seconds for one shimmer sweep, one pulse, or the stripes to move one period
+
+
+def progress_look(style):
+    """STYLE's progress bar as {fill, colors, background, height, radius, animation, problems}: values
+    checked and defaulted (an unknown fill or animation is named in problems and taken as solid / none).
+    A gradient with fewer than two colors is solid in its one color."""
+    progress = style.get('progress') or {}
+    problems = []
+    fill = progress.get('fill', 'solid')
+    if fill not in PROGRESS_FILLS:
+        problems.append(f'progress.fill {fill!r}: expected one of {", ".join(PROGRESS_FILLS)}')
+        fill = 'solid'
+    animation = progress.get('animation', 'none')
+    if animation is None or animation is False:
+        animation = 'none'
+    if animation not in PROGRESS_ANIMATIONS:
+        problems.append(f'progress.animation {animation!r}: expected one of {", ".join(PROGRESS_ANIMATIONS)}')
+        animation = 'none'
+    colors = progress.get('colors')
+    colors = [str(c) for c in colors] if isinstance(colors, (list, tuple)) else []
+    # a solid or striped bar is in color; without one, the gradient's first color, else the text color
+    color = str(progress.get('color') or (colors[0] if colors else None) or style.get('foreground') or '#ffffff')
+    if fill == 'gradient' and len(colors) < 2:
+        fill = 'solid'
+    if fill != 'gradient':
+        colors = [color]
+    return {'fill': fill, 'colors': colors, 'animation': animation, 'problems': problems,
+            'background': progress.get('background', PROGRESS_DEFAULTS['background']),
+            'height': _number(progress.get('height'), PROGRESS_DEFAULTS['height'], low=1),
+            'radius': _number(progress.get('radius'), PROGRESS_DEFAULTS['radius'], low=0)}
+
+
+def plain_progress(look):
+    """Whether the bar is the toolkit's own (solid, still): CSS draws it, and raw css reaches it."""
+    return look['fill'] == 'solid' and look['animation'] == 'none'
+
+
+def _number(value, default, low):
+    try:
+        return max(float(str(value).removesuffix('px')), low) if value is not None else default
+    except ValueError:
+        return default
+
+
+def animation_phase(now, period=ANIMATION_PERIOD):
+    """0..1 through the current period, from the clock: a bar rebuilt by an update carries on where it was."""
+    return (now % period) / period
+
+
 def style_class(style):
     digest = hashlib.sha1(json.dumps(style, sort_keys=True, default=str).encode()).hexdigest()
     return f'nd-{digest[:10]}'
@@ -126,13 +181,14 @@ def card_rules(style, card):
     for name in ('title', 'title-end', 'body', 'appname', 'time', 'count'):
         css += block(f'{card} .{name}', part_props(style.get(name)))
     progress = style.get('progress') or {}
-    height = px(progress.get('height', 6))
+    height = px(progress.get('height', PROGRESS_DEFAULTS['height']))
+    radius = px(progress['radius']) if 'radius' in progress else None
     css += block(f'{card} progressbar trough', {
-        'background-color': progress.get('background', 'rgba(255, 255, 255, 0.15)'),
-        'min-height': height, 'border': 'none', 'background-image': 'none'})
+        'background-color': progress.get('background', PROGRESS_DEFAULTS['background']),
+        'min-height': height, 'border': 'none', 'background-image': 'none', 'border-radius': radius})
     css += block(f'{card} progressbar progress', {
         'background-color': progress.get('color', style.get('foreground')),
-        'min-height': height, 'border': 'none', 'background-image': 'none'})
+        'min-height': height, 'border': 'none', 'background-image': 'none', 'border-radius': radius})
     button = style.get('button') or {}
     css += block(f'{card} button', {
         'background-color': button.get('background', 'rgba(255, 255, 255, 0.08)'),

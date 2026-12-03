@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.54.0] - 2026-12-02
+
+### Added
+
+- Progress bar styles: `progress.fill` (`solid`, `gradient` over `colors` laid out across the whole
+  trough, or `striped`) and `progress.animation` (`shimmer`, `flow` or `pulse`), in any combination,
+  plus `progress.radius`. Animations run on popups while the value is under 100 (center cards and
+  full bars stay still) and keep their pace across updates. A sender's `--highlight` recolors a styled
+  bar and keeps its fill and animation. `notifyd check` warns about an unknown fill or animation. The
+  demo's progress section shows each style.
+
 ## [0.53.0] - 2026-12-02
 
 ### Added

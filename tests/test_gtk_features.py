@@ -370,3 +370,46 @@ def test_a_preset_switch_restyles_the_open_center(display):
         assert center.built[0] in renderer.styles                    # its panel style is back
         assert center.card_scopes and center.card_scopes <= set(renderer.styles)
     """)
+
+
+def test_styled_progress_bars(display):
+    run_gtk(display, """
+        import time
+        from gi.repository import GLib
+        from notifyd.render.gtk import StyledProgressBar
+
+        def spin(ms=100):
+            end = time.monotonic() + ms / 1000
+            while time.monotonic() < end:
+                GLib.MainContext.default().iteration(False)
+                time.sleep(0.005)
+
+        manager, renderer = setup('position: {follow: none}\\nrules:\\n'
+            '- match: {app: grad}\\n  style: {progress: {fill: gradient, colors: [red, blue], animation: shimmer}}\\n'
+            '- match: {app: bad}\\n  style: {progress: {fill: dotted, animation: spin}}\\n')
+        plain = manager.notify('a', summary='plain', hints={'value': 40})
+        assert len(widgets(renderer.windows[plain], Gtk.ProgressBar)) == 1          # solid and still: GTK's
+        assert not widgets(renderer.windows[plain], StyledProgressBar)
+        nid = manager.notify('grad', summary='moving', hints={'value': 40})
+        bar, = widgets(renderer.windows[nid], StyledProgressBar)
+        assert bar.animating and bar.get_fraction() == 0.4
+        assert {'fill-gradient', 'animation-shimmer'} <= set(bar.get_style_context().list_classes())
+        drawn = []
+        bar.connect_after('draw', lambda *a: drawn.append(1))
+        spin(1000)
+        assert len(drawn) >= 5, drawn                     # it redraws on its own while it moves
+        manager.notify('grad', replaces_id=nid, summary='done', hints={'value': 100})
+        bar, = widgets(renderer.windows[nid], StyledProgressBar)
+        assert not bar.animating                          # full: it stops
+        manager.notify('grad', replaces_id=nid, summary='again', hints={'value': 60})
+        renderer.center.toggle('show')
+        spin(100)
+        cards = widgets(renderer.center.window, StyledProgressBar)
+        assert cards and not any(c.animating for c in cards)   # the center's cards stay still
+        renderer.center.hide()
+        for _ in range(2):
+            manager.notify('bad', summary='bad style', hints={'value': 10})
+        assert widgets(renderer.windows[manager.listing()[0]['id']], Gtk.ProgressBar)   # drawn as if unset
+        warned = [line for line in stream.getvalue().splitlines() if 'progress.fill' in line]
+        assert len(warned) == 1, warned                   # once
+    """)

@@ -227,6 +227,8 @@ def hint_style(hints, rules_set_foreground=False):
             style[path[0]] = value
         else:
             style.setdefault(path[0], {})[path[1]] = value
+        if hint == 'hlcolor':
+            style['progress']['colors'] = [value]     # it recolors a gradient too (fill and motion stay)
         if hint == 'fgcolor':
             for part, extra in FG_PARTS.items():
                 style[part] = {'color': value, **extra}

@@ -169,7 +169,8 @@ style:
   body: { ... }  appname: { ... }  time: { ... }  count: { ... }   # each part also takes opacity
   body: { line-spacing: 2 }          # px between the body's lines (wrapped ones too)
   low: { background: ..., foreground: ..., border-color: ... }   # also normal, critical
-  progress: { color: '#acf', background: '...', height: 6 }     # the value hint's bar
+  progress: { color: '#acf', background: '...', height: 6, radius: 3 }   # the value hint's bar
+  progress: { fill: gradient, colors: ['#9ece6a', '#f7768e'], animation: shimmer }   # see Progress bars
   timeout-bar: { color: '#00d7d7', background: transparent, height: 2 }   # with timeout-bar: true
   button: { background: ..., foreground: ..., hover: ..., radius: 3, on: ... }   # on: a center button whose state is on
   accent: '#7aa2f7'                  # on-color of center buttons when button.on is not set
@@ -179,6 +180,26 @@ style:
     accent: { foreground: '#7aa2f7', weight: bold }
   css: '& .title { letter-spacing: 1px; }'   # raw GTK CSS; & is this style's scope
 ```
+
+### Progress bars
+
+`progress.fill` is `solid` (default), `gradient` or `striped`, and `progress.animation` is `none`
+(default), `shimmer` (a light band sweeps across), `flow` (diagonal stripes move along; a solid or
+gradient fill gets faint ones) or `pulse` (the fill breathes). They combine freely:
+
+| Key | Values |
+|---|---|
+| `fill: gradient` + `colors: [A, B, ...]` | the colors spread over the whole trough, so the fill shows as much of them as it covers (green to red reads as a level); fewer than two colors is solid |
+| `fill: striped` | `color` with lighter diagonal stripes |
+| `animation` | runs on popups while the value is under 100; center cards and full bars stay still. Its phase comes from the clock, so an update every second does not restart it |
+
+A sender's `--highlight` (dunst's `hlcolor`) recolors the bar and keeps its fill and animation (a
+striped bar stays striped, in that color; a gradient becomes that one color); a rule's own `colors` or
+`color` still wins over it. A plain bar (solid, no animation) is GTK's own and `css` reaches it as
+`progressbar trough` / `progressbar progress`; any other is drawn by notifyd (class `.styled-progress`,
+plus `.fill-NAME` and `.animation-NAME` while it moves) and follows only these keys. An unknown `fill`
+or `animation` is logged once as a `warn` line and drawn as if unset (`notifyd check` flags it in the
+config). `tools/demo.sh --section progress` shows each.
 
 For anything else, `css` can target the widgets' classes: `.title`, `.title-row`, `.title-end`, `.body`, `.appname`, `.time`,
 `.count`, `.waiting` (the `+N`), `.markup-error`, `.image`, `.appicon`, and in the center

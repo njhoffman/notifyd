@@ -149,6 +149,22 @@ progress() {
   done
   pause 1
   "$send" -a demo --progress 65 --highlight '#9ece6a' 'Battery charging' '65% · --highlight colors the bar'
+  pause 3
+  say 'bar styles from rules: a gradient across the trough, stripes, and shimmer, flow or pulse while it runs'
+  shell "progress: { fill: gradient, colors: ['#9ece6a', '#e0af68', '#f7768e'], animation: shimmer }"
+  local bars=(gradient shimmer flow pulse)
+  declare -A says=([gradient]='fill: gradient · the colors span the trough'
+                   [shimmer]='fill: gradient · animation: shimmer'
+                   [flow]='fill: striped · animation: flow'
+                   [pulse]='fill: solid · animation: pulse')
+  local steps=(10 30 50 70 90 100)
+  [[ -n $fast ]] && steps=(50 100)        # moving, then full (still)
+  for p in "${steps[@]}"; do
+    for bar in "${bars[@]}"; do
+      "$send" -a "demo-bar-$bar" --tag "bar-$bar" -t 8000 --progress "$p" "Bar: $bar" "${says[$bar]} · $p%"
+    done
+    pause 0.8
+  done
   pause 4
 }
 

@@ -12,6 +12,7 @@ Layout (deadd's):  [app icon] app name ........ time
 """
 
 import contextlib
+import math
 import os
 import sys
 import time
@@ -24,6 +25,7 @@ gi.require_version('Gtk', '3.0')
 gi.require_version('Gdk', '3.0')
 gi.require_version('GdkPixbuf', '2.0')
 gi.require_version('Atk', '1.0')
+import cairo  # noqa: E402
 from gi.repository import Atk, Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango  # noqa: E402
 
 from notifyd.config import ConfigError, load_preset  # noqa: E402
@@ -37,7 +39,14 @@ from notifyd.images import (  # noqa: E402, F401
 from notifyd.markup import action_link, cap_lines, markup_error, plain_text, prepare, safe_link, split_action_links  # noqa: E402
 from notifyd.model import REPLY_ACTION, TITLE_END_HINT  # noqa: E402
 from notifyd.render.center import Center  # noqa: E402
-from notifyd.render.css import build_css, resolve_style, style_class  # noqa: E402
+from notifyd.render.css import (  # noqa: E402
+    animation_phase,
+    build_css,
+    plain_progress,
+    progress_look,
+    resolve_style,
+    style_class,
+)
 
 BUTTONS = {1: 'left', 2: 'middle', 3: 'right'}
 TIMEOUT_BAR_TICK = 100   # ms between timeout-bar updates
@@ -136,6 +145,130 @@ class TimeoutBar(Gtk.DrawingArea):
         return False
 
 
+class StyledProgressBar(Gtk.DrawingArea):
+    """A progress bar with a gradient or striped fill, or a moving one (progress_look's LOOK), drawn with
+    cairo. A gradient is laid out across the whole trough, so the fill shows as much of it as it covers.
+    An animation takes its phase from the clock, so a card rebuilt by an update carries on smoothly; it
+    runs only when ANIMATE (a popup) and the bar is not full."""
+
+    FRAME_MS = 33          # at most ~30 redraws a second while it moves
+    STRIPE_ALPHA = 0.18    # the lighter stripes of a striped fill
+    FLOW_ALPHA = 0.12      # the faint stripes `flow` lays over a solid or gradient fill
+    SHIMMER_ALPHA = 0.35
+    SHIMMER_WIDTH = 0.3    # of the trough
+    PULSE_LOW = 0.55       # the fill's opacity at the bottom of a pulse
+
+    def __init__(self, look, fraction, animate=True, clock=time.monotonic):
+        super().__init__()
+        self.look = look
+        self.fraction = min(max(fraction, 0.0), 1.0)
+        self.colors = [rgba(c) or rgba('#ffffff') for c in look['colors']]
+        self.background = rgba(look['background'])
+        self.clock = clock
+        self.last_frame = 0.0
+        self.set_size_request(-1, round(look['height']))
+        self.set_hexpand(True)
+        context = self.get_style_context()
+        context.add_class('styled-progress')
+        context.add_class(f"fill-{look['fill']}")
+        self.tick = None
+        if animate and look['animation'] != 'none' and self.fraction < 1:
+            context.add_class(f"animation-{look['animation']}")
+            self.tick = self.add_tick_callback(self.on_tick)
+        self.connect('draw', self.on_draw)
+        self.connect('destroy', self.on_destroy)
+
+    @property
+    def animating(self):
+        return self.tick is not None
+
+    def get_fraction(self):
+        return self.fraction
+
+    def on_tick(self, _widget, _frame_clock):
+        now = self.clock()
+        if now - self.last_frame >= self.FRAME_MS / 1000:
+            self.last_frame = now
+            self.queue_draw()
+        return GLib.SOURCE_CONTINUE
+
+    def on_destroy(self, _widget):
+        if self.tick is not None:
+            self.remove_tick_callback(self.tick)
+            self.tick = None
+
+    def rounded(self, cr, width, height):
+        radius = min(self.look['radius'], height / 2, width / 2)
+        if radius <= 0:
+            cr.rectangle(0, 0, width, height)
+            return
+        cr.new_sub_path()
+        cr.arc(width - radius, radius, radius, -math.pi / 2, 0)
+        cr.arc(width - radius, height - radius, radius, 0, math.pi / 2)
+        cr.arc(radius, height - radius, radius, math.pi / 2, math.pi)
+        cr.arc(radius, radius, radius, math.pi, 3 * math.pi / 2)
+        cr.close_path()
+
+    def fill_source(self, width):
+        if self.look['fill'] == 'gradient':
+            gradient = cairo.LinearGradient(0, 0, width, 0)
+            last = len(self.colors) - 1
+            for index, color in enumerate(self.colors):
+                gradient.add_color_stop_rgba(index / last, color.red, color.green, color.blue, color.alpha)
+            return gradient
+        color = self.colors[0]
+        return cairo.SolidPattern(color.red, color.green, color.blue, color.alpha)
+
+    def stripes(self, cr, width, height, alpha, offset):
+        """Diagonal light stripes over the clip, shifted OFFSET px (one period: twice the height)."""
+        period = max(height, 3) * 2
+        cr.set_source_rgba(1, 1, 1, alpha)
+        x = -period * 2 + (offset % period)
+        while x < width + period:
+            cr.move_to(x, height)
+            cr.line_to(x + period / 2, height)
+            cr.line_to(x + period / 2 + height, 0)
+            cr.line_to(x + height, 0)
+            cr.close_path()
+            x += period
+        cr.fill()
+
+    def on_draw(self, _widget, cr):
+        width, height = self.get_allocated_width(), self.get_allocated_height()
+        animation = self.look['animation'] if self.animating else 'none'
+        phase = animation_phase(self.clock()) if animation != 'none' else 0.0
+        self.rounded(cr, width, height)
+        cr.clip()
+        if self.background is not None and self.background.alpha > 0:
+            Gdk.cairo_set_source_rgba(cr, self.background)
+            cr.paint()
+        filled = width * self.fraction
+        if filled <= 0:
+            return False
+        self.rounded(cr, filled, height)         # its end rounded as the trough's are
+        cr.clip()
+        cr.set_source(self.fill_source(width))
+        if animation == 'pulse':     # from full to PULSE_LOW and back, smoothly
+            cr.paint_with_alpha(1 - (1 - self.PULSE_LOW) * (1 - math.cos(2 * math.pi * phase)) / 2)
+        else:
+            cr.paint()
+        period = max(height, 3) * 2
+        if self.look['fill'] == 'striped':
+            self.stripes(cr, filled, height, self.STRIPE_ALPHA, period * phase if animation == 'flow' else 0)
+        elif animation == 'flow':
+            self.stripes(cr, filled, height, self.FLOW_ALPHA, period * phase)
+        if animation == 'shimmer':   # a light band sweeping across the trough, seen where it is filled
+            band = width * self.SHIMMER_WIDTH
+            left = -band + (width + band) * phase
+            shine = cairo.LinearGradient(left, 0, left + band, 0)
+            shine.add_color_stop_rgba(0, 1, 1, 1, 0)
+            shine.add_color_stop_rgba(0.5, 1, 1, 1, self.SHIMMER_ALPHA)
+            shine.add_color_stop_rgba(1, 1, 1, 1, 0)
+            cr.set_source(shine)
+            cr.paint()
+        return False
+
+
 def line_spacing(value):
     """Px between the lines of a label from a style's `line-spacing` (2, '2px'); 0 when unset or invalid."""
     try:
@@ -216,6 +349,7 @@ class GtkRenderer:
         # displayd (xrandr) changing the layout: lay out again on the new geometry
         self.screen.connect('monitors-changed', self.on_monitors_changed)
         self.center = Center(self)
+        self.progress_warned = set()   # bad progress style values, each logged once
 
     # -- styles ---------------------------------------------------------
     def style_for(self, n):
@@ -473,7 +607,23 @@ class GtkRenderer:
             self.tick_timeout_bar(n.id)
         window.add(events)
 
-    def build_card(self, n, style, body_lines=None, header_end=None, actions=True, reply=None):
+    def progress_bar(self, n, style, animate):
+        """N's progress bar: the toolkit's own when it is plain (CSS draws it), else a StyledProgressBar,
+        moving only when ANIMATE (popups; the center's cards stay still)."""
+        look = progress_look(style)
+        for problem in look['problems']:
+            if problem not in self.progress_warned:
+                self.progress_warned.add(problem)
+                self.log.warn(f'#{n.id} style {problem}; drawn as if unset')
+        if plain_progress(look):
+            bar = Gtk.ProgressBar()
+            bar.set_fraction(n.progress / 100)
+        else:
+            bar = StyledProgressBar(look, n.progress / 100, animate=animate)
+        bar.set_margin_top(4)
+        return bar
+
+    def build_card(self, n, style, body_lines=None, header_end=None, actions=True, reply=None, animate=True):
         """N's card, the same in a popup and in the center: header (icon, app, count, time, markup
         flag, HEADER_END such as the center's close button), picture, title, body capped at
         BODY_LINES (default: its max-lines; 0 for all of it), progress and action buttons.
@@ -579,10 +729,7 @@ class GtkRenderer:
             body_part = (body, lines, full, capped)
             text.pack_start(body, False, False, 0)
         if 'progress' not in hide and n.progress is not None:
-            bar = Gtk.ProgressBar()
-            bar.set_fraction(n.progress / 100)
-            bar.set_margin_top(4)
-            text.pack_start(bar, False, False, 0)
+            text.pack_start(self.progress_bar(n, style, animate), False, False, 0)
         content.pack_start(text, True, True, 0)
         card.pack_start(content, False, False, 0)
 

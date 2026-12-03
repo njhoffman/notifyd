@@ -516,9 +516,22 @@ def picture_warnings(config):
     return found
 
 
+def progress_warnings(config):
+    """Warnings for progress.fill and progress.animation values (top level and in rules) that would be
+    drawn as if unset."""
+    from notifyd.render.css import progress_look
+    sources = [('', config.settings)] + [(f'rule {rule.name!r}: ', rule.modify) for rule in config.rules]
+    found = []
+    for where, settings in sources:
+        style = settings.get('style')
+        if isinstance(style, dict) and isinstance(style.get('progress'), dict):
+            found += [f'{where}style {problem}' for problem in progress_look(style)['problems']]
+    return found
+
+
 def check(args):
     config = load_or_exit(args.config)
-    warnings = list(config.warnings) + picture_warnings(config)
+    warnings = list(config.warnings) + picture_warnings(config) + progress_warnings(config)
     for warning in warnings:
         print(f'warning: {warning}')
     print(f'{config.path}: ok, preset {config.settings["preset"]}, {len(config.rules)} rule(s)')

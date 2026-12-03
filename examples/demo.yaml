@@ -50,6 +50,24 @@ rules:
     match: { app: demo-download }
     stack-tag: download
 
+  # progress: bar styles (fill: solid, gradient or striped; animation: shimmer, flow or pulse)
+  - name: bar-gradient
+    match: { app: demo-bar-gradient }
+    style:
+      progress: { fill: gradient, colors: ['#9ece6a', '#e0af68', '#f7768e'], height: 8, radius: 4 }
+  - name: bar-shimmer
+    match: { app: demo-bar-shimmer }
+    style:
+      progress: { fill: gradient, colors: ['#7aa2f7', '#bb9af7'], animation: shimmer, height: 8, radius: 4 }
+  - name: bar-flow
+    match: { app: demo-bar-flow }
+    style:
+      progress: { fill: striped, color: '#e0af68', animation: flow, height: 10, radius: 5 }
+  - name: bar-pulse
+    match: { app: demo-bar-pulse }
+    style:
+      progress: { color: '#7dcfff', animation: pulse, height: 6 }
+
   # styles: a timeout and hidden parts
   - name: quick
     match: { app: demo-quick }

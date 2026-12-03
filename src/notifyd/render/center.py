@@ -676,7 +676,7 @@ class Center:
         close.connect('button-release-event', lambda _w, e: e.button == 1 and (action() or True))
         lines = 0 if card_key(entry, opened) in self.expanded else self.CARD_LINES
         card, parts = self.renderer.build_card(n, card_style, body_lines=lines, header_end=close, actions=opened,
-                                               reply=self.send_reply if opened else None)
+                                               reply=self.send_reply if opened else None, animate=False)
         if parts.get('reply') is not None:
             self.keep_reply(nid, parts['reply'])
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)       # carries the card's own style scope

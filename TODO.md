@@ -680,3 +680,12 @@ Found in a review on 2026-11-26 of the code and of dunst, deadd, mako, swaync an
 - [x] **Keep actions across a replace that names none.** (p3) [feature] A replace (`-r ID`)
       without actions drops the buttons. A hint (`x-notifyd-keep-actions`) or a flag that
       keeps the notification's actions would let a progress update leave them alone.
+
+### 21. Progress bar styles (completed 2026-12-02)
+
+- [x] **Gradient, striped and animated bars.** (p2) [feature] `progress.fill` (solid, gradient over
+      `colors` laid out across the trough, striped) and `progress.animation` (shimmer, flow, pulse),
+      drawn with cairo (`StyledProgressBar`) and phased from the clock, so the per-update rebuild does
+      not restart them; popups only, still at 100; `--highlight` recolors; `notifyd check` warns.
+- [x] **Bar styles in the demo.** (p3) [docs] `tools/demo.sh --section progress` shows a gradient,
+      shimmer, flow and pulse bar from `examples/demo.yaml` rules.

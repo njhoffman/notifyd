@@ -302,3 +302,44 @@ def test_send_refuses_numbers_out_of_range(argv, capsys):
 def test_send_hints_out_of_range(hint):
     with pytest.raises(SendError):
         parse_hint(hint)
+
+
+def test_progress_look_defaults_and_checks_values():
+    from notifyd.render.css import PROGRESS_DEFAULTS, animation_phase, plain_progress, progress_look
+    look = progress_look({'foreground': '#ccc'})
+    assert look == {'fill': 'solid', 'colors': ['#ccc'], 'animation': 'none', 'problems': [],
+                    'background': PROGRESS_DEFAULTS['background'], 'height': 6, 'radius': 3}
+    assert plain_progress(look)
+    look = progress_look({'progress': {'fill': 'gradient', 'colors': ['#0f0', '#f00'], 'animation': 'shimmer',
+                                       'height': '8px', 'radius': 0}})
+    assert (look['fill'], look['colors'], look['animation'], look['height'], look['radius']) == \
+        ('gradient', ['#0f0', '#f00'], 'shimmer', 8.0, 0.0)
+    assert not plain_progress(look)
+    # a gradient needs two colors; striped and solid are in color, else the gradient's first color
+    assert progress_look({'progress': {'fill': 'gradient', 'colors': ['#0f0']}})['fill'] == 'solid'
+    assert progress_look({'progress': {'fill': 'striped', 'colors': ['#0f0', '#f00']}})['colors'] == ['#0f0']
+    assert progress_look({'progress': {'fill': 'striped', 'color': '#00f', 'colors': ['#0f0', '#f00']}})['colors'] \
+        == ['#00f']
+    assert not plain_progress(progress_look({'progress': {'animation': 'pulse'}}))     # still, solid only
+    bad = progress_look({'progress': {'fill': 'dotted', 'animation': 'spin', 'height': 'tall'}})
+    assert (bad['fill'], bad['animation'], bad['height']) == ('solid', 'none', 6)
+    assert [p.split(' ')[0] for p in bad['problems']] == ['progress.fill', 'progress.animation']
+    assert progress_look({'progress': {'animation': None}})['animation'] == 'none'
+    assert animation_phase(0.8, period=1.6) == 0.5 and animation_phase(3.2 + 0.4, period=1.6) == pytest.approx(0.25)
+
+
+def test_hlcolor_recolors_a_gradient_and_the_css_takes_the_radius():
+    from notifyd.render.css import build_css, progress_look
+    from notifyd.rules import hint_style
+    hinted = hint_style({'hlcolor': '#59b36a'})
+    assert hinted['progress'] == {'color': '#59b36a', 'colors': ['#59b36a']}
+    preset = {'progress': {'fill': 'striped', 'colors': ['#111', '#222'], 'animation': 'flow'}}
+    from notifyd.config import deep_merge
+    look = progress_look(deep_merge(preset, hinted))
+    assert (look['fill'], look['colors'], look['animation']) == ('striped', ['#59b36a'], 'flow')   # recolored only
+    gradient = progress_look(deep_merge({'progress': {'fill': 'gradient', 'colors': ['#111', '#222']}}, hinted))
+    assert (gradient['fill'], gradient['colors']) == ('solid', ['#59b36a'])
+    css = build_css({'progress': {'radius': 4, 'height': 8}}, 'nd-x')
+    assert 'progressbar trough { ' in css and 'border-radius: 4px;' in css and 'min-height: 8px;' in css
+    assert 'border-radius' not in build_css({'progress': {'height': 8}}, 'nd-y').split('progressbar trough')[1] \
+        .split('}')[0]

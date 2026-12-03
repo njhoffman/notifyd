@@ -136,7 +136,8 @@ def test_dunst_color_hints_become_style_and_rules_override_them():
                                     'hlcolor': '#0000ff'})
     style = n.settings['style']
     assert {k: style[k] for k in ('foreground', 'background', 'border-color', 'progress')} == \
-        {'foreground': '#ff0000', 'background': '#000000', 'border-color': '#00ff00', 'progress': {'color': '#0000ff'}}
+        {'foreground': '#ff0000', 'background': '#000000', 'border-color': '#00ff00',
+         'progress': {'color': '#0000ff', 'colors': ['#0000ff']}}      # it recolors a gradient too
     ruled = resolved("rules:\n  - match: {app: x}\n    style: {foreground: '#fff'}\n", app='x',
                      hints={'fgcolor': '#ff0000'})
     assert ruled.settings['style'] == {'foreground': '#fff'}      # the rule's foreground wins, parts and all

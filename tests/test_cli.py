@@ -269,6 +269,18 @@ def test_check_exits_2_for_errors_and_a_missing_path(tmp_path, capsys):
     assert 'no such file' in capsys.readouterr().err
 
 
+def test_check_warns_about_progress_styles_drawn_as_unset(tmp_path, capsys):
+    path = tmp_path / 'n.yaml'
+    path.write_text("style: {progress: {fill: dotted}}\nrules:\n- name: bars\n  match: {app: a}\n"
+                    "  style: {progress: {fill: gradient, colors: [red, blue], animation: spin}}\n")
+    assert main(['check', '-c', str(path)]) == 1
+    out = capsys.readouterr().out
+    assert "warning: style progress.fill 'dotted'" in out
+    assert "warning: rule 'bars': style progress.animation 'spin'" in out
+    path.write_text("style: {progress: {fill: striped, animation: flow}}\n")
+    assert main(['check', '-c', str(path)]) == 0
+
+
 def test_bar_shown_counts_only_when_the_format_shows_it():
     from notifyd.cli import bar_line
     status = {'paused': False, 'mode': 'normal', 'held_back': 0, 'displayed': 2}
