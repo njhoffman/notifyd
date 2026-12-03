@@ -691,3 +691,12 @@ Found in a review on 2026-11-26 of the code and of dunst, deadd, mako, swaync an
       only hides how slow it is. Done: three tests (picker/volume/grab, history cards, now-playing
       and cover art) on one shared Xvfb, 10-13 s each at load 63, and the art server polls every
       50 ms (its shutdown took 1.6 s).
+
+### 22. Popups under the pointer, button size (completed 2026-12-03)
+
+- [x] **Popups opened under a resting pointer never expire.** (p1) [bug] KDE Connect Gmail popups
+      (tall: 13-line bodies, two actions) stayed up for minutes until clicked: they opened under the
+      pointer, GTK sent an enter, and `on_enter` held the clock until the pointer left. Done (0.55.0):
+      the clock stops on the first pointer motion over the popup (`on_popup_motion`), not on enter.
+- [x] **Smaller buttons.** (p2) [feature] Action buttons took the GTK theme's minimum height. Done
+      (0.55.0): 1x6 px padding, labels at 90%, no minimum; `button.padding` and `button.size` style keys.

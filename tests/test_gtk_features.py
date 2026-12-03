@@ -413,3 +413,35 @@ def test_styled_progress_bars(display):
         warned = [line for line in stream.getvalue().splitlines() if 'progress.fill' in line]
         assert len(warned) == 1, warned                   # once
     """)
+
+
+def test_a_popup_opened_under_a_resting_pointer_keeps_its_clock(display):
+    run_gtk(display, """
+        from gi.repository import Gdk
+        manager, renderer = setup()
+        nid = manager.notify('KDE Connect', summary='Gmail', body='a long mail', actions=['1', 'Archive'])
+
+        def crossing(kind, x, y):
+            event = Gdk.Event.new(kind)
+            event.crossing.mode, event.crossing.detail = Gdk.CrossingMode.NORMAL, Gdk.NotifyType.NONLINEAR
+            event.crossing.x_root, event.crossing.y_root = x, y
+            return event.crossing
+
+        def motion(x, y):
+            event = Gdk.Event.new(Gdk.EventType.MOTION_NOTIFY)
+            event.motion.x_root, event.motion.y_root = x, y
+            return event.motion
+
+        renderer.on_enter(None, crossing(Gdk.EventType.ENTER_NOTIFY, 100, 100), nid)   # mapped under the pointer
+        assert nid not in manager.hovered and nid in manager.timers
+        renderer.on_popup_motion(None, motion(100, 100), nid)                     # no movement yet
+        assert nid not in manager.hovered
+        renderer.on_popup_motion(None, motion(104, 101), nid)                     # the pointer moves on it
+        assert nid in manager.hovered and nid not in manager.timers
+        renderer.on_leave(None, crossing(Gdk.EventType.LEAVE_NOTIFY, 400, 100), nid)
+        assert nid not in manager.hovered and nid in manager.timers
+        renderer.on_popup_motion(None, motion(410, 100), nid)                     # after leaving: no hold
+        assert nid not in manager.hovered
+        manager.close(nid)
+        assert nid not in renderer.entered
+    """)

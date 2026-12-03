@@ -332,6 +332,7 @@ class GtkRenderer:
         self.timeout_bars = {}     # notification id -> (TimeoutBar, timeout ms, tick source)
         self.waiting_labels = {}   # notification id -> its header's +N label
         self.expanded = set()      # ids whose capped body is shown in full while hovered
+        self.entered = {}          # id -> (x, y) where the pointer entered its popup; held once it moves
         self.fade_out = {}         # notification id -> its fade.out (ms), from its own settings
         self.screen = Gdk.Screen.get_default()
         self.visual = self.screen.get_rgba_visual()
@@ -524,6 +525,7 @@ class GtkRenderer:
         self.stop_timeout_bar(nid)
         self.bodies.pop(nid, None)
         self.expanded.discard(nid)
+        self.entered.pop(nid, None)
         self.prune_styles()
         if window is not None:
             if fade_out and window.get_visible():
@@ -583,6 +585,7 @@ class GtkRenderer:
         events.add_events(Gdk.EventMask.ENTER_NOTIFY_MASK | Gdk.EventMask.LEAVE_NOTIFY_MASK
                           | Gdk.EventMask.BUTTON_RELEASE_MASK | Gdk.EventMask.POINTER_MOTION_MASK)
         events.connect('motion-notify-event', self.on_motion)
+        events.connect('motion-notify-event', self.on_popup_motion, n.id)
         events.connect('enter-notify-event', self.on_enter, n.id)
         events.connect('leave-notify-event', self.on_leave, n.id)
         events.connect('button-release-event', self.on_click, n.id)
@@ -1028,12 +1031,23 @@ class GtkRenderer:
 
     # -- input ----------------------------------------------------------
     def on_enter(self, _widget, event, nid):
+        """The pointer is over NID's popup. Its clock stops only once the pointer moves there
+        (on_popup_motion): a popup that opens, or is moved by the stack, under a resting pointer
+        sends an enter too, and holding it then would keep it up until the pointer moved away."""
         if event.detail != Gdk.NotifyType.INFERIOR:
+            self.entered[nid] = (event.x_root, event.y_root)
+
+    def on_popup_motion(self, _widget, event, nid):
+        start = self.entered.get(nid)
+        if start is not None and (event.x_root, event.y_root) != start:
+            del self.entered[nid]
             self.manager.hold(nid)
             self.expand(nid, True)
+        return False
 
     def on_leave(self, _widget, event, nid):
         if event.detail != Gdk.NotifyType.INFERIOR:
+            self.entered.pop(nid, None)
             self.manager.release(nid)
             self.expand(nid, False)
 

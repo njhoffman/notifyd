@@ -6,6 +6,22 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.55.0] - 2026-12-03
+
+### Added
+
+- Style keys `button.padding` and `button.size` (the label's font size) for action and center buttons.
+
+### Changed
+
+- Buttons are smaller by default: 1x6 px padding, labels at 90%, and no GTK theme minimum height.
+
+### Fixed
+
+- A popup that opens (or is moved by the stack) under a resting pointer now expires on time. Before,
+  it counted as hovered and stayed up until the pointer moved off it, as tall KDE Connect Gmail
+  popups did. The clock now stops only once the pointer moves on the popup.
+
 ## [0.54.1] - 2026-12-02
 
 ### Fixed

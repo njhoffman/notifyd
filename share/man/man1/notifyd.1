@@ -1,4 +1,4 @@
-.TH NOTIFYD 1 2026-12-02 "notifyd 0.54.1" "User Commands"
+.TH NOTIFYD 1 2026-12-03 "notifyd 0.55.0" "User Commands"
 .SH NAME
 notifyd \- desktop notification daemon for X11 with rules, presets and a colorful log
 .SH SYNOPSIS
@@ -85,8 +85,8 @@ and
 .B x\-canonical\-private\-synchronous
 hints replace the previous notification with the same app and tag. The
 .B value
-hint draws a progress bar, actions become buttons, and a notification under the pointer does not
-expire. Summary and body take Pango markup and <a href> links (a click opens http, https and mailto links only; href="action:KEY" invokes the notification's action KEY).
+hint draws a progress bar, actions become buttons, and a notification the pointer moves onto does not
+expire while it stays there (one that opens under a resting pointer still does). Summary and body take Pango markup and <a href> links (a click opens http, https and mailto links only; href="action:KEY" invokes the notification's action KEY).
 .PP
 Every event (shown, replaced, waiting, suppressed, expired, dismissed, closed, action, pause,
 reload) is written to standard error as an aligned line colored by urgency and event, or as JSON

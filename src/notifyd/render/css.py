@@ -11,7 +11,8 @@ Style keys, all optional:
         (fill: solid, gradient (over colors, laid out across the whole trough) or striped;
          animation: none, shimmer, flow or pulse; any but a plain solid bar is drawn by the renderer)
     timeout-bar: { color, background, height }   (drawn by the renderer, not CSS)
-    button: { background, foreground, hover, radius, on },   (on: a center button whose state is on)
+    button: { background, foreground, hover, radius, on, padding, size },   (on: a center button whose
+        state is on; padding as above, default [1, 6]; size: the label's font size, default 90%)
     accent: the on-color of center buttons when button.on is not set,
     markup-error: color of the "markup error" mark,
     center-selected: outline of the card selected with the keyboard there,
@@ -33,6 +34,9 @@ PART_PROPS = {'size': 'font-size', 'weight': 'font-weight', 'style': 'font-style
 
 # the title-end hint's look before the style's title-end key: plainer and dimmer than the title
 TITLE_END_DEFAULTS = {'font-weight': 'normal', 'font-style': 'normal', 'font-size': '85%', 'opacity': '0.65'}
+
+# buttons (actions, the center's) before the style's button key: compact, under the body's size
+BUTTON_DEFAULTS = {'padding': [1, 6], 'size': '90%'}
 
 
 def px(value):
@@ -194,8 +198,11 @@ def card_rules(style, card):
         'background-color': button.get('background', 'rgba(255, 255, 255, 0.08)'),
         'color': button.get('foreground', style.get('foreground')),
         'background-image': 'none', 'border': 'none', 'box-shadow': 'none', 'text-shadow': 'none',
-        'border-radius': px(button.get('radius', 3)), 'padding': '2px 8px'})
-    css += block(f'{card} button label', {'color': button.get('foreground', style.get('foreground'))})
+        'border-radius': px(button.get('radius', 3)),
+        'padding': padding(button.get('padding', BUTTON_DEFAULTS['padding'])),
+        'min-height': '0', 'min-width': '0'})            # the GTK theme's minimum makes them tall
+    css += block(f'{card} button label', {'color': button.get('foreground', style.get('foreground')),
+                                          'font-size': px(button.get('size', BUTTON_DEFAULTS['size']))})
     css += block(f'{card} button:hover', {'background-color': button.get('hover', 'rgba(255, 255, 255, 0.18)')})
     css += block(f'{card} button.center-button.on', {
         'background-color': button.get('on', style.get('accent', 'rgba(122, 162, 247, 0.45)'))})

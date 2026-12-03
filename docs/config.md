@@ -30,7 +30,7 @@ that stays until it is fixed, and the old config is kept. `notifyd check` valida
 | `position.monitor` | `0` | an index, or an output name as `xrandr` lists it (`DP-1`, any case), which stays put when the layout changes; an unknown name warns once and uses the primary monitor |
 | `icon.size` / `icon.name` | `25` / - | app icon in the header; `name` replaces the sender's; with neither, the icon of the `desktop-entry` hint's `.desktop` file |
 | `image.size` / `image.path` / `image.margin-right` | `75` / - / `0` | the picture on the left |
-| `title.max-lines` / `body.max-lines` | `0` / `6` | longer summaries and bodies end in … (`0`: no limit), counting both wrapped lines and line breaks; hovering a popup shows its whole body, and `e` does on the selected center card |
+| `title.max-lines` / `body.max-lines` | `0` / `6` | longer summaries and bodies end in … (`0`: no limit), counting both wrapped lines and line breaks; hovering a popup (moving the pointer on it) shows its whole body, and `e` does on the selected center card |
 | `markup` | `full` | `full` (Pango), `strip` (text only), `plain` (tags shown as typed) |
 | `lock.pause` / `lock.processes` | `false` / `[i3lock, xsecurelock, slock, betterlockscreen]` | `pause: true` holds every notification back (critical ones too: popups can stack above an X locker) while the screen is locked, checked every 2 s: logind's `LockedHint` for this session, or one of `processes` running; unlocking shows them, unless do not disturb is on. `ctl status` shows `locked`. Not settable in a rule |
 | `timeout-bar` | `false` | `true` (also in a rule): a thin bar along the bottom of the popup drains as its timer runs and stops while it is hovered; its look is the style key `timeout-bar: {color, background, height}` (default cyan `#00d7d7`, transparent background, 2 px; drawn at exactly that height, whatever the GTK theme), e.g. `style: {timeout-bar: {color: '#ff8800', height: 3}}` |
@@ -172,7 +172,7 @@ style:
   progress: { color: '#acf', background: '...', height: 6, radius: 3 }   # the value hint's bar
   progress: { fill: gradient, colors: ['#9ece6a', '#f7768e'], animation: shimmer }   # see Progress bars
   timeout-bar: { color: '#00d7d7', background: transparent, height: 2 }   # with timeout-bar: true
-  button: { background: ..., foreground: ..., hover: ..., radius: 3, on: ... }   # on: a center button whose state is on
+  button: { background: ..., foreground: ..., hover: ..., radius: 3, on: ..., padding: [1, 6], size: 90% }   # on: a center button whose state is on; size: its label's font size
   accent: '#7aa2f7'                  # on-color of center buttons when button.on is not set
   markup-error: '#e0af68'            # the "markup error" mark
   center-selected: 'rgba(255, 255, 255, 0.45)'   # outline of the keyboard-selected card

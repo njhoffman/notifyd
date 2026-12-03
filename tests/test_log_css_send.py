@@ -102,6 +102,14 @@ def test_deadd_css_is_scoped_and_has_the_deadd_values():
     assert 'border-style' not in css.split('.notification {')[1].split('}')[0]   # no frame
 
 
+def test_buttons_are_compact_unless_the_style_says_otherwise():
+    css = build_css({}, 'nd-x')
+    assert 'padding: 1px 6px; min-height: 0; min-width: 0;' in css
+    assert 'button label { font-size: 90%; }' in css
+    css = build_css({'button': {'padding': [4, 10], 'size': 13}}, 'nd-x')
+    assert 'padding: 4px 10px;' in css and 'font-size: 13px;' in css
+
+
 def test_every_preset_builds_css_gtk_accepts():
     gi = pytest.importorskip('gi')
     gi.require_version('Gtk', '3.0')
