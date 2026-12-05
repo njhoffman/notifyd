@@ -1,4 +1,4 @@
-.TH NOTIFYD 1 2026-12-04 "notifyd 0.62.0" "User Commands"
+.TH NOTIFYD 1 2026-12-04 "notifyd 0.63.0" "User Commands"
 .SH NAME
 notifyd \- desktop notification daemon for X11 with rules, presets and a colorful log
 .SH SYNOPSIS
@@ -325,6 +325,10 @@ closes or forgets one,
 .B z
 snoozes an open one for
 .BR snooze\-default ,
+.B /
+searches the cards (summary, body or app, the whole history; Enter keeps the filter for
+.BR j / k ,
+Esc clears it),
 .B C
 clears,
 .B e

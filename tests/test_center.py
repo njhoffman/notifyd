@@ -708,6 +708,31 @@ card = [c for c in center.cards if c[1]['id'] == pic][0][0]
 images = widgets(card, Gtk.Image)
 assert images and images[0].get_pixbuf() is not None and manager.history.entries[-1]['thumb']
 assert [l for l in widgets(card, Gtk.Label) if l.get_text() == '<b>raw</b>'], 'plain markup kept in history'
+
+# / searches: typing filters open and closed cards (summary, body, app), enter keeps it, esc clears it
+for i in range(30):
+    manager.close(manager.notify('filler', summary=f'old {i}'))
+manager.close(manager.notify('mail', summary='Invoice', body='from ACME'))
+manager.notify('chat', summary='lunch?')
+center.refresh()
+assert press('slash')
+assert wait_for(lambda: center.search_entry is not None and center.window.get_focus() is center.search_entry)
+for key in 'acme':
+    assert not press(key)                         # text for the field, not center keys
+    center.search_entry.set_text(center.search_entry.get_text() + key)
+assert wait_for(lambda: [c[1]['summary'] for c in center.cards] == ['Invoice'])   # past the first page too
+assert center.window.get_focus() is center.search_entry and center.search_entry.get_text() == 'acme'
+press('Return')                                   # keep the filter: keys move through the matches
+assert center.window.get_focus() is not center.search_entry and selected() == 'Invoice'
+center.search_entry.set_text('nothing like it')
+assert wait_for(lambda: center.cards == [])
+assert [l for l in widgets(center.window, Gtk.Label) if l.get_text() == 'No matches']
+press('Escape')                                   # clears the search; the center stays
+assert center.visible and center.search_text is None
+assert wait_for(lambda: len(center.cards) > 2)
+press('slash')
+center.hide()                                     # a search lasts while the center is open
+assert center.search_text is None
 print('ok')
 """
 

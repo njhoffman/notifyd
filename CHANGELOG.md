@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.63.0] - 2026-12-05
+
+### Added
+
+- Search in the notification center: `/` filters the open and closed cards as you type, by summary,
+  body or app, through the whole history (not only the first page). `Enter` or `Down` keeps the
+  filter and hands the keys back to `j`/`k`; `Esc` clears it, and the next `Esc` closes the center.
+
 ## [0.62.0] - 2026-12-05
 
 ### Added

@@ -51,6 +51,7 @@ BINDINGS = [
     (('Return', 'KP_Enter'), 'enter', 'act on the card (shows a closed one again)', ('activate',)),
     (('d', 'Delete'), 'd / delete', 'close it, or forget it from history', ('remove',)),
     (('z',), 'z', 'snooze an open card (snooze-default, 10m)', ('snooze_selected',)),
+    (('slash',), '/', 'search the cards (enter keeps the filter, esc clears it)', ('start_search',)),
     (('e',), 'e', 'whole body of the card, or three lines', ('toggle_expand',)),
     (('i',), 'i', 'details of the card: app, icon, sender, rules, times', ('show_details',)),
     (('a',), 'a', 'history by app, or one list', ('toggle_grouping',)),
@@ -138,6 +139,9 @@ class Center:
         self.help_window = None        # the key help (? or ctrl+/) while it is open
         self.group_override = None     # By app / `a` until the next reload; None: center.group
         self.volume_level = None   # the last level read (reads are async, so the center never waits on pactl)
+        self.search_text = None    # the cards' filter while searching (`/`), else None
+        self.search_entry = None   # its field: one widget, moved into each rebuilt panel
+        self.search_focus = False  # the field has the keyboard (typing); False: j/k move through the matches
         self.brightness_level = None   # the same for the backlight (brightnessctl); None: no row
         self.brightness_scale = None
         self.brightness_timer = None
@@ -201,6 +205,9 @@ class Center:
             self.window.hide()
         if self.limit is not None:   # "show more" lasts while it is open
             self.limit = None
+            self.dirty = True
+        if self.search_text is not None:   # so does a search
+            self.end_search(refresh=False)
             self.dirty = True
 
     def grab_keyboard(self, tries=GRAB_TRIES):
@@ -358,6 +365,8 @@ class Center:
             context.remove_class(name)
         context.add_class(scope)
         child = self.window.get_child()
+        if self.search_entry is not None and self.search_entry.get_parent() is not None:
+            self.search_entry.get_parent().remove(self.search_entry)   # kept: it moves to the new panel
         if child:
             self.window.remove(child)
             child.destroy()
@@ -419,8 +428,10 @@ class Center:
         self.reply_entries = {}
         self.reply_drafts = {nid: text for nid, text in self.reply_drafts.items() if nid in self.manager.active}
         self.more = None
-        open_entries = self.manager.listing()
-        closed = list(reversed(list(self.manager.history)))
+        open_entries = [e for e in self.manager.listing() if self.matches(e)]
+        closed = [e for e in reversed(list(self.manager.history)) if self.matches(e)]
+        if self.search_text is not None:
+            top.pack_start(self.search_entry, False, False, 0)
         limit = self.limit or int(self.settings().get('cards') or CARDS)
         for entry in open_entries:
             rows.pack_start(self.card(entry, style, opened=True), False, False, 0)
@@ -440,7 +451,8 @@ class Center:
             rows.pack_start(more, False, False, 4)
             self.more = limit + step
         if not open_entries and not closed:
-            rows.pack_start(self.renderer.label('<i>No notifications</i>', 'body'), False, False, 12)
+            empty = '<i>No matches</i>' if self.search_text else '<i>No notifications</i>'
+            rows.pack_start(self.renderer.label(empty, 'body'), False, False, 12)
         scroll = Gtk.ScrolledWindow()
         scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         scroll.add(rows)
@@ -448,6 +460,8 @@ class Center:
         self.restore_selection()
         panel.pack_start(scroll, True, True, 0)
         self.window.add(panel)
+        if self.search_focus and self.search_entry is not None:
+            self.search_entry.grab_focus_without_selecting()
         if self.reply_focus in self.reply_entries:   # typing a reply: the new field takes the keyboard
             self.focus_reply(self.reply_focus)
         elif self.reply_focus is not None:         # its card went (replied elsewhere, closed)
@@ -828,6 +842,21 @@ class Center:
             return True
         name = Gdk.keyval_name(event.keyval)
         focus = self.window.get_focus() if self.window is not None else None
+        escape = name == 'Escape' or (name == 'bracketleft' and event.state & Gdk.ModifierType.CONTROL_MASK)
+        if focus is not None and focus is self.search_entry:   # typing a search
+            if escape:
+                self.end_search()
+                return True
+            if name in ('Return', 'KP_Enter', 'Down'):        # keep the filter; j/k move through the matches
+                self.search_focus = False
+                self.window.set_focus(None)
+                if self.cards:
+                    self.move(1)
+                return True
+            return False
+        if escape and self.search_text is not None and self.help_window is None:
+            self.end_search()                      # esc clears a search first; the next one closes the center
+            return True
         if isinstance(focus, Gtk.Entry):           # typing a reply: keys are text, Esc leaves the field
             if name == 'Escape' or (name == 'bracketleft' and event.state & Gdk.ModifierType.CONTROL_MASK):
                 self.reply_focus = None
@@ -918,6 +947,42 @@ class Center:
             self.manager.click(entry['id'], 'left')
         else:
             self.manager.pop(entry=entry)
+
+    # -- search (/) -------------------------------------------------------------
+    def matches(self, entry):
+        """Whether ENTRY's card shows under the search (summary, body or app, any case)."""
+        if not self.search_text:
+            return True
+        text = ' '.join(str(entry.get(key) or '') for key in ('summary', 'body', 'app'))
+        return self.search_text.casefold() in text.casefold()
+
+    def start_search(self):
+        if self.search_entry is None:
+            self.search_entry = Gtk.Entry()
+            self.search_entry.set_placeholder_text('search: enter keeps it, esc clears it')
+            self.search_entry.get_style_context().add_class('center-search')
+            self.search_entry.connect('changed', self.on_search_changed)
+        if self.search_text is None:
+            self.search_text = ''
+        self.search_focus = True
+        self.on_event({'event': 'shown'})          # rebuild with the field, which then takes the keyboard
+
+    def on_search_changed(self, entry):
+        self.search_text = entry.get_text()
+        self.limit = None                          # the first page of the matches
+        self.on_event({'event': 'shown'})
+
+    def end_search(self, refresh=True):
+        self.search_text = None
+        self.search_focus = False
+        if self.search_entry is not None:
+            self.search_entry.handler_block_by_func(self.on_search_changed)
+            self.search_entry.set_text('')
+            self.search_entry.handler_unblock_by_func(self.on_search_changed)
+        if self.window is not None:
+            self.window.set_focus(None)
+        if refresh:
+            self.on_event({'event': 'shown'})
 
     def snooze_selected(self):
         index = self.index()

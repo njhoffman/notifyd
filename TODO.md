@@ -10,32 +10,7 @@ center after popups + history) are under Completed.
 
 Reviewed: 2026-12-04
 
-## 25. Feature ideas
-
-- [x] **Turn rules on and off at runtime.** (p2) [feature] `notifyd ctl rule NAME on|off|toggle`, as
-      dunstctl's rule enable/disable (listed in docs/research.md:53). Silence one noisy source from
-      a key binding without editing the config. `Rule.enabled` in rules.py, a SetRule D-Bus method,
-      state in state.json, shown in `ctl status`. Size S-M.
-- [x] **Scheduled do-not-disturb.** (p2) [feature] `schedule: [{mode: dnd, from: '22:00', to: '07:00',
-      days: [mon-fri]}]`. Reuses modes, SetModeFor and the bar's `{mode}`. Validation in config.py,
-      a minute timer in manager.py. Size S-M.
-- [x] **Snooze a notification.** (p3) [feature] `ctl snooze ID 10m`, a center key, and an optional
-      `snooze-button` rule key: close it and bring it back after the delay, as `ctl pop` does.
-      Timers persisted in state.json like a timed pause. Size M.
-- [x] **Flood control per app.** (p3) [feature] `rate-limit: {count: 5, per: 10s, then: group|skip}`,
-      settable in rules: a runaway script collapses into one `xN` card using the existing
-      `group-by` mechanism. At intake in manager.py. Size M.
-- [x] **Inhibit while a process runs.** (p3) [feature] `notifyd ctl inhibit -- CMD` or
-      `--while-pid PID`, as swaync's inhibitors: hold notifications exactly as long as a screen
-      recording or game runs, through the pause/held-back path. Size M.
-- [x] **Pick any notification's action in fzf or rofi.** (p3) [feature] `ctl action --pick [ID]`, as
-      dunstctl context / makoctl menu; `ctl action` reaches only the default action now. Needs
-      actions in `List --json`; follows `history --pick`. Size S.
-- [ ] **Search the center's history.** (p3) [feature] `/` filters cards by text or app as you type,
-      Esc clears; j/k through 100+ entries is slow. center.py key handling and card building. Size M.
-- [x] **Brightness slider in the center.** (p3) [feature] Beside the volume row, as swaync's
-      backlight widget, behind `center.brightness: true` when brightnessctl or
-      /sys/class/backlight is present. Follows volume.py. Size S.
+No open items: every section is done (below).
 
 ## Completed
 
@@ -818,3 +793,30 @@ Found in a review on 2026-11-26 of the code and of dunst, deadd, mako, swaync an
       (p3) [test] center.py:231's branch; daemon.py:184 (0.52.2: a symlinked config's target is
       watched too: edit the target, expect one reload); cli.py:253/677 (no daemon: prints the
       offline text).
+
+### 25. Feature ideas (completed 2026-12-05)
+
+- [x] **Turn rules on and off at runtime.** (p2) [feature] `notifyd ctl rule NAME on|off|toggle`, as
+      dunstctl's rule enable/disable (listed in docs/research.md:53). Silence one noisy source from
+      a key binding without editing the config. `Rule.enabled` in rules.py, a SetRule D-Bus method,
+      state in state.json, shown in `ctl status`. Size S-M.
+- [x] **Scheduled do-not-disturb.** (p2) [feature] `schedule: [{mode: dnd, from: '22:00', to: '07:00',
+      days: [mon-fri]}]`. Reuses modes, SetModeFor and the bar's `{mode}`. Validation in config.py,
+      a minute timer in manager.py. Size S-M.
+- [x] **Snooze a notification.** (p3) [feature] `ctl snooze ID 10m`, a center key, and an optional
+      `snooze-button` rule key: close it and bring it back after the delay, as `ctl pop` does.
+      Timers persisted in state.json like a timed pause. Size M.
+- [x] **Flood control per app.** (p3) [feature] `rate-limit: {count: 5, per: 10s, then: group|skip}`,
+      settable in rules: a runaway script collapses into one `xN` card using the existing
+      `group-by` mechanism. At intake in manager.py. Size M.
+- [x] **Inhibit while a process runs.** (p3) [feature] `notifyd ctl inhibit -- CMD` or
+      `--while-pid PID`, as swaync's inhibitors: hold notifications exactly as long as a screen
+      recording or game runs, through the pause/held-back path. Size M.
+- [x] **Pick any notification's action in fzf or rofi.** (p3) [feature] `ctl action --pick [ID]`, as
+      dunstctl context / makoctl menu; `ctl action` reaches only the default action now. Needs
+      actions in `List --json`; follows `history --pick`. Size S.
+- [x] **Search the center's history.** (p3) [feature] `/` filters cards by text or app as you type,
+      Esc clears; j/k through 100+ entries is slow. center.py key handling and card building. Size M.
+- [x] **Brightness slider in the center.** (p3) [feature] Beside the volume row, as swaync's
+      backlight widget, behind `center.brightness: true` when brightnessctl or
+      /sys/class/backlight is present. Follows volume.py. Size S.
