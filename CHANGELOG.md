@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- `notifyd-send --listen ID` right after sending said "no open notification" when a rule's `filter`
+  was still running for it. `notifyd ctl list` now lists such notifications too (state `filtering`),
+  and `--listen` refuses options that only shape a notification it does not send (`-A`, `-r`, `-u`,
+  `-w`, `--no-wait`, `--keep-actions` and the rest) instead of ignoring them.
 - A filter command printing `NaN` or `Infinity` for `progress` lost the notification (never shown, no
   close signal, a `notifyd-send -w` on it waiting forever). Such a value is refused with a warning, a
   progress above 100 or below 0 is clamped, and any error applying a filter's output shows the

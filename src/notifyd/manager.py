@@ -993,12 +993,17 @@ class Manager:
         prune_thumbnails(self.thumbs_path, keep)
 
     def listing(self):
-        """Open notifications: on screen (newest first), waiting, held back."""
+        """Open notifications: on screen (newest first), waiting, held back, waiting for a fullscreen
+        window to go, then new ones still in their filter (an update in its filter lists as the open one)."""
         out = []
         for state, ids in (('shown', self.displayed), ('waiting', self.waiting), ('held', self.held_back),
                            ('fullscreen', self.deferred)):
             for nid in ids:
                 out.append({**self.active[nid].summary_dict(), 'state': state})
+        listed = {entry['id'] for entry in out}
+        for nid, (n, _target) in self.filtering.items():
+            if nid not in listed:
+                out.append({**n.summary_dict(), 'state': 'filtering'})
         return out
 
     def status(self):

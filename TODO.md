@@ -49,7 +49,7 @@ Reviewed: 2026-12-04
       no NotificationClosed goes out, and a `notifyd-send -w` on it hangs. Fix: require
       `math.isfinite` and clamp to 0-100, and wrap `apply_filter` so an error admits the
       notification unchanged with a warning.
-- [ ] **`notifyd-send --listen ID` misses a notification still in its filter.** (p3) [bug]
+- [x] **`notifyd-send --listen ID` misses a notification still in its filter.** (p3) [bug]
       `listing()` (manager.py:991) leaves out `self.filtering`, so the README's
       `id=$(notifyd-send -p --no-wait ...); notifyd-send --listen "$id"` exits 1 when a `filter:`
       rule matched. Fix: list them with `state: filtering`. Also reject `-A`, `-r`, `-u`,

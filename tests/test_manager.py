@@ -941,6 +941,18 @@ def test_a_replaced_or_closed_notification_ignores_its_late_filter(make_manager)
     assert gone not in m.active
 
 
+def test_a_notification_in_its_filter_is_listed(make_manager):
+    # notifyd-send --listen ID right after sending looks it up in List: one in its filter is open too
+    filters = PendingFilters()
+    m, *_ = make_manager(FILTERED, filter_runner=filters)
+    nid = m.notify('chat', summary='new')
+    assert [(e['id'], e['state']) for e in m.listing()] == [(nid, 'filtering')]
+    filters.answer(0, {})
+    assert [(e['id'], e['state']) for e in m.listing()] == [(nid, 'shown')]
+    m.notify('chat', summary='update', replaces_id=nid)                # an update in its filter: listed once
+    assert [(e['id'], e['state'], e['summary']) for e in m.listing()] == [(nid, 'shown', 'new')]
+
+
 def test_no_filter_runner_shows_it_unfiltered(make_manager):
     m, *_ = make_manager(FILTERED)
     nid = m.notify('chat', summary='direct')

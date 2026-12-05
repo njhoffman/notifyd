@@ -247,9 +247,14 @@ def test_send_listen_quits_on_the_first_action_and_knows_unknown_ids(bus, daemon
     missing = subprocess.run([*NOTIFYD_SEND, '--listen', '4242'], env=bus, capture_output=True, text=True,
                              timeout=10)
     assert missing.returncode == 1 and 'no open notification 4242' in missing.stderr
-    for bad in (['--listen', nid, 'text'], ['--listen', nid, '--close', nid], ['-w', '--no-wait', 'x']):
+    for bad in (['--listen', nid, 'text'], ['--listen', nid, '--close', nid], ['-w', '--no-wait', 'x'],
+                ['--listen', nid, '-A', 'b=B'], ['--listen', nid, '-r', nid], ['--listen', nid, '-u', 'critical'],
+                ['--listen', nid, '--no-wait'], ['--listen', nid, '-w'], ['--listen', nid, '--keep-actions']):
         result = subprocess.run([*NOTIFYD_SEND, *bad], env=bus, capture_output=True, text=True, timeout=10)
         assert result.returncode == 2, (bad, result.stderr)
+    result = subprocess.run([*NOTIFYD_SEND, '--listen', nid, '-u', 'low', '-w'], env=bus, capture_output=True,
+                            text=True, timeout=10)
+    assert '--listen sends nothing: not with -u, -w' in result.stderr, result.stderr
 
 
 def test_deadd_control_messages(bus, daemon, tmp_path):

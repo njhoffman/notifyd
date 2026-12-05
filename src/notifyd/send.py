@@ -475,10 +475,19 @@ def main(argv=None, out=None, err=None, prog='notifyd send', standalone=False):
     return 0
 
 
+# what --listen goes with: the rest shape a notification it does not send
+LISTEN_OPTIONS = {'listen', 'dont_quit', 'help', 'version', 'completion'}
+
+
 def listen(connection, args, parser, out, err, prog):
     """--listen ID: wait on notification ID's actions, sending nothing."""
     if args.summary is not None:
         parser.error('--listen sends nothing: no summary or body')
+    sending = [action.option_strings[0] for action in parser._actions
+               if action.option_strings and action.dest not in LISTEN_OPTIONS
+               and getattr(args, action.dest, action.default) != action.default]
+    if sending:
+        parser.error(f'--listen sends nothing: not with {", ".join(sending)}')
     waiter = Waiter(connection, out, quit_on_action=not args.dont_quit)
     if not waiter.wait(args.listen, listening=True):
         print(f'{prog}: no open notification {args.listen}', file=err)
