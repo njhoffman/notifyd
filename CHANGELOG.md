@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.55.5] - 2026-12-04
+
 ### Changed
 
 - An animated progress bar (`progress.animation`) at 0% stays still: it drew nothing that moves but
