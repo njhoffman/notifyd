@@ -1,5 +1,6 @@
 """Help, version, the man page and the completion scripts."""
 
+import os
 import re
 import shutil
 import subprocess
@@ -300,3 +301,25 @@ def test_bar_format_specs():
     assert bar_line(status, '{paused} {shown:02d}', '-') == 'dnd 03'
     assert bar_line({**status, 'paused': False}, '{shown:>2}', '-') == '3'       # a spec still counts
     assert bar_line(status, '{paused} {held:02d}', '-') == 'dnd'                 # empty field: plain
+
+
+@pytest.mark.parametrize('argv', [['forget', '0'], ['forget', '-1'], ['close', '-5'], ['pop', '0'],
+                                  ['action', '4294967296'], ['reply', '0', 'hi'], ['forget', 'x']])
+def test_ctl_ids_must_name_a_notification(argv, capsys):
+    # 0 is never an id (Forget(0) clears the whole history); D-Bus ids are uint32
+    with pytest.raises(SystemExit) as exit_info:
+        build_parser().parse_args(['ctl', *argv])
+    assert exit_info.value.code == 2
+    expected = "'x' is not a whole number" if argv[-1] == 'x' else 'an id must be 1 to 4294967295'
+    assert expected in capsys.readouterr().err
+
+
+def test_ctl_without_a_session_bus_says_so():
+    env = {**os.environ, 'DBUS_SESSION_BUS_ADDRESS': 'unix:path=/nonexistent/notifyd-test-bus'}
+    result = subprocess.run([*NOTIFYD, 'ctl', 'status'], env=env, capture_output=True, text=True, timeout=30,
+                            check=False)
+    assert result.returncode == 1, result
+    assert 'notifyd ctl: no session bus' in result.stderr and 'Traceback' not in result.stderr, result.stderr
+    bar = subprocess.run([*NOTIFYD, 'ctl', 'bar', '--offline', 'off'], env=env, capture_output=True, text=True,
+                         timeout=30, check=False)
+    assert (bar.returncode, bar.stdout.strip()) == (0, 'off'), bar

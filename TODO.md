@@ -29,11 +29,11 @@ Reviewed: 2026-12-04
       'open one'); `state.json` (pause, mode, held) races the same way. Fix: note the old owner
       (GetNameOwner) before requesting the names and wait (about 3 s at most) for it to vanish
       before `load_saved()`, or add a SaveAndQuit control call and request the names after it replies.
-- [ ] **`notifyd ctl forget 0` wipes the whole history.** (p2) [bug] cli.py:132 sends `Forget(0)`
+- [x] **`notifyd ctl forget 0` wipes the whole history.** (p2) [bug] cli.py:132 sends `Forget(0)`
       for id 0, and server.py:302 turns `0 or None` into forget-all, so a script's `forget "$id"`
       with an empty or zero id drops every entry. Fix: reject ids below 1 in the CLI (exit 2), and
       give forget-all its own method or flag instead of overloading 0.
-- [ ] **`ctl` tracebacks on negative ids and on an unreachable session bus.** (p3) [bug]
+- [x] **`ctl` tracebacks on negative ids and on an unreachable session bus.** (p3) [bug]
       `ctl forget -1` / `ctl close -5` raise OverflowError from `GLib.Variant('(u)')`
       (cli.py:626-644 use plain `type=int`), and any `ctl` with a stale DBUS_SESSION_BUS_ADDRESS
       dies with a raw GLib.GError (cli.py:72). Fix: reuse send.py's `bounded_int` for ctl ids, and

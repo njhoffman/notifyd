@@ -27,6 +27,7 @@ from pathlib import Path
 from gi.repository import Gio, GLib
 
 from notifyd import __version__
+from notifyd.argtypes import EXPIRE_MS, NOTIFICATION_ID
 
 BUS_NAME = 'org.freedesktop.Notifications'
 OBJECT_PATH = '/org/freedesktop/Notifications'
@@ -421,23 +422,6 @@ class Waiter:
         for sub in self.subscriptions:
             self.connection.signal_unsubscribe(sub)
         self.subscriptions = []
-
-
-def bounded_int(low, high, what):
-    """An argparse type: a whole number from LOW to HIGH (D-Bus sends ids as uint32, timeouts as int32)."""
-    def parse(text):
-        try:
-            value = int(text)
-        except ValueError:
-            raise argparse.ArgumentTypeError(f'{text!r} is not a whole number') from None
-        if not low <= value <= high:
-            raise argparse.ArgumentTypeError(f'{what} must be {low} to {high}, got {value}')
-        return value
-    return parse
-
-
-NOTIFICATION_ID = bounded_int(0, 2 ** 32 - 1, 'an id')
-EXPIRE_MS = bounded_int(-1, 2 ** 31 - 1, 'the time in ms (-1: the server decides)')
 
 
 def main(argv=None, out=None, err=None, prog='notifyd send', standalone=False):

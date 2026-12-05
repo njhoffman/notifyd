@@ -27,6 +27,7 @@ import time
 from pathlib import Path
 
 from notifyd import __version__
+from notifyd.argtypes import EXISTING_ID
 
 
 def gio():
@@ -66,10 +67,19 @@ def duration_seconds(value, where):
     return -(-ms // 1000)
 
 
+def session_bus():
+    """The session bus, or exit with a message (not a traceback) when it cannot be reached."""
+    Gio, GLib = gio()
+    try:
+        return Gio.bus_get_sync(Gio.BusType.SESSION, None)
+    except GLib.Error as exc:
+        raise SystemExit(f'notifyd ctl: no session bus ({exc.message})') from exc
+
+
 def control_call(method, params=None, reply='(s)'):
     Gio, GLib = gio()
     from notifyd.server import CONTROL_IFACE, CONTROL_NAME, OBJECT_PATH, owner_description
-    connection = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+    connection = session_bus()
     try:
         result = connection.call_sync(CONTROL_NAME, OBJECT_PATH, CONTROL_IFACE, method, params,
                                       GLib.VariantType(reply), Gio.DBusCallFlags.NONE, 5000, None)
@@ -255,7 +265,7 @@ def bar(args):
     print(last, flush=True)
     if not args.follow:
         return 0
-    connection = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+    connection = session_bus()
     loop = GLib.MainLoop()
 
     def update(*_args):
@@ -288,7 +298,7 @@ def watch(as_json):
     from notifyd.log import format_pretty, use_color
     from notifyd.server import CONTROL_IFACE, CONTROL_NAME, OBJECT_PATH
     control_call('Status')   # fails clearly when notifyd is not running
-    connection = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+    connection = session_bus()
     color = use_color('auto', sys.stdout)
 
     def on_event(_conn, _sender, _path, _iface, _member, params):
@@ -623,25 +633,26 @@ def build_parser():
     listing.add_argument('--json', action='store_true', help='as JSON')
     listing.add_argument('--ids', action='store_true', help='id, a tab, app and summary (for scripts)')
     forget = add_command(commands, 'forget', 'remove a notification from history, or all of it')
-    forget.add_argument('id', type=int, nargs='?', help='its id in notifyd ctl history')
+    forget.add_argument('id', type=EXISTING_ID, nargs='?', help='its id in notifyd ctl history')
     forget.add_argument('--all', action='store_true', help='clear the whole history')
     center = add_command(commands, 'center', 'show or hide the notification center (SIGUSR1 toggles it too)')
     center.add_argument('what', nargs='?', choices=('toggle', 'show', 'hide'), default='toggle',
                         help='default: toggle')
     pop = add_command(commands, 'pop', 'show a closed notification again (the last one, or ID)')
-    pop.add_argument('id', type=int, nargs='?', help='its id in notifyd ctl history')
+    pop.add_argument('id', type=EXISTING_ID, nargs='?', help='its id in notifyd ctl history')
     close = add_command(commands, 'close', 'close a notification, or every open one whose fields match')
-    close.add_argument('id', type=int, nargs='?', help='notification id (notifyd ctl list shows them)').complete = 'ids'
+    close.add_argument('id', type=EXISTING_ID, nargs='?',
+                       help='notification id (notifyd ctl list shows them)').complete = 'ids'
     for field in CLOSE_FIELDS:
         close.add_argument(f'--{field}', metavar='TEXT', help=f'its {field} is TEXT, or matches /regex/')
     action = add_command(commands, 'action', 'invoke an action of a notification; without an id, the default '
                          'action of the newest one on screen that has one (for a key binding)')
-    action.add_argument('id', type=int, nargs='?',
+    action.add_argument('id', type=EXISTING_ID, nargs='?',
                         help='notification id (default: the newest on screen with a default or single action)'
                         ).complete = 'ids'
     action.add_argument('key', nargs='?', help='action key (default: "default", else the first action)')
     reply = add_command(commands, 'reply', 'answer a notification that takes a reply (inline-reply)')
-    reply.add_argument('id', type=int, help='notification id').complete = 'ids'
+    reply.add_argument('id', type=EXISTING_ID, help='notification id').complete = 'ids'
     reply.add_argument('text', help='the reply')
     add_command(commands, 'close-all', 'close every notification on screen or waiting')
     pause_parser = add_command(commands, 'pause', 'hold back all but critical notifications (do not disturb)')

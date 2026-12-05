@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.55.3] - 2026-12-04
+
+### Fixed
+
+- `notifyd ctl forget 0` cleared the whole history, so a script's `forget "$id"` with an empty or
+  zero id lost everything. The ids that `ctl forget`, `pop`, `close`, `action` and `reply` take must
+  now be 1 or more (use `forget --all` to clear it), and a negative or too large id is a usage error
+  instead of a traceback.
+- `notifyd ctl` with an unreachable session bus (a stale `DBUS_SESSION_BUS_ADDRESS`) says so in one
+  line instead of a traceback, and `ctl bar --offline TEXT` prints TEXT then, as it does when the
+  daemon is not running.
+
 ## [0.55.2] - 2026-12-04
 
 ### Fixed
