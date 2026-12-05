@@ -124,6 +124,7 @@ class Manager:
         self.rule_overrides = {}    # rule name -> on (True) or off, set with ctl rule; kept in the state file
         self.schedule_opened = {}   # schedule window key -> when its latest opening started its pause or mode
         self.schedule_timer = None
+        self.arrivals = {}          # app -> when its recent new cards came (scheduler ms), for rate-limit
         self.snoozed = {}           # id -> (timer handle, wall-clock time it shows again): hidden, still open
         self.snooze_restore = None  # while load restores snoozed ones: when the one being restored wakes
         self.inhibitors = {}        # cookie -> (reason, owner): ctl inhibit holding notifications back
@@ -344,12 +345,34 @@ class Manager:
                 if (other.app, other.summary, other.body, other.urgency) == (n.app, n.summary, n.body, n.urgency):
                     n.duplicates = other.duplicates + 1
                     return nid
+        return self._flood_target(n, others)
+
+    def _flood_target(self, n, others):
+        """rate-limit: N would be a new card; past COUNT of those from its app within PER it joins the app's
+        flood card (counted, as group-by counts), or becomes it; else 0."""
+        limit = n.settings.get('rate-limit')
+        if not limit:
+            return 0
+        now = self.scheduler.now()
+        times = [t for t in self.arrivals.get(n.app, ()) if now - t < limit['per']]
+        flooding = len(times) >= limit['count']
+        self.arrivals[n.app] = [*times, now]
+        if not flooding:
+            return 0
+        n.flood = True
+        for nid, other in others:
+            if other.flood and other.app == n.app:
+                n.duplicates = other.duplicates + 1
+                n.grouped = True
+                return nid
         return 0
 
     def _replace(self, n, old):
         reason = None
         if n.duplicates > old.duplicates:
-            reason = f'{"grouped" if n.grouped else "duplicate"} x{n.duplicates}'
+            reason = f'{"flood" if n.flood else "grouped" if n.grouped else "duplicate"} x{n.duplicates}'
+        if n.flood and old.flood:                 # each one the flood card stood for stays in the history
+            self._remember(old, closed='flood')
         self.active[n.id] = n
         if n.id in self.displayed:
             self._render('update', n.id, n)       # on failure the old window stays, with a fresh timer
@@ -1228,11 +1251,11 @@ class Manager:
                 n.settings.pop(key, None)
         n.rules = fresh.rules
 
-    def _remember(self, n, reason=None):
+    def _remember(self, n, reason=None, closed=None):
         if n.transient or not n.settings.get('history', {}).get('keep', True):
             return
         entry = n.summary_dict()
-        entry['closed'] = REASON_NAMES.get(reason) if reason else 'suppressed'
+        entry['closed'] = closed or (REASON_NAMES.get(reason) if reason else 'suppressed')
         entry['closed_at'] = time.time()
         if n.settings.get('markup', 'full') != 'full':
             entry['markup'] = n.settings['markup']

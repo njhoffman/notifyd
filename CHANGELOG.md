@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.62.0] - 2026-12-05
+
+### Added
+
+- Flood control: `rate-limit: {count: 5, per: 10s}` (top level or in a rule). Past `count` new
+  notifications from one app within `per`, the rest fold into one card that counts them (`×N`) until
+  the app calms down. Nothing is lost: each one the card stood for is kept in the history. Updates of
+  an open card (progress bars, stack tags) do not count.
+
 ## [0.61.0] - 2026-12-05
 
 ### Added

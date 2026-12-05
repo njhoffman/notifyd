@@ -40,6 +40,7 @@ class Notification:
     mode: str = 'normal'                             # the daemon's mode when it arrived
     duplicates: int = 1                              # how many identical (or grouped) ones this stands for
     grouped: bool = False                            # replaced another of its group (group-by)
+    flood: bool = False                              # came past its app's rate-limit: the card that counts them
     commands: dict = field(default_factory=dict)     # action key -> command, for buttons added by rules
     received: float = field(default_factory=time.time)
     sender: dict = field(default_factory=dict)       # {pid, process, parent, desktop_entry}: who sent it

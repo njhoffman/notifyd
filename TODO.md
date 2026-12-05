@@ -22,7 +22,7 @@ Reviewed: 2026-12-04
 - [x] **Snooze a notification.** (p3) [feature] `ctl snooze ID 10m`, a center key, and an optional
       `snooze-button` rule key: close it and bring it back after the delay, as `ctl pop` does.
       Timers persisted in state.json like a timed pause. Size M.
-- [ ] **Flood control per app.** (p3) [feature] `rate-limit: {count: 5, per: 10s, then: group|skip}`,
+- [x] **Flood control per app.** (p3) [feature] `rate-limit: {count: 5, per: 10s, then: group|skip}`,
       settable in rules: a runaway script collapses into one `xN` card using the existing
       `group-by` mechanism. At intake in manager.py. Size M.
 - [x] **Inhibit while a process runs.** (p3) [feature] `notifyd ctl inhibit -- CMD` or

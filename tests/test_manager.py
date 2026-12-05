@@ -1623,3 +1623,31 @@ def test_snoozed_ones_outlive_a_restart(make_manager, tmp_path):
     assert shown == ['soon'] and len(again.snoozed) == 1
     scheduler.advance(3601 * 1000)
     assert [again.active[nid].summary for nid in again.displayed] == ['later']   # 'soon' timed out meanwhile
+
+
+def test_rate_limit_folds_a_flood_into_one_counted_card(make_manager):
+    m, scheduler, *_ = make_manager('rate-limit: {count: 3, per: 10s}\ntimeout: never\nmax-visible: 20\n')
+    ids = [m.notify('spam', summary=f's{i}') for i in range(7)]
+    other = m.notify('chat', summary='hi')                            # another app has its own count
+    flood = ids[3]
+    assert ids[4:] == [flood] * 3                                     # past 3 in 10s: one card counts the rest
+    assert m.displayed == [other, flood, ids[2], ids[1], ids[0]]
+    assert m.active[flood].duplicates == 4 and m.active[flood].summary == 's6'
+    assert [(e['summary'], e['closed']) for e in m.history] == [('s3', 'flood'), ('s4', 'flood'), ('s5', 'flood')]
+    scheduler.advance(10_001)                                         # it calmed down: cards again
+    progress = m.notify('spam', summary='bar')
+    for value in range(5):                                            # updates of one card are not new cards
+        m.notify('spam', summary='bar', replaces_id=progress, hints={'value': value})
+    late = [m.notify('spam', summary=f'late{i}') for i in range(2)]
+    assert flood not in (progress, *late) and len({progress, *late}) == 3
+    assert m.active[flood].summary == 's6'
+
+
+def test_rate_limit_in_a_rule_and_its_checks():
+    rule = load_config(text='rules:\n- match: {app: spam}\n  rate-limit: {count: 2, per: 1m}\n').rules[0]
+    assert rule.modify['rate-limit'] == {'count': 2, 'per': 60000}
+    assert load_config(text='rate-limit: false').settings['rate-limit'] is None
+    for bad in ('rate-limit: 5', 'rate-limit: {count: 0, per: 1s}', 'rate-limit: {count: 2}',
+                'rate-limit: {count: 2, per: 0}', 'rate-limit: {count: true, per: 1s}'):
+        with pytest.raises(ConfigError, match='rate-limit'):
+            load_config(text=bad)

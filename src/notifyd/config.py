@@ -28,6 +28,7 @@ DEFAULTS = {
     'timeout-critical': 0,       # critical notifications without a rule timeout
     'max-visible': 6,            # more wait until one closes
     'stack-duplicates': True,    # an identical notification (app, summary, body, urgency) replaces it, counted
+    'rate-limit': None,          # {count: 5, per: 10s}: past COUNT new ones from an app in PER, one card counts on
     'group-by': [],              # e.g. [app]: a new one with the same app replaces the open one, counted
     'icon': {'size': 25, 'name': None},
     'image': {'size': 75, 'path': None, 'margin-right': 0},
@@ -203,6 +204,18 @@ def normalize(settings, where='config'):
         if not isinstance(group, list) or unknown:
             raise ConfigError(f'{where}: group-by: expected a list of {", ".join(GROUP_FIELDS)}')
         settings['group-by'] = group
+    if settings.get('rate-limit') not in (None, False):
+        limit = settings['rate-limit']
+        if not isinstance(limit, dict) or set(limit) != {'count', 'per'} or isinstance(limit['count'], bool) \
+                or not isinstance(limit['count'], int) or limit['count'] < 1:
+            raise ConfigError(f'{where}: rate-limit: expected {{count: N, per: DURATION}}, '
+                              'such as {count: 5, per: 10s}')
+        per = parse_duration(limit['per'], f'{where}: rate-limit.per')
+        if per <= 0:
+            raise ConfigError(f'{where}: rate-limit.per: expected a duration such as 10s')
+        settings['rate-limit'] = {'count': limit['count'], 'per': per}
+    elif 'rate-limit' in settings:
+        settings['rate-limit'] = None
     if 'snooze-buttons' in settings:
         spans = settings['snooze-buttons'] or []
         spans = [spans] if isinstance(spans, (str, int)) and not isinstance(spans, bool) else spans
