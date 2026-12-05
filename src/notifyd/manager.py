@@ -41,6 +41,7 @@ def _span(seconds):
     return ''.join(f'{v}{u}' for v, u in ((hours, 'h'), (minutes, 'm'), (secs, 's')) if v) or '0s'
 
 
+REINHIBIT_WAIT = 10_000   # ms after a restart for `ctl inhibit` clients to register again
 MAX_TIMED = 30 * 86400   # s: the longest timed pause or mode (GLib timers end at about 49 days)
 MIN_RESUME_MS = 1000   # a notification left by the pointer stays at least this long
 IDLE_RECHECK_MS = 2000  # while the user is idle, expiry is asked again this often
@@ -122,6 +123,10 @@ class Manager:
         self.rule_overrides = {}    # rule name -> on (True) or off, set with ctl rule; kept in the state file
         self.schedule_opened = {}   # schedule window key -> when its latest opening started its pause or mode
         self.schedule_timer = None
+        self.inhibitors = {}        # cookie -> (reason, owner): ctl inhibit holding notifications back
+        self.inhibit_paused = False # the pause is theirs: it ends with the last of them
+        self.inhibit_cookies = itertools.count(1)
+        self.inhibit_wait = None    # after a restart: resume unless an inhibitor registers again
         self.saved_timers = None
         self.loaded = False
         if load_saved:
@@ -148,6 +153,7 @@ class Manager:
         self.next_id = max((e.get('id', 0) for e in self.history), default=0) % 0xFFFFFFFF + 1
         if state.get('paused') is True:
             self._restore_held(state.get('held'))
+            self.inhibit_paused = state.get('inhibited') is True
         self.saved_timers = state                 # start() picks a timed pause or mode up again
         self._prune_thumbnails()                  # of entries that did not survive the restart
 
@@ -664,6 +670,11 @@ class Manager:
         resume replaces a timed one."""
         if seconds and not 0 < seconds <= MAX_TIMED:
             raise ValueError(f'pause --for: at most {MAX_TIMED // 86400} days')
+        self._cancel_timer_handle('inhibit_wait')
+        self.inhibit_paused = False               # a pause by hand (or the schedule) outlasts the inhibitors
+        if not on and self.inhibitors:            # and a resume ends them
+            self.log.emit('inhibit', message=f'ended by resume: {self._inhibit_reasons()}')
+            self.inhibitors.clear()
         timed = self.pause_until is not None
         self._cancel_pause_timer()
         if on and seconds:
@@ -853,7 +864,8 @@ class Manager:
         seconds = closes.timestamp() - now_ts
         until = f'{closes:%H:%M}'
         if window.pause:
-            if self.paused and (self.pause_until is None or self.pause_until >= closes.timestamp()):
+            if self.paused and not self.inhibit_paused and (self.pause_until is None
+                                                            or self.pause_until >= closes.timestamp()):
                 self.log.info(f'schedule: {window.key}: already paused')
                 return
             self.log.info(f'schedule: {window.key}: do not disturb until {until}')
@@ -883,7 +895,52 @@ class Manager:
     def _pause_over(self):
         self.pause_timer = None
         self.pause_until = None
-        if self.paused:
+        if self.paused and self.inhibitors:       # the timed pause ends, but an inhibitor still holds on
+            self.inhibit_paused = True
+            self._save_state()
+        elif self.paused:
+            self.pause(False)
+
+    # -- inhibit (ctl inhibit -- CMD) -----------------------------------
+    def inhibit(self, reason, owner=None):
+        """Hold notifications back (as a pause) for REASON until uninhibit(cookie); the cookie. A pause
+        already on stays as it was when the last inhibitor ends."""
+        reason = str(reason or '').strip() or 'inhibit'
+        owned = self.inhibit_paused or not self.paused
+        self._cancel_timer_handle('inhibit_wait')
+        cookie = next(self.inhibit_cookies)
+        if not self.paused:
+            self.pause(True)
+        self.inhibitors[cookie] = (reason, owner)
+        self.inhibit_paused = owned
+        self.log.emit('inhibit', message=f'{reason} ({len(self.inhibitors)} holding)')
+        self._save_state()
+        return cookie
+
+    def uninhibit(self, cookie):
+        """End inhibitor COOKIE; the last one ends the pause it started. False when it is not there."""
+        entry = self.inhibitors.pop(cookie, None)
+        if entry is None:
+            return False
+        self.log.emit('inhibit', message=f'{entry[0]} ended ({len(self.inhibitors)} holding)')
+        if not self.inhibitors and self.inhibit_paused and self.paused:
+            self.pause(False)
+        return True
+
+    def uninhibit_owner(self, owner):
+        """OWNER (a bus name) went away: end its inhibitors; how many."""
+        cookies = [cookie for cookie, (_reason, who) in self.inhibitors.items() if who == owner]
+        for cookie in cookies:
+            self.uninhibit(cookie)
+        return len(cookies)
+
+    def _inhibit_reasons(self):
+        return ', '.join(reason for reason, _owner in self.inhibitors.values())
+
+    def _inhibitors_gone(self):
+        self.inhibit_wait = None
+        if not self.inhibitors and self.inhibit_paused and self.paused:
+            self.log.emit('inhibit', message='no inhibitor came back after the restart')
             self.pause(False)
 
     def _time_mode(self, until, after):
@@ -903,6 +960,9 @@ class Manager:
         state, self.saved_timers = self.saved_timers, None
         if state:
             self._restore_timers(state)
+        if self.inhibit_paused and self.paused and not self.inhibitors:
+            # the clients of the last daemon (ctl inhibit) register again when they see this one
+            self.inhibit_wait = self.scheduler.call_later(REINHIBIT_WAIT, self._inhibitors_gone)
         self._check_schedule()                    # a window open now, also one that opened while notifyd was down
 
     def _restore_timers(self, state):
@@ -950,7 +1010,8 @@ class Manager:
             write_private(self.state_path, json.dumps({
                 'mode': self.mode, 'paused': self.paused, 'held': held, 'missed': self.missed,
                 'paused_until': self.pause_until, 'mode_until': self.mode_until, 'mode_after': self.mode_after,
-                'rules': self.rule_overrides, 'schedule': self.schedule_opened}))
+                'rules': self.rule_overrides, 'schedule': self.schedule_opened,
+                'inhibited': self.paused and self.inhibit_paused}))
         except OSError as exc:
             self.log.warn(f'state {self.state_path}: {exc.strerror}')
 
@@ -1136,6 +1197,7 @@ class Manager:
             'deferred': len(self.deferred),
             'history': len(self.history),
             'rules_off': [e['name'] for e in self.rule_listing() if not e['on']],
+            'inhibited_by': [reason for reason, _owner in self.inhibitors.values()],
             'preset': self.config.settings['preset'],
             'config': str(self.config.path) if self.config.path else None,
         }

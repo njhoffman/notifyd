@@ -1,4 +1,4 @@
-.TH NOTIFYD 1 2026-12-04 "notifyd 0.59.0" "User Commands"
+.TH NOTIFYD 1 2026-12-04 "notifyd 0.60.0" "User Commands"
 .SH NAME
 notifyd \- desktop notification daemon for X11 with rules, presets and a colorful log
 .SH SYNOPSIS
@@ -287,7 +287,7 @@ Control the running daemon over its
 interface.
 .TP
 .B status
-Paused state (and until when, for a timed pause), whether the screen counts as locked, the mode (and until when), how many expired unseen (missed), are shown, waiting, held back, waiting for a fullscreen window to go (deferred) and kept in history, the rules turned off (rules_off), the preset and the config file.
+Paused state (and until when, for a timed pause), whether the screen counts as locked, the mode (and until when), how many expired unseen (missed), are shown, waiting, held back, waiting for a fullscreen window to go (deferred) and kept in history, the rules turned off (rules_off), what holds notifications back with ctl inhibit (inhibited_by), the preset and the config file.
 .TP
 .BR list " [\fB\-\-json\fR | \fB\-\-ids\fR]"
 Open notifications: on screen (newest first), waiting for room, held back by pause, waiting for a fullscreen window to go (fullscreen: delay), and new ones still in their filter. With \fB\-\-json\fR each has a state: shown, waiting, held, fullscreen or filtering.
@@ -400,6 +400,17 @@ e.g. to suppress all but critical notifications in a
 .B dnd
 mode; the default mode is
 .BR normal .
+.TP
+.BR inhibit " [\fB\-\-reason\fR \fItext\fR] \fB\-\-\fR \fIcommand\fR ..."
+Run
+.I command
+and hold notifications back, as
+.B pause
+does, until it exits; exits with its status. Several can overlap: the last to end resumes, unless
+notifications were paused before the first began, or by hand meanwhile. A plain
+.B resume
+ends them all early. When the daemon restarts meanwhile the hold goes on with the new one; one killed
+before it could say so ends with it.
 .TP
 .BR rule " [\fIname\fR [\fBon\fR | \fBoff\fR | \fBtoggle\fR]] [\fB\-\-names\fR]"
 List the rules with on or off, show whether one is on, or turn every rule with that name on or off

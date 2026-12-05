@@ -97,6 +97,14 @@ INTROSPECTION = f'''
       <arg direction="out" type="b" name="paused"/>
     </method>
     <method name="Rules"><arg direction="out" type="s" name="json"/></method>
+    <method name="Inhibit">
+      <arg direction="in" type="s" name="reason"/>
+      <arg direction="out" type="u" name="cookie"/>
+    </method>
+    <method name="Uninhibit">
+      <arg direction="in" type="u" name="cookie"/>
+      <arg direction="out" type="b" name="ended"/>
+    </method>
     <method name="SetRule">
       <arg direction="in" type="s" name="name"/>
       <arg direction="in" type="s" name="what"/>
@@ -159,6 +167,7 @@ class Server:
         self.log = log
         self.registrations = []
         self.pending = []      # calls that came before the manager read its saved history and state
+        self.watches = {}      # bus name of an inhibitor -> its name watch: gone, its inhibitors end
         manager.on_closed = self.emit_closed
         manager.on_action = self.emit_action
         manager.on_reply = self.emit_reply
@@ -167,7 +176,23 @@ class Server:
         for iface in node.interfaces:
             self.registrations.append(connection.register_object(OBJECT_PATH, iface, self.on_call, None, None))
 
+    def watch_inhibitor(self, sender):
+        """End SENDER's inhibitors when it leaves the bus (ctl inhibit killed before it could say so)."""
+        if not sender or sender in self.watches or self.connection is None:
+            return
+
+        def vanished(_connection, name):
+            watch = self.watches.pop(name, None)
+            if watch is not None:
+                Gio.bus_unwatch_name(watch)
+            self.manager.uninhibit_owner(name)
+        self.watches[sender] = Gio.bus_watch_name_on_connection(
+            self.connection, sender, Gio.BusNameWatcherFlags.NONE, None, vanished)
+
     def unregister(self):
+        for watch in self.watches.values():
+            Gio.bus_unwatch_name(watch)
+        self.watches = {}
         for reg in self.registrations:
             self.connection.unregister_object(reg)
         self.registrations = []
@@ -322,6 +347,12 @@ class Server:
                 return GLib.Variant('(u)', (m.pop(params.unpack()[0]),))
             if method == 'Rules':
                 return GLib.Variant('(s)', (json.dumps(m.rule_listing(), ensure_ascii=False),))
+            if method == 'Inhibit':
+                cookie = m.inhibit(params.unpack()[0], owner=sender)
+                self.watch_inhibitor(sender)
+                return GLib.Variant('(u)', (cookie,))
+            if method == 'Uninhibit':
+                return GLib.Variant('(b)', (m.uninhibit(params.unpack()[0]),))
             if method == 'SetRule':
                 name, what = params.unpack()
                 if what not in ('on', 'off', 'toggle'):

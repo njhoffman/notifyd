@@ -25,7 +25,7 @@ Reviewed: 2026-12-04
 - [ ] **Flood control per app.** (p3) [feature] `rate-limit: {count: 5, per: 10s, then: group|skip}`,
       settable in rules: a runaway script collapses into one `xN` card using the existing
       `group-by` mechanism. At intake in manager.py. Size M.
-- [ ] **Inhibit while a process runs.** (p3) [feature] `notifyd ctl inhibit -- CMD` or
+- [x] **Inhibit while a process runs.** (p3) [feature] `notifyd ctl inhibit -- CMD` or
       `--while-pid PID`, as swaync's inhibitors: hold notifications exactly as long as a screen
       recording or game runs, through the pause/held-back path. Size M.
 - [x] **Pick any notification's action in fzf or rofi.** (p3) [feature] `ctl action --pick [ID]`, as

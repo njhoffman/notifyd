@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.60.0] - 2026-12-04
+
+### Added
+
+- `notifyd ctl inhibit [--reason TEXT] -- COMMAND` runs a command and holds notifications back, as
+  `pause` does, until it exits, then shows what waited; it exits with the command's status. Several
+  can overlap; a pause already on (or one by hand meanwhile) stays when they end, and a plain `resume`
+  ends them early. The hold goes on across a daemon restart, and ends if `ctl inhibit` is killed.
+  `ctl status` shows `inhibited_by`.
+
 ## [0.59.0] - 2026-12-04
 
 ### Added

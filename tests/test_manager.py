@@ -491,7 +491,7 @@ def test_held_back_notifications_and_pause_survive_a_restart(make_manager, tmp_p
     assert len(again.displayed) == 2
     assert json.loads(state.read_text()) == {'mode': 'normal', 'paused': False, 'held': [], 'missed': 0,
                                              'paused_until': None, 'mode_until': None, 'mode_after': None,
-                                             'rules': {}, 'schedule': {}}
+                                             'rules': {}, 'schedule': {}, 'inhibited': False}
 
 
 def test_a_held_one_closed_while_paused_leaves_the_saved_queue(make_manager, tmp_path):
@@ -1489,3 +1489,66 @@ def test_a_reload_drops_windows_gone_from_the_config(make_manager, monkeypatch, 
     m.reload(load_config(text=''))
     assert m.schedule_opened == {} and m.schedule_timer is None
     assert json.loads(state.read_text())['schedule'] == {}
+
+
+def test_inhibitors_pause_until_the_last_one_ends(make_manager):
+    m, *_ = make_manager()
+    first = m.inhibit('obs', owner=':1.5')
+    nid = m.notify('a', summary='held')
+    assert m.paused and nid in m.held_back
+    m.inhibit('game', owner=':1.6')
+    assert m.status()['inhibited_by'] == ['obs', 'game']
+    assert m.uninhibit(first) and m.paused                           # one still holds on
+    assert not m.uninhibit(first)                                     # once only
+    assert m.uninhibit_owner(':1.6') == 1                             # its client left the bus
+    assert not m.paused and nid in m.displayed and m.status()['inhibited_by'] == []
+
+
+def test_a_pause_by_hand_outlasts_inhibitors_and_a_resume_ends_them(make_manager):
+    m, *_ = make_manager()
+    m.pause(True)
+    cookie = m.inhibit('obs')
+    m.uninhibit(cookie)
+    assert m.paused                                                   # it was paused before: stays so
+    m.pause(False)
+    m.inhibit('obs')
+    m.pause(True)                                                     # paused by hand meanwhile
+    m.uninhibit_owner(None)
+    assert m.paused
+    m.pause(False)
+    m.inhibit('obs')
+    m.inhibit('game')
+    m.pause(False)                                                    # a plain resume ends them all
+    assert not m.paused and m.inhibitors == {}
+
+
+def test_a_timed_pause_ending_under_an_inhibitor_keeps_holding(make_manager):
+    m, scheduler, *_ = make_manager()
+    m.pause(True, 60)
+    cookie = m.inhibit('obs')
+    scheduler.advance(61 * 1000)
+    assert m.paused                                                   # the inhibitor holds on
+    m.uninhibit(cookie)
+    assert not m.paused
+
+
+def test_an_inhibited_pause_waits_for_its_clients_after_a_restart(make_manager, tmp_path):
+    state = tmp_path / 'state.json'
+    m, *_ = make_manager(state_path=state)
+    m.inhibit('obs')
+    m.notify('a', summary='held')
+    assert json.loads(state.read_text())['inhibited'] is True
+    m.shutdown()
+    again, scheduler, *_ = make_manager(state_path=state)
+    assert again.paused and len(again.held_back) == 1
+    cookie = again.inhibit('obs')                                     # ctl inhibit registers again
+    scheduler.advance(20 * 1000)
+    assert again.paused
+    again.uninhibit(cookie)
+    assert not again.paused and again.displayed
+    again.inhibit('obs')
+    again.shutdown()
+    late, scheduler, *_ = make_manager(state_path=state)
+    assert late.paused
+    scheduler.advance(10 * 1000)                                      # nobody came back: resume
+    assert not late.paused

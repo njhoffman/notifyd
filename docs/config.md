@@ -332,13 +332,16 @@ running `examples/demo.yaml`, whose rules are commented with the step each one s
 ## Control
 
 `notifyd ctl status | list [--json|--ids] | history [-n N] [--json] | pop [ID] | forget ID|--all | center [toggle|show|hide] | close [ID] [--app X ...] | action [ID [KEY]] [--pick|--menu CMD] | reply ID TEXT |
-close-all | pause [--for DUR] | resume | toggle [--for DUR] | mode [NAME] [--for DUR] | rule [NAME [on|off|toggle]] | reload | preset NAME | preview [PRESET] | watch [--json]`.
+close-all | pause [--for DUR] | resume | toggle [--for DUR] | mode [NAME] [--for DUR] | rule [NAME [on|off|toggle]] | inhibit [--reason TEXT] -- COMMAND ... | reload | preset NAME | preview [PRESET] | watch [--json]`.
 `action` without an id invokes the default action of the newest notification on screen that has one,
 or exactly one action of its sender's (notifyd's own buttons and Copy do not count), for a key binding
 (i3: `bindsym $mod+Shift+grave exec --no-startup-id notifyd ctl action`); it exits 1 when none has.
 `action --pick` chooses among the actions of every open notification (or of one id) in fzf, and
 `action --menu 'rofi -dmenu -p action'` in any dmenu-style picker, for a key binding with no terminal.
 `list --json` gives each notification's `action_labels` (key to label).
+`notifyd ctl inhibit -- obs` runs a command and holds notifications back (as `pause`) until it exits,
+then shows what waited; several can overlap, a pause by hand outlasts them and a plain `resume` ends
+them. `ctl status` lists them as `inhibited_by`.
 `pause --for 1h` is do not disturb for an hour (it resumes on its own, also across a restart; a plain
 `pause` or `resume` replaces it), and `mode focus --for 30m` switches back to the mode before it after
 that. `close --app Slack --summary '/build/i'` closes every open notification (shown, waiting or held

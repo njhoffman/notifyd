@@ -972,6 +972,42 @@ def test_ctl_rule_lists_and_turns_rules_on_and_off(bus, daemon):
     assert run(bus, 'ctl', 'rule', 'quiet', 'maybe', check=False).returncode == 2
 
 
+def test_ctl_inhibit_pauses_while_its_command_runs(bus, daemon, tmp_path):
+    daemon('', '--renderer', 'none')
+
+    def status():
+        from gi.repository import Gio, GLib
+        connection = Gio.DBusConnection.new_for_address_sync(
+            bus['DBUS_SESSION_BUS_ADDRESS'], Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT
+            | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION, None, None)
+        reply = connection.call_sync('io.github.njhoffman.Notifyd', '/org/freedesktop/Notifications',
+                                     'io.github.njhoffman.Notifyd', 'Status', None, GLib.VariantType('(s)'),
+                                     Gio.DBusCallFlags.NONE, 5000, None)
+        connection.close_sync(None)
+        return json.loads(reply.unpack()[0])
+
+    started = tmp_path / 'started'
+    inhibitor = subprocess.Popen([*NOTIFYD, 'ctl', 'inhibit', '--reason', 'recording', '--',
+                                  'sh', '-c', f'touch {started}; sleep 1; exit 3'], env=bus)
+    assert wait_until(started.exists)
+    assert status()['paused'] and status()['inhibited_by'] == ['recording']
+    assert inhibitor.wait(10) == 3                                    # its command's exit status
+    assert not status()['paused'] and status()['inhibited_by'] == []
+
+    killed = subprocess.Popen([*NOTIFYD, 'ctl', 'inhibit', '--', 'sleep', '30'], env=bus)
+    assert wait_until(lambda: status()['inhibited_by'] == ['sleep'])
+    daemon('', '--renderer', 'none', '--replace')                     # a new daemon: the client holds on
+    assert wait_until(lambda: status()['inhibited_by'] == ['sleep']) and status()['paused']
+    killed.kill()                                                     # gone without a word: its hold ends
+    killed.wait(5)
+    assert wait_until(lambda: not status()['paused'])
+    subprocess.run(['pkill', '-f', 'sleep 30'], check=False)
+    assert run(bus, 'ctl', 'inhibit', check=False).returncode == 2   # no command
+    missing = run(bus, 'ctl', 'inhibit', '--', 'no-such-command-x', check=False)
+    assert missing.returncode == 1 and 'no-such-command-x' in missing.stderr
+    assert not status()['paused']
+
+
 def test_ctl_action_menu_picks_any_open_notifications_action(bus, daemon):
     daemon('', '--renderer', 'none')
     build = gdbus(bus, 'Notify', 'ci', '0', '', 'Build', 'running', "['stop', 'Stop', 'logs', 'Logs']", '{}', '0')

@@ -6,7 +6,7 @@
               | forget ID|--all | center [toggle|show|hide] | close [ID] [--app X ...]
               | action [ID [KEY]] [--pick|--menu CMD] | reply ID TEXT | close-all
               | pause|toggle [--for DUR] | resume | mode [NAME] [--for DUR]
-              | rule [NAME [on|off|toggle]] [--names]
+              | rule [NAME [on|off|toggle]] [--names] | inhibit [--reason TEXT] -- COMMAND ...
               | bar [--follow] [--format FMT] [--idle TEXT] [--offline TEXT] | reload | preset NAME
               | preview [PRESET] | watch [--json]
     notifyd presets [--pick | --names]
@@ -160,6 +160,8 @@ def ctl(args):
             print(control_call('SetModeFor', GLib.Variant('(su)', (args.name, seconds))))
         else:
             print(control_call('SetMode', GLib.Variant('(s)', (args.name or '',))))
+    elif command == 'inhibit':
+        return inhibit(args)
     elif command == 'rule':
         rules = json.loads(control_call('Rules'))
         if args.names:
@@ -239,6 +241,72 @@ def pick_history(entries):
     if result.returncode != 0 or not result.stdout.strip():
         return result.returncode
     return ctl(argparse.Namespace(command='pop', id=int(result.stdout.split('\t', 1)[0])))
+
+
+def inhibit(args):
+    """Run COMMAND and hold notifications back (as a pause) until it exits; its exit status. When the
+    daemon restarts meanwhile, register again with the new one."""
+    import signal
+    Gio, GLib = gio()
+    from notifyd.server import CONTROL_IFACE, CONTROL_NAME, OBJECT_PATH
+    command = args.run[1:] if args.run[:1] == ['--'] else args.run
+    if not command:
+        usage_error('notifyd ctl inhibit: give the command to run, after --')
+    reason = args.reason or os.path.basename(command[0])
+    connection = session_bus()
+    held = {'cookie': None}
+
+    def call(method, value, reply):
+        return connection.call_sync(CONTROL_NAME, OBJECT_PATH, CONTROL_IFACE, method, value,
+                                    GLib.VariantType(reply), Gio.DBusCallFlags.NONE, 5000, None).unpack()[0]
+
+    def register():
+        try:
+            held['cookie'] = call('Inhibit', GLib.Variant('(s)', (reason,)), '(u)')
+        except GLib.Error as exc:
+            held['cookie'] = None
+            print(f'notifyd ctl inhibit: not holding notifications back ({exc.message}); running anyway',
+                  file=sys.stderr)
+
+    def owner_changed(_connection, _sender, _path, _iface, _signal, params):
+        _name, _old, new = params.unpack()
+        if new:
+            register()                       # a new daemon (restart, --replace): hold on with it too
+        else:
+            held['cookie'] = None
+    connection.signal_subscribe('org.freedesktop.DBus', 'org.freedesktop.DBus', 'NameOwnerChanged',
+                                '/org/freedesktop/DBus', CONTROL_NAME, Gio.DBusSignalFlags.NONE, owner_changed)
+    register()
+    try:
+        child = subprocess.Popen(command)
+    except OSError as exc:
+        if held['cookie'] is not None:
+            call('Uninhibit', GLib.Variant('(u)', (held['cookie'],)), '(b)')
+        raise SystemExit(f'notifyd ctl inhibit: {command[0]}: {exc.strerror}') from exc
+    loop = GLib.MainLoop()
+    status = {'code': 1}
+
+    def exited(_pid, wait_status):
+        status['code'] = os.waitstatus_to_exitcode(wait_status)
+        loop.quit()
+
+    def forward(signum):
+        child.send_signal(signum)
+        return GLib.SOURCE_CONTINUE
+    GLib.child_watch_add(GLib.PRIORITY_DEFAULT, child.pid, exited)
+    # a terminal's ctrl-c reaches the child itself (same process group): wait for it to end
+    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, lambda: GLib.SOURCE_CONTINUE)
+    for signum in (signal.SIGTERM, signal.SIGHUP):
+        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signum, forward, signum)
+    loop.run()
+    child.returncode = status['code']          # reaped by GLib: Popen must not wait for it again
+    if held['cookie'] is not None:
+        try:
+            call('Uninhibit', GLib.Variant('(u)', (held['cookie'],)), '(b)')
+        except GLib.Error:
+            pass                             # the daemon went away: nothing is held any more
+    code = status['code']
+    return 128 - code if code < 0 else code    # killed by a signal: 128 + its number, as shells say
 
 
 def action_choices(entries, nid=None):
@@ -753,6 +821,11 @@ def build_parser():
     rule.add_argument('name', nargs='?', help='the rule\'s name (its `name`; else its app or ruleN)').complete = 'rules'
     rule.add_argument('state', nargs='?', choices=('on', 'off', 'toggle'), help='without it: show whether it is on')
     rule.add_argument('--names', action='store_true', help='only the names, one per line (for scripts)')
+    inhibit_parser = add_command(commands, 'inhibit', 'run a command and hold notifications back (as pause) '
+                                 'until it exits; a plain resume ends it early')
+    inhibit_parser.add_argument('--reason', help='shown in status and the log (default: the command name)')
+    inhibit_parser.add_argument('run', nargs=argparse.REMAINDER, metavar='-- COMMAND ...',
+                                help='the command and its arguments')
     preset = add_command(commands, 'preset', 'switch the preset until the next reload')
     preset.add_argument('name', help='preset name (notifyd presets lists them)').complete = 'presets'
     preview = add_command(commands, 'preview', 'show sample notifications in a preset')
