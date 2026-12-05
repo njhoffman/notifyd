@@ -1,4 +1,4 @@
-.TH NOTIFYD 1 2026-12-04 "notifyd 0.55.5" "User Commands"
+.TH NOTIFYD 1 2026-12-04 "notifyd 0.55.6" "User Commands"
 .SH NAME
 notifyd \- desktop notification daemon for X11 with rules, presets and a colorful log
 .SH SYNOPSIS
@@ -287,7 +287,7 @@ Control the running daemon over its
 interface.
 .TP
 .B status
-Paused state, how many are shown, waiting and held back, the preset and the config file.
+Paused state (and until when, for a timed pause), whether the screen counts as locked, the mode (and until when), how many expired unseen (missed), are shown, waiting, held back, waiting for a fullscreen window to go (deferred) and kept in history, the preset and the config file.
 .TP
 .BR list " [\fB\-\-json\fR | \fB\-\-ids\fR]"
 Open notifications: on screen (newest first), waiting for room, held back by pause, waiting for a fullscreen window to go (fullscreen: delay), and new ones still in their filter. With \fB\-\-json\fR each has a state: shown, waiting, held, fullscreen or filtering.

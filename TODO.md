@@ -10,32 +10,6 @@ center after popups + history) are under Completed.
 
 Reviewed: 2026-12-04
 
-## 24. Review of 0.52.2-0.55.1: docs and tests
-
-- [x] **design.md names a top-level `size` key; it is `width`.** (p2) [docs] design.md:43; config.py:26.
-      Unknown keys warn and are dropped since 0.52.0, so a reader copying it gets nothing. Fix:
-      list the real top-level keys.
-- [x] **design.md describes things never built.** (p3) [docs] A control socket (line 23: control is
-      D-Bus only), a "pause level" (34), `<s:accent>` markup (54: only `<span class=...>`), and
-      `notifyd watch` (62: it is `notifyd ctl watch`). Fix: update those lines or mark the doc as
-      the original design.
-- [ ] **Man page: `ctl status` and `ctl list` fields are incomplete.** (p3) [docs] notifyd.1:290 lists
-      six status fields; `status()` (manager.py:999-1013) also returns locked, mode, mode_until,
-      paused_until, missed, deferred and history. notifyd.1:293 leaves out `state: fullscreen`
-      (manager.py:993). Fix: add them.
-- [ ] **Stale code comments in cli.py and config.py.** (p3) [docs] The cli.py module docstring omits
-      `notifyd icons` and `ctl bar --format/--idle/--offline`; the `hide` comment (config.py:42)
-      lists 6 parts of the 8 in `HIDE_PARTS`.
-- [x] **No test for `import -o` / `--force`.** (p2) [test] cli.py:468-470: the refusal to overwrite,
-      `--force`, and `-o config` resolving under XDG_CONFIG_HOME are never exercised.
-- [x] **No test for `center.mpris-ignore`.** (p2) [test] Only its config shape is tested;
-      `mpris.pick(states, ignore)` (mpris.py:69-74), the case-insensitive filter and the choice
-      among players, is not. A pure unit test fits test_unit.py.
-- [x] **No tests for `center.hide-on-leave: false`, symlinked-config reload, `ctl bar --offline`.**
-      (p3) [test] center.py:231's branch; daemon.py:184 (0.52.2: a symlinked config's target is
-      watched too: edit the target, expect one reload); cli.py:253/677 (no daemon: prints the
-      offline text).
-
 ## 25. Feature ideas
 
 - [ ] **Turn rules on and off at runtime.** (p2) [feature] `notifyd ctl rule NAME on|off|toggle`, as
@@ -818,3 +792,29 @@ Found in a review on 2026-11-26 of the code and of dunst, deadd, mako, swaync an
       whenever fraction < 1 (render/gtk.py:174-198) but `on_draw` draws nothing at 0, so a queued
       download under shimmer/flow/pulse repaints its composited window for its whole life. Fix: tick
       only while 0 < fraction < 1.
+
+### 24. Review of 0.52.2-0.55.1: docs and tests (completed 2026-12-04)
+
+- [x] **design.md names a top-level `size` key; it is `width`.** (p2) [docs] design.md:43; config.py:26.
+      Unknown keys warn and are dropped since 0.52.0, so a reader copying it gets nothing. Fix:
+      list the real top-level keys.
+- [x] **design.md describes things never built.** (p3) [docs] A control socket (line 23: control is
+      D-Bus only), a "pause level" (34), `<s:accent>` markup (54: only `<span class=...>`), and
+      `notifyd watch` (62: it is `notifyd ctl watch`). Fix: update those lines or mark the doc as
+      the original design.
+- [x] **Man page: `ctl status` and `ctl list` fields are incomplete.** (p3) [docs] notifyd.1:290 lists
+      six status fields; `status()` (manager.py:999-1013) also returns locked, mode, mode_until,
+      paused_until, missed, deferred and history. notifyd.1:293 leaves out `state: fullscreen`
+      (manager.py:993). Fix: add them.
+- [x] **Stale code comments in cli.py and config.py.** (p3) [docs] The cli.py module docstring omits
+      `notifyd icons` and `ctl bar --format/--idle/--offline`; the `hide` comment (config.py:42)
+      lists 6 parts of the 8 in `HIDE_PARTS`.
+- [x] **No test for `import -o` / `--force`.** (p2) [test] cli.py:468-470: the refusal to overwrite,
+      `--force`, and `-o config` resolving under XDG_CONFIG_HOME are never exercised.
+- [x] **No test for `center.mpris-ignore`.** (p2) [test] Only its config shape is tested;
+      `mpris.pick(states, ignore)` (mpris.py:69-74), the case-insensitive filter and the choice
+      among players, is not. A pure unit test fits test_unit.py.
+- [x] **No tests for `center.hide-on-leave: false`, symlinked-config reload, `ctl bar --offline`.**
+      (p3) [test] center.py:231's branch; daemon.py:184 (0.52.2: a symlinked config's target is
+      watched too: edit the target, expect one reload); cli.py:253/677 (no daemon: prints the
+      offline text).

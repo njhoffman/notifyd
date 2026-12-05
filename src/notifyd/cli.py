@@ -5,8 +5,10 @@
     notifyd ctl status | list | history [-n N] [--json|--pick] | pop [ID]
               | forget ID|--all | center [toggle|show|hide] | close [ID] [--app X ...] | action [ID [KEY]]
               | reply ID TEXT | close-all | pause|toggle [--for DUR] | resume | mode [NAME] [--for DUR]
-              | bar [--follow] | reload | preset NAME | preview [PRESET] | watch [--json]
+              | bar [--follow] [--format FMT] [--idle TEXT] [--offline TEXT] | reload | preset NAME
+              | preview [PRESET] | watch [--json]
     notifyd presets [--pick | --names]
+    notifyd icons [PATTERN] [--context NAME | --contexts] [--theme NAME] [--names | --pick] [--preview [--size PX]]
     notifyd import deadd [--yml PATH] [--css PATH] | dunst [--rc PATH]  [-o OUT] [--force]
     notifyd check [-c CONFIG]
     notifyd rules [-c CONFIG] [--app A] [--summary S] [--body B] [--urgency U] [--hint NAME=VALUE]

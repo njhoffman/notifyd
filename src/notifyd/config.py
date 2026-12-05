@@ -39,7 +39,7 @@ DEFAULTS = {
     'timeout-bar': False,        # true: a thin bar along the popup drains as its timer runs
     'ignore-close': False,       # true (in a rule): the app closing its own notification is ignored
     'fullscreen': 'show',        # or delay: wait while the focused window is fullscreen (not critical ones)
-    'hide': [],                  # parts not shown: app-icon, app-name, time, title, body, image
+    'hide': [],                  # parts not shown: app-icon, app-name, time, title, body, image, actions, progress
     'class': None,               # extra CSS class for the notification
     'skip': False,               # true: not shown (still logged, and kept in history)
     'sound': None,               # a sound file or freedesktop sound name; false: silent (else the sender's hints)

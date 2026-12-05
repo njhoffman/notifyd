@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.55.6] - 2026-12-04
+
+### Changed
+
+- The man page's `notifyd ctl status` names every field it shows (locked, mode, missed, deferred,
+  history and the timed pause and mode), and `docs/design.md` notes where the daemon as built
+  differs from the original design.
+
 ## [0.55.5] - 2026-12-04
 
 ### Changed
