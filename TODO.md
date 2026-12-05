@@ -16,198 +16,198 @@ No open items: every section is done (below).
 
 ### 1. Decisions (completed 2026-11-10)
 
-- [x] **Language and toolkit.** (p1) [chore] Python + GTK3: GTK CSS for presets and live preview,
+- [x] **Language and toolkit.** (p1) [chore] (done 2026-11-10 17:19) Python + GTK3: GTK CSS for presets and live preview,
       native Pango, same stack as displayd. GTK4 cannot position windows on X11.
-- [x] **Config format.** (p1) [chore] YAML.
-- [x] **Agree on the config schema.** (p1) [docs] As in `docs/config.md`.
-- [x] **Markup syntax for senders.** (p1) [chore] Pango plus preset-named styles
+- [x] **Config format.** (p1) [chore] (done 2026-11-10 17:19) YAML.
+- [x] **Agree on the config schema.** (p1) [docs] (done 2026-11-10 17:19) As in `docs/config.md`.
+- [x] **Markup syntax for senders.** (p1) [chore] (done 2026-11-10 17:19) Pango plus preset-named styles
       (`<span class="accent">`).
-- [x] **Timeout precedence.** (p2) [chore] A rule's timeout wins over the sender's.
-- [x] **Notification center scope.** (p2) [chore] Popups + history first, the center later.
+- [x] **Timeout precedence.** (p2) [chore] (done 2026-11-10 17:19) A rule's timeout wins over the sender's.
+- [x] **Notification center scope.** (p2) [chore] (done 2026-11-10 17:19) Popups + history first, the center later.
 
 ### 8. Project setup (completed 2026-11-10)
 
-- [x] **Scaffold.** (p1) [chore] `src/notifyd`, `bin/notifyd`, pyproject (version in
+- [x] **Scaffold.** (p1) [chore] (done 2026-11-10 17:19) `src/notifyd`, `bin/notifyd`, pyproject (version in
       `notifyd/__init__.py`), ruff, Justfile (`test`, `lint`, `run`, `preview`, `install`,
       `import-deadd`), systemd unit.
-- [x] **Tests.** (p1) [test] 118 pytest cases: config, rules, markup, manager (fake clock),
+- [x] **Tests.** (p1) [test] (done 2026-11-10 17:19) 118 pytest cases: config, rules, markup, manager (fake clock),
       importer, log, CSS, send parsing, and the daemon end to end on a private D-Bus, with the
       GTK renderer under Xvfb.
 
 ### 2. Core daemon (completed 2026-11-22)
 
-- [x] **D-Bus server.** (p1) [feature] Own `org.freedesktop.Notifications`: `Notify`,
+- [x] **D-Bus server.** (p1) [feature] (done 2026-11-10 17:19) Own `org.freedesktop.Notifications`: `Notify`,
       `CloseNotification`, `GetCapabilities`, `GetServerInformation` (spec 1.2), signals
       `NotificationClosed` with correct reasons and `ActionInvoked`. Fail clearly when another
       daemon owns the name, naming it (as `notify-daemon owner` does).
-- [x] **Replace semantics.** (p1) [feature] `replaces_id` updates in place and returns the same
+- [x] **Replace semantics.** (p1) [feature] (done 2026-11-10 17:19) `replaces_id` updates in place and returns the same
       id (deadd returns a new id, so backdrop closes the old one with gdbus). Also replace by
       tag: `x-dunst-stack-tag`, `x-canonical-private-synchronous`, `synchronous`.
-- [x] **Hints.** (p1) [feature] urgency, category, desktop-entry, `image-path` (path or file://
+- [x] **Hints.** (p1) [feature] (done 2026-11-10 17:19) urgency, category, desktop-entry, `image-path` (path or file://
       URI), `image-data`, `icon_data`, `value` (progress bar), `resident`, `transient`.
-- [x] **dunst color hints.** (p3) [feature] `fgcolor`/`bgcolor`/`frcolor`/`hlcolor` as style
+- [x] **dunst color hints.** (p3) [feature] (done 2026-11-10 17:33) `fgcolor`/`bgcolor`/`frcolor`/`hlcolor` as style
       overrides that rules can still override (`rules.hint_style`).
-- [x] **Sound hints.** (p3) [feature] `sound-file`/`sound-name`/`suppress-sound` (play with
+- [x] **Sound hints.** (p3) [feature] (done 2026-11-10 17:39) `sound-file`/`sound-name`/`suppress-sound` (play with
       canberra-gtk-play or paplay), and a `sound:` rule key.
-- [x] **Expiry.** (p2) [feature] Timeouts paused while hovered, resumed with what was left
+- [x] **Expiry.** (p2) [feature] (done 2026-11-10 17:19) Timeouts paused while hovered, resumed with what was left
       (at least 1 s); critical never expires by default (`timeout-critical`).
-- [x] **Idle threshold.** (p3) [feature] dunst's `idle_threshold`: no expiry while the user is
+- [x] **Idle threshold.** (p3) [feature] (done 2026-11-10 17:39) dunst's `idle_threshold`: no expiry while the user is
       idle (XScreenSaver idle time via Xlib or `xprintidle`), so nothing is missed at lunch.
-- [x] **History in memory.** (p2) [feature] The last `history.size` (100) with closed reason and
+- [x] **History in memory.** (p2) [feature] (done 2026-11-10 17:19) The last `history.size` (100) with closed reason and
       matched rules; `notifyd ctl history`.
-- [x] **History on disk.** (p3) [feature] `$XDG_STATE_HOME/notifyd/history.jsonl`, compacted at
+- [x] **History on disk.** (p3) [feature] (done 2026-11-10 17:33) `$XDG_STATE_HOME/notifyd/history.jsonl`, compacted at
       twice `history.size`; a torn last line is skipped.
-- [x] **History pop.** (p3) [feature] Re-show a closed notification (dunst `history-pop`), from
+- [x] **History pop.** (p3) [feature] (done 2026-11-10 17:39) Re-show a closed notification (dunst `history-pop`), from
       `ctl history`: `notifyd ctl pop [ID]`.
-- [x] **History picker.** (p3) [feature] rofi or fzf over `ctl history --json`, popping the one
+- [x] **History picker.** (p3) [feature] (done 2026-11-10 17:44) rofi or fzf over `ctl history --json`, popping the one
       chosen: `notifyd ctl history --pick` (fzf).
-- [x] **Pause.** (p2) [feature] `ctl pause/resume/toggle`: everything but critical is held back
+- [x] **Pause.** (p2) [feature] (done 2026-11-10 17:19) `ctl pause/resume/toggle`: everything but critical is held back
       and replayed on resume.
-- [x] **Modes.** (p2) [feature] mako-style named modes (`dnd`, `quiet`, `presentation`) that
+- [x] **Modes.** (p2) [feature] (done 2026-11-10 17:33) mako-style named modes (`dnd`, `quiet`, `presentation`) that
       rules can match on (`match: {mode: ...}`), set with `notifyd ctl mode`, shown in `status`.
-- [x] **Remember the mode.** (p3) [feature] The mode resets to normal when the daemon restarts;
+- [x] **Remember the mode.** (p3) [feature] (done 2026-11-10 17:39) The mode resets to normal when the daemon restarts;
       kept in `$XDG_STATE_HOME/notifyd/state.json`.
-- [x] **Mode in the status bar.** (p3) [feature] A polybar module showing the mode and paused
+- [x] **Mode in the status bar.** (p3) [feature] (done 2026-11-10 17:49) A polybar module showing the mode and paused
       state: `notifyd ctl bar --follow`; the module itself is in `~/.config/polybar/TODO.md`.
-- [x] **Duplicates.** (p3) [feature] Identical notifications stack with a `×N` count
+- [x] **Duplicates.** (p3) [feature] (done 2026-11-10 17:33) Identical notifications stack with a `×N` count
       (`stack-duplicates`).
-- [x] **Group by app.** (p3) [feature] mako's `group-by`: one card per app with the latest on top
+- [x] **Group by app.** (p3) [feature] (done 2026-11-10 17:49) mako's `group-by`: one card per app with the latest on top
       and a count: `group-by: [app]` (rule-settable). Expanding a group on hover is not done.
-- [x] **Monitor choice.** (p2) [feature] `position.follow: mouse` (deadd's follow-mouse) or a
+- [x] **Monitor choice.** (p2) [feature] (done 2026-11-10 17:19) `position.follow: mouse` (deadd's follow-mouse) or a
       fixed `position.monitor`, within the monitor's work area.
-- [x] **Re-place on monitor changes.** (p2) [bug] The stack is laid out when a notification
+- [x] **Re-place on monitor changes.** (p2) [bug] (done 2026-11-10 17:33) The stack is laid out when a notification
       opens or closes; after displayd changes the layout (xrandr) open ones stay where they were
       until then. Now `monitors-changed` lays them out again, and the stack keeps the monitor it
       opened on until it is empty.
 
 ### 3. Rules and interception (completed 2026-11-22)
 
-- [x] **Rule engine.** (p1) [feature] Ordered rules; `match` on app, summary, body, icon,
+- [x] **Rule engine.** (p1) [feature] (done 2026-11-10 17:19) Ordered rules; `match` on app, summary, body, icon,
       category, urgency, desktop-entry, stack tag and any hint; exact, list or `/regex/i`. A
       matching rule applies any config key, later rules overriding earlier ones.
-- [x] **Rewrites.** (p2) [feature] summary/body/app templates with named groups, urgency,
+- [x] **Rewrites.** (p2) [feature] (done 2026-11-10 17:19) summary/body/app templates with named groups, urgency,
       stack tag, icon (`icon.name`), image (`image.path`), `skip`, `history.keep`.
-- [x] **Actions from rules.** (p3) [feature] Add buttons with commands to matching notifications
+- [x] **Actions from rules.** (p3) [feature] (done 2026-11-10 17:39) Add buttons with commands to matching notifications
       (deadd `action-commands`, e.g. playerctl buttons on song notifications).
-- [x] **Scripts.** (p3) [feature] `run:` on match with the notification as env vars and JSON on
+- [x] **Scripts.** (p3) [feature] (done 2026-11-10 17:39) `run:` on match with the notification as env vars and JSON on
       stdin (dunst `script`), never blocking the display.
-- [x] **Rule tracing.** (p2) [feature] `notifyd rules --app X --summary Y ...` shows which rules
+- [x] **Rule tracing.** (p2) [feature] (done 2026-11-10 17:19) `notifyd rules --app X --summary Y ...` shows which rules
       match and the resulting settings and timeout; the log lists matched rules per event.
 
 ### 4. Rendering and presets (completed 2026-11-22)
 
-- [x] **Popup window.** (p1) [feature] Override-redirect GTK3 window, RGBA visual, WM class
+- [x] **Popup window.** (p1) [feature] (done 2026-11-10 17:19) Override-redirect GTK3 window, RGBA visual, WM class
       `Notifyd`, title `notifyd` (picom's `! name~=''` excludes nameless windows from shadows),
       deadd's layout.
-- [x] **Pango markup.** (p1) [feature] Full Pango in summary and body, per-rule
+- [x] **Pango markup.** (p1) [feature] (done 2026-11-10 17:19) Full Pango in summary and body, per-rule
       `markup: full|strip|plain`, named styles (`<span class="accent">`), fallbacks for bare `&`
       and broken markup.
-- [x] **deadd preset.** (p1) [feature] The default, from `~/.config/deadd/deadd.css`.
-- [x] **More presets.** (p2) [feature] dunst, minimal, card, tokyonight, high-contrast, as data
+- [x] **deadd preset.** (p1) [feature] (done 2026-11-10 17:19) The default, from `~/.config/deadd/deadd.css`.
+- [x] **More presets.** (p2) [feature] (done 2026-11-10 17:19) dunst, minimal, card, tokyonight, high-contrast, as data
       files; user presets in `~/.config/notifyd/presets/`.
-- [x] **Live preview.** (p2) [feature] `ctl preview [PRESET]`, `ctl preset NAME`,
+- [x] **Live preview.** (p2) [feature] (done 2026-11-10 17:19) `ctl preview [PRESET]`, `ctl preset NAME`,
       `notifyd presets --pick` (fzf: moving previews, enter switches).
-- [x] **Progress bars and actions.** (p2) [feature] `value` hint as a bar, action buttons,
+- [x] **Progress bars and actions.** (p2) [feature] (done 2026-11-10 17:19) `value` hint as a bar, action buttons,
       clicks per `click.left/middle/right`.
-- [x] **Hot reload.** (p2) [feature] On file change, SIGHUP or `ctl reload`; a broken file keeps
+- [x] **Hot reload.** (p2) [feature] (done 2026-11-10 17:19) On file change, SIGHUP or `ctl reload`; a broken file keeps
       the old config and says why.
-- [x] **Check translucency and shadow on the real desktop.** (p1) [test] Under Xvfb picom
+- [x] **Check translucency and shadow on the real desktop.** (p1) [test] (done 2026-11-22 04:21) Under Xvfb picom
       draws a black root, so the 0.8 opacity and the shadow were not seen. Run
       `notifyd daemon --replace` on i3 + picom and compare with deadd side by side.
-- [x] **Slide/fade animations.** (p3) [feature] Fade in/out (window opacity steps on a GLib
+- [x] **Slide/fade animations.** (p3) [feature] (done 2026-11-10 17:44) Fade in/out (window opacity steps on a GLib
       timer). picom fades windows in, but `no-fading-destroyed-argb` skips translucent windows on
       the way out, so notifyd fades out (`fade.out`, 150 ms) and leaves fading in to picom.
-- [x] **Preset gallery.** (p3) [docs] Screenshots of each preset in `docs/presets.md`
+- [x] **Preset gallery.** (p3) [docs] (done 2026-11-10 17:49) Screenshots of each preset in `docs/presets.md`
       (`tools/gallery.sh`, Xvfb without a compositor, so translucency is not shown).
 
 ### 6. Logging (completed 2026-11-22)
 
-- [x] **Colored event log.** (p1) [feature] One aligned line per event, colored by urgency and
+- [x] **Colored event log.** (p1) [feature] (done 2026-11-10 17:19) One aligned line per event, colored by urgency and
       event; `NO_COLOR` and non-terminals plain.
-- [x] **Structured output.** (p2) [feature] `--log-format json`, `notifyd ctl watch [--json]`.
-- [x] **Log levels.** (p3) [feature] `-v/-q`, `log.level`.
-- [x] **Log file.** (p3) [feature] `log.file`, plain lines (rotation is left to logrotate).
+- [x] **Structured output.** (p2) [feature] (done 2026-11-10 17:19) `--log-format json`, `notifyd ctl watch [--json]`.
+- [x] **Log levels.** (p3) [feature] (done 2026-11-10 17:19) `-v/-q`, `log.level`.
+- [x] **Log file.** (p3) [feature] (done 2026-11-10 17:33) `log.file`, plain lines (rotation is left to logrotate).
 
 ### 7. Integration with this desktop (completed 2026-11-22)
 
-- [x] **deadd importer.** (p1) [feature] `notifyd import deadd [-o config]`; style values equal to
+- [x] **deadd importer.** (p1) [feature] (done 2026-11-10 17:19) `notifyd import deadd [-o config]`; style values equal to
       the deadd preset are left out, unsupported keys are reported.
-- [x] **dunst importer.** (p3) [feature] `notifyd import dunst`: urgency colors into a preset,
+- [x] **dunst importer.** (p3) [feature] (done 2026-11-10 17:39) `notifyd import dunst`: urgency colors into a preset,
       `[rule]` sections into rules.
-- [x] **Song and wallpaper timeouts.** (p1) [feature] `examples/config.yaml`: songs (musicman,
+- [x] **Song and wallpaper timeouts.** (p1) [feature] (done 2026-11-10 17:19) `examples/config.yaml`: songs (musicman,
       MPD, Spotify) and backdrop at 12 s; deadd's Spotify 3 s rule dropped.
-- [x] **Install on this desktop.** (p1) [chore] `just install`, `just import-deadd`, then add
+- [x] **Install on this desktop.** (p1) [chore] (done 2026-11-22 02:54) `just install`, `just import-deadd`, then add
       the songs/wallpaper rules from `examples/config.yaml`; link `share/systemd/notifyd.service`
       into `~/.config/systemd/user/`.
-- [x] **notify-daemon entry.** (p2) [chore] Tracked in `~/.shell/TODO.md` section 4 (its repo).
+- [x] **notify-daemon entry.** (p2) [chore] (done 2026-11-22 03:15) Tracked in `~/.shell/TODO.md` section 4 (its repo).
       Add `notifyd` to `~/.shell/scripts/notify-daemon` (`ORDER`, `BIN`, `UNIT=notifyd.service`) so `notify-daemon use notifyd|deadd` switches. Its
       `owner()` reads `/proc/PID/exe` (python3 for notifyd) before `comm`; it needs to try `comm`
       too, and its `pkill -f` pattern must match `notifyd daemon`.
-- [x] **picom rules.** (p2) [chore] Checked `~/.config/picom/picom.conf`: no rule targets class
+- [x] **picom rules.** (p2) [chore] (done 2026-11-10 17:19) Checked `~/.config/picom/picom.conf`: no rule targets class
       `Notifyd`, and the window has a name, so it gets the shadow like deadd.
-- [x] **Notification center toggle.** (p3) [feature] `$mod+grave` sends SIGUSR1 to deadd
+- [x] **Notification center toggle.** (p3) [feature] (done 2026-11-10 17:44) `$mod+grave` sends SIGUSR1 to deadd
       (`~/.config/i3/conf.d/60-apps.conf:101`); move it to a `notifyd ctl center` once the
       center exists (section 10). Done: notifyd toggles its center on SIGUSR1 too, so the
       binding needs no change; `notifyd ctl center` also works.
-- [x] **i3 center binding.** (p2) [chore] `$mod+grave` runs `kill -s USR1 $(pidof
+- [x] **i3 center binding.** (p2) [chore] (done 2026-11-22 03:15) `$mod+grave` runs `kill -s USR1 $(pidof
       deadd-notification-center)` (`~/.config/i3/conf.d/60-apps.conf:101`); with notifyd it needs
       `notifyd ctl center` (or `pkill -USR1 -x notifyd`: `pidof` matches the executable, which is
       python3 for notifyd). Belongs to the i3 config when notifyd replaces deadd.
-- [x] **Stale deadd config copy.** (p3) [chore] `~/.config/deadd.yml` is an older copy of
+- [x] **Stale deadd config copy.** (p3) [chore] (done 2026-11-22 03:19) `~/.config/deadd.yml` is an older copy of
       `~/.config/deadd/deadd.yml` (no backdrop rule); the importer reads the latter, and the old
       file can go.
 
 ### 9. Project (completed 2026-11-22)
 
-- [x] **Spec compliance check.** (p2) [test] A script sending every hint and action combination
+- [x] **Spec compliance check.** (p2) [test] (done 2026-11-10 17:44) A script sending every hint and action combination
       used by musicman, backdrop and displayd, compared across notifyd, deadd and dunst:
       `just compliance` (`tools/compare.sh`); results in `docs/research.md` section 6.
-- [x] **Packaging.** (p3) [chore] Installs into a venv made with `--system-site-packages`
+- [x] **Packaging.** (p3) [chore] (done 2026-11-10 17:49) Installs into a venv made with `--system-site-packages`
       (`pip install --no-build-isolation .` offline), presets included; README says so.
 
 ### 10. Notification center (completed 2026-11-26)
 
-- [x] **Center sidebar.** (p2) [feature] deadd's sidebar: history as cards, clear all, the pause
+- [x] **Center sidebar.** (p2) [feature] (done 2026-11-10 17:44) deadd's sidebar: history as cards, clear all, the pause
       toggle, opened with `notifyd ctl center` (and SIGUSR1 for the current i3 binding).
-- [x] **Center now playing.** (p3) [feature] MPRIS now playing with previous/play-pause/next
+- [x] **Center now playing.** (p3) [feature] (done 2026-11-10 17:49) MPRIS now playing with previous/play-pause/next
       (`notifyd/mpris.py`), refreshed on the players' PropertiesChanged.
-- [x] **Center volume and mode picker.** (p3) [feature] swaync-style volume slider and mute for the
+- [x] **Center volume and mode picker.** (p3) [feature] (done 2026-11-22 04:30) swaync-style volume slider and mute for the
       default output (`notifyd/volume.py`, pactl), and a picker of the modes rules match on (0.7.0).
-- [x] **Center keyboard use.** (p3) [feature] The center is an override-redirect popup without
+- [x] **Center keyboard use.** (p3) [feature] (done 2026-11-22 04:45) The center is an override-redirect popup without
       focus: grab the keyboard while it is open (as rofi does), release it on hide; retry the grab
       briefly when i3 still holds it. Keys: Esc/q close, j/k and arrows move between cards, Enter
       shows one again, d/Delete forgets or closes it, C clears, p do not disturb, m next mode,
       space/n/N play-pause/next/previous, +/- volume. Done in 0.8.0.
-- [x] **Center remote cover art.** (p3) [feature] Spotify's `mpris:artUrl` is `https://i.scdn.co/...`,
+- [x] **Center remote cover art.** (p3) [feature] (done 2026-11-22 04:53) Spotify's `mpris:artUrl` is `https://i.scdn.co/...`,
       skipped now. Fetch http(s) art for the now-playing row only (not notification images, which
       keep the no-network rule) in a thread: 3 s timeout, 2 MB cap, cached under
       `~/.cache/notifyd/art/`; draw without it, then fill it in. `center.remote-art`.
 
 ### 11. Maintenance (completed 2026-11-25)
 
-- [x] **Preset descriptions cut at `#`.** (p2) [bug] `description:` in `presets/deadd.yaml` and
+- [x] **Preset descriptions cut at `#`.** (p2) [bug] (done 2026-11-22 04:49) `description:` in `presets/deadd.yaml` and
       `presets/dunst.yaml` is unquoted, so YAML reads ` #acf text` and ` #000811, thin frame...` as
       comments: `notifyd presets` prints "...on" for dunst and "...shadow)," for deadd, and
       `docs/presets.md` carries the cut text. Quote them, and add a test that every preset's
       description matches its file's first line.
-- [x] **Man page version is stale.** (p3) [docs] `share/man/man1/notifyd.1` says `notifyd 0.6.0`
+- [x] **Man page version is stale.** (p3) [docs] (done 2026-11-22 04:30) `share/man/man1/notifyd.1` says `notifyd 0.6.0`
       while `__version__` is 0.6.1; nothing keeps them together. Test that `.TH` names the current
       version (or stamp it in `just install`).
-- [x] **README install section predates the switch.** (p3) [docs] It still says to restart deadd
+- [x] **README install section predates the switch.** (p3) [docs] (done 2026-11-22 04:49) It still says to restart deadd
       with `notify-daemon ensure` and to link the unit by hand; now `notify-daemon use notifyd`
       (shell 0.126.0) does the switch, and `notify-daemon use deadd` goes back.
-- [x] **`just install` links the systemd unit.** (p3) [chore] It links the binary, man page and
+- [x] **`just install` links the systemd unit.** (p3) [chore] (done 2026-11-22 04:49) It links the binary, man page and
       completions but not `share/systemd/notifyd.service`, which had to be linked by hand.
-- [x] **History keeps the sender.** (p3) [feature] Entries have no sender pid, process name or
+- [x] **History keeps the sender.** (p3) [feature] (done 2026-11-22 05:46) Entries have no sender pid, process name or
       `desktop-entry` hint, so two senders using one app name (the Spotify client and musicman, both
       "Spotify") could not be told apart from `ctl history --json`. Record them on receipt and show
       them in `--json` and `ctl watch`.
-- [x] **Rules match on the sender.** (p3) [feature] `match: {process: musicman}` (and `parent`,
+- [x] **Rules match on the sender.** (p3) [feature] (done 2026-11-22 05:49) `match: {process: musicman}` (and `parent`,
       `desktop-entry`) on the sender recorded since 0.10.0, so a rule can drop one of two senders
       that share an app name (the Spotify client and musicman both send "Spotify").
-- [x] **Center has no tests of its own.** (p3) [test] `render/center.py` is only exercised through
+- [x] **Center has no tests of its own.** (p3) [test] (done 2026-11-22 04:30) `render/center.py` is only exercised through
       the daemon tests; the widget work (section 10) adds `tests/test_center.py` for its rows.
-- [x] **The unit claims the bus name.** (p2) [bug] `share/systemd/notifyd.service` had
+- [x] **The unit claims the bus name.** (p2) [bug] (done 2026-11-25 22:12) `share/systemd/notifyd.service` had
       `Type=dbus` and `BusName=org.freedesktop.Notifications`, like dunst's unit; systemd refuses
       the second unit it loads that names the same bus, so after a daemon-reload notifyd's unit
       could not start (seen 2026-11-25 on charon). Done 2026-11-25 (0.11.1): `Type=simple`, no
@@ -215,31 +215,31 @@ No open items: every section is done (below).
 
 ### 5. Sender and control CLI (completed 2026-11-27)
 
-- [x] **notifyd send.** (p1) [feature] notify-send flags plus `--replace-name`
+- [x] **notifyd send.** (p1) [feature] (done 2026-11-10 17:19) notify-send flags plus `--replace-name`
       (`--replaces-process`), `--tag`, `--image`, `--progress`, `--close`; waits and prints the
       chosen action.
-- [x] **notifyd ctl.** (p2) [feature] status, history, close, action, close-all, pause, resume,
+- [x] **notifyd ctl.** (p2) [feature] (done 2026-11-10 17:19) status, history, close, action, close-all, pause, resume,
       toggle, reload, preset, preview, watch; over the `io.github.njhoffman.Notifyd` interface.
-- [x] **Shell completion.** (p3) [feature] `notifyd completion zsh|bash|fish`, generated from
+- [x] **Shell completion.** (p3) [feature] (done 2026-11-10 17:24) `notifyd completion zsh|bash|fish`, generated from
       the argparse tree; preset names complete live.
-- [x] **Complete notification ids.** (p3) [feature] `ctl close`/`ctl action` ids could complete
+- [x] **Complete notification ids.** (p3) [feature] (done 2026-11-10 17:33) `ctl close`/`ctl action` ids could complete
       from the daemon: `ctl list --ids`, with the summary as the description in zsh and fish.
-- [x] **Run the fish completion.** (p3) [test] fish is not installed here, so the fish script is
+- [x] **Run the fish completion.** (p3) [test] (done 2026-11-27 22:06) fish is not installed here, so the fish script is
       only checked for its shape (`tests/test_cli.py`); `fish --no-execute` and `complete -C`
       tests skip. Check it on a machine with fish. Done 2026-11-27 with fish 4.2.1: the
       completion tests run with nothing skipped and pass.
-- [x] **Help and version.** (p2) [feature] `-h/--help` on every command with examples,
+- [x] **Help and version.** (p2) [feature] (done 2026-11-10 17:24) `-h/--help` on every command with examples,
       `notifyd help [COMMAND]`, `notifyd version`, `-V`.
-- [x] **Man page.** (p2) [docs] `share/man/man1/notifyd.1`; a test fails when a command or
+- [x] **Man page.** (p2) [docs] (done 2026-11-10 17:24) `share/man/man1/notifyd.1`; a test fails when a command or
       option is missing from it or its version is stale.
-- [x] **Process name.** (p2) [bug] The daemon ran as `python3` in `/proc/PID/comm`, so a second
+- [x] **Process name.** (p2) [bug] (done 2026-11-10 17:19) The daemon ran as `python3` in `/proc/PID/comm`, so a second
       daemon reported "owned by python3" and `pgrep notifyd` found nothing; it now sets its name
       with `prctl(PR_SET_NAME)`.
-- [x] **notifyd-send and a demo.** (p2) [feature] `bin/notifyd-send`: notify-send and
+- [x] **notifyd-send and a demo.** (p2) [feature] (done 2026-11-27 12:42) `bin/notifyd-send`: notify-send and
       notify-send.py in one (their spellings, several values per `--hint`/`--action`, escapes),
       flags for notifyd's hints, `--completion`, a `sources.tsv` row in `~/.shell`; `just demo`
       tours fields, styles and rules on a private daemon (`examples/demo.yaml`). Done in 0.34.0.
-- [x] **deadd's control hints.** (p3) [feature] `~/.shell/scripts/notify-daemon` clears deadd's
+- [x] **deadd's control hints.** (p3) [feature] (done 2026-11-27 12:49) `~/.shell/scripts/notify-daemon` clears deadd's
       popups with `notify-send.py --hint boolean:deadd-notification-center:true
       string:type:clearPopups`, which notifyd showed as an ordinary notification. A notification
       with that hint is now a control message (`pausePopups`, `unpausePopups`, `clearPopups`,
@@ -250,133 +250,133 @@ No open items: every section is done (below).
 
 Found in a review on 2026-11-26 of the code and of dunst, deadd, mako, swaync and wired-notify issues.
 
-- [x] **Invalid markup is flagged.** (p2) [feature] Text Pango rejects is shown as typed with
+- [x] **Invalid markup is flagged.** (p2) [feature] (done 2026-11-26 21:10) Text Pango rejects is shown as typed with
       nothing stripped, plus a `markup error` mark in the popup and center header (tooltip: the
       reason) and a `warn` log line; a bare `<` is escaped like a bare `&`. Done in 0.12.0.
-- [x] **`$mod+grave` cannot close the center.** (p2) [bug] The center's keyboard grab swallows the
+- [x] **`$mod+grave` cannot close the center.** (p2) [bug] (done 2026-11-26 21:10) The center's keyboard grab swallows the
       i3 binding; `center.toggle-key` (default `<Super>grave`) hides it. Done in 0.12.0.
-- [x] **`<a href>` links render as escaped text.** (p1) [bug] `markup.parses()` uses
+- [x] **`<a href>` links render as escaped text.** (p1) [bug] (done 2026-11-26 22:18) `markup.parses()` uses
       `Pango.parse_markup`, which has no `<a>` (only GtkLabel does), so any link makes the whole
       body fall back to text, now with a `markup error` mark, although `body-hyperlinks` is
       advertised (`server.py:20`) and docs/config.md lists `<a href>`. Validate with `<a>` mapped
       to `<span>` but give the label the original; `activate-link` with an http/https/mailto
       allowlist (GTK opens `file://` too), and keep the click from dismissing the card. Tests in
       popup and center. Upstream: mako#116, swaync#755, deadd PR#94.
-- [x] **Malformed `image-data` segfaults the daemon.** (p1) [bug] `pixbuf_from_data`
+- [x] **Malformed `image-data` segfaults the daemon.** (p1) [bug] (done 2026-11-26 22:20) `pixbuf_from_data`
       (`render/gtk.py:56`) hands the sender's rowstride to `Pixbuf.new_from_bytes`, which only
       checks `len >= w*h*channels`; a 10x10 image with a huge rowstride crashed python (exit 139).
       Any session client can kill the daemon. Require `bits == 8`, `channels == 3 + has_alpha`,
       `0 < w,h <= 4096`, `rowstride >= w*channels`, `len >= rowstride*(h-1) + w*channels`; add
       image-data tests (there are none). Upstream: mako#629, swaync#610.
-- [x] **HTML named entities break the text.** (p2) [bug] `&nbsp;`, `&hellip;`, `&copy;` are not
+- [x] **HTML named entities break the text.** (p2) [bug] (done 2026-11-26 22:21) `&nbsp;`, `&hellip;`, `&copy;` are not
       Pango entities, so the whole body is shown as typed; a raw `&` inside an attribute
       (`href="?a=1&b=2"`) is not fixed either. Map `html.entities.name2codepoint` names to `&#N;`
       in `markup._normalize` and escape bare `&` in attribute values. Upstream: dunst#1399,
       swaync#16, wired#43.
-- [x] **Unknown HTML tags show every tag.** (p3) [feature] Decision needed: one `<p>` or `<div>`
+- [x] **Unknown HTML tags show every tag.** (p3) [feature] (done 2026-11-26 23:24) Decision needed: one `<p>` or `<div>`
       from a web app makes the whole body literal (by design since 0.12.0: nothing is stripped).
       Middle way: unwrap only block tags (`<p>`, `<div>` to newlines) and keep showing the rest as
       typed. Upstream: deadd PR#30, deadd#93.
-- [x] **Leading and trailing newlines draw blank lines.** (p3) [bug] `'line\n\n'` reaches the
+- [x] **Leading and trailing newlines draw blank lines.** (p3) [bug] (done 2026-11-26 22:50) `'line\n\n'` reaches the
       label unchanged. Strip summary and body edges in `manager.notify`. Upstream: dunst#1559.
-- [x] **A renderer exception leaves the manager inconsistent.** (p2) [bug] `_show`
+- [x] **A renderer exception leaves the manager inconsistent.** (p2) [bug] (done 2026-11-26 22:24) `_show`
       (`manager.py:175`) adds the id to `displayed` before `renderer.show`; when that raises (a
       non-numeric `width` or `image.margin-right`, an unreadable preset raising `OSError` in
       `style_for`) no timer starts and the id holds a `max-visible` slot forever. Catch, log and
       roll back; type-check numeric settings in `config.normalize`.
-- [x] **Held-back notifications are lost on shutdown.** (p2) [bug] `close_all` covers `displayed +
+- [x] **Held-back notifications are lost on shutdown.** (p2) [bug] (done 2026-11-26 22:26) `close_all` covers `displayed +
       waiting` only, so notifications held back by do-not-disturb never reach history or get
       `NotificationClosed` when the daemon stops (`daemon.py:284`); `paused` is not in
       `state.json` either. Close them with reason 4 (or persist the queue) and persist `paused`.
-- [x] **Closing a center card sends reason 3.** (p2) [bug] The center's close button and `d`
+- [x] **Closing a center card sends reason 3.** (p2) [bug] (done 2026-11-26 22:29) The center's close button and `d`
       (`render/center.py`) call `manager.close(nid)`, default CLOSED (3: the sender closed it);
       a user dismissal is DISMISSED (2), as the center's Clear already sends.
-- [x] **`history.jsonl` is world-readable.** (p2) [bug] `history.py` creates it 0644 under the
+- [x] **`history.jsonl` is world-readable.** (p2) [bug] (done 2026-11-26 22:32) `history.py` creates it 0644 under the
       default umask, and it holds full bodies (one-time codes, messages). Create it 0600 and its
       directory 0700.
-- [x] **`replaces_id` of a gone notification gets a new id.** (p2) [bug] The spec returns a
+- [x] **`replaces_id` of a gone notification gets a new id.** (p2) [bug] (done 2026-11-26 22:33) The spec returns a
       non-zero `replaces_id` as is (dunst does); `manager._replace_target` issues a new id, so
       scripts that keep a fixed id (`notify-send.sh -r 100`) lose track. Reuse the id when it is
       free; test `replaces_id` and a stack tag pointing at different open notifications
       (crashed mako). Upstream: mako#167, mako#653.
-- [x] **`ctl action` signals keys that were never offered.** (p3) [bug] Neither `server.py` nor
+- [x] **`ctl action` signals keys that were never offered.** (p3) [bug] (done 2026-11-26 22:57) Neither `server.py` nor
       `manager.invoke` checks the key is in `n.actions`; a typo signals the app and closes the
       notification. Refuse unknown keys.
-- [x] **Previews run rule commands, sounds and fill history.** (p3) [bug] `ctl preview`'s `extra`
+- [x] **Previews run rule commands, sounds and fill history.** (p3) [bug] (done 2026-11-26 22:53) `ctl preview`'s `extra`
       (`daemon.py:204`) sets preset, timeout and skip only, so a sample matching song rules fires
       `run:`, buttons and `sound:`, and five samples land in persistent history. Add `run: None,
       sound: False` and no history.
-- [x] **`notifyd send -w` hangs when the daemon goes away.** (p3) [bug] `send.py` waits for
+- [x] **`notifyd send -w` hangs when the daemon goes away.** (p3) [bug] (done 2026-11-26 22:59) `send.py` waits for
       signals from any sender and does not watch `NameOwnerChanged`. Quit when the bus name
       vanishes; subscribe to the owner's unique name.
-- [x] **Advertise `sound`; consider `ActivationToken`.** (p3) [feature] Sound hints are handled but
+- [x] **Advertise `sound`; consider `ActivationToken`.** (p3) [feature] (done 2026-11-26 23:26) Sound hints are handled but
       the `sound` capability is not advertised, so clients may play their own too; the spec 1.2
       `ActivationToken` signal before `ActionInvoked` is not sent.
-- [x] **Option to ignore an app's own CloseNotification.** (p3) [feature] dunst's
+- [x] **Option to ignore an app's own CloseNotification.** (p3) [feature] (done 2026-11-26 23:35) dunst's
       `ignore_dbusclose` as a rule key `ignore-close: true` (`server.py`, manager). Upstream:
       mako#561.
-- [x] **Docs misstate which keys a rule can set.** (p3) [docs] docs/config.md leaves `center` out
+- [x] **Docs misstate which keys a rule can set.** (p3) [docs] (done 2026-11-26 23:35) docs/config.md leaves `center` out
       of the keys rules cannot set; the man page says a rule takes "any of those keys", but
       `position`, `max-visible`, `log`, `click` and `center` are refused (`rules.py:39`).
 
-- [x] **`GLib.unix_signal_add` is deprecated in PyGObject 3.56.** (p3) [chore] Ubuntu 26.04's
+- [x] **`GLib.unix_signal_add` is deprecated in PyGObject 3.56.** (p3) [chore] (done 2026-11-27 20:42) Ubuntu 26.04's
       PyGObject warns `use GLibUnix.signal_add_full instead` (`daemon.py:199-203`, SIGINT, SIGTERM,
       SIGHUP, SIGUSR1). Use `GLibUnix.signal_add` when `gi.repository.GLibUnix` imports, else the old
       call (24.04 has no GLibUnix), before a later PyGObject removes it.
 
 ### 13. Rendering and the center (completed 2026-11-27)
 
-- [x] **The stack can run off the screen.** (p2) [bug] `GtkRenderer.layout` sums heights without
+- [x] **The stack can run off the screen.** (p2) [bug] (done 2026-11-26 22:39) `GtkRenderer.layout` sums heights without
       checking the work area, so tall cards (the summary has no line cap) or `max-visible: 0`
       place windows off-screen. Queue what does not fit (`manager._room`) and add
       `title.max-lines`. Upstream: dunst#1533, dunst#625.
-- [x] **Icon from the `desktop-entry` hint.** (p2) [feature] Electron and browser apps send an
+- [x] **Icon from the `desktop-entry` hint.** (p2) [feature] (done 2026-11-26 23:14) Electron and browser apps send an
       empty `app_icon` but a `desktop-entry`; fall back to
       `Gio.DesktopAppInfo.new(entry + '.desktop').get_icon()` in `fill`. Upstream: deadd PR#23,
       mako#581, swaync#447.
-- [x] **History keeps too little for the center and `pop`.** (p2) [bug] `summary_dict` stores no
+- [x] **History keeps too little for the center and `pop`.** (p2) [bug] (done 2026-11-26 22:49) `summary_dict` stores no
       `app_icon`, image path or markup mode, so center cards have no icon and render in `full`
       even for `markup: plain` rules, and `pop` brings back a bare notification that misses
       sender rules and reruns `run:`. Store them (optionally a small cached thumbnail of
       image-data) and pass them back on `pop`. Upstream: dunst#1065, mako#542, swaync#163.
-- [x] **Fade settings are inconsistent.** (p3) [bug] `fade.in` comes from the notification's
+- [x] **Fade settings are inconsistent.** (p3) [bug] (done 2026-11-26 23:06) `fade.in` comes from the notification's
       settings but `fade.out` from the global config (`render/gtk.py`), so a rule's `fade.out` is
       ignored, and the fade-in timer is not cancelled on close (it sets opacity on a destroyed
       window). Keep per-window fade state.
-- [x] **Generated CSS grows until reload.** (p3) [perf] Each distinct style (dunst color hints
+- [x] **Generated CSS grows until reload.** (p3) [perf] (done 2026-11-26 23:56) Each distinct style (dunst color hints
       vary per notification) adds a CSS scope that is never pruned, and each one reloads the whole
       provider. Prune to open windows or use per-window providers.
-- [x] **Center rebuilds block the main loop.** (p3) [perf] Each player PropertiesChanged rebuilds
+- [x] **Center rebuilds block the main loop.** (p3) [perf] (done 2026-11-26 23:57) Each player PropertiesChanged rebuilds
       the open center with synchronous `ListNames`/`GetAll` per player and two `pactl` runs (1 s
       timeout each); a hung player (or Firefox blocked on a synchronous Notify) freezes popups and
       D-Bus replies. Async calls, cache from signals, debounce. Upstream: astal#204.
-- [x] **Symbolic icons are not recolored.** (p3) [feature] `load_pixbuf` uses `load_icon`, so
+- [x] **Symbolic icons are not recolored.** (p3) [feature] (done 2026-11-27 00:02) `load_pixbuf` uses `load_icon`, so
       `*-symbolic` icons keep their dark SVG color on dark cards, and no `GENERIC_FALLBACK`
       (`audio-volume-high-foo`). Use `lookup_icon(...).load_symbolic(fg)`. Upstream: dunst#1481.
-- [x] **HiDPI images are blurry.** (p3) [perf] Pixbufs load at logical size and ignore
+- [x] **HiDPI images are blurry.** (p3) [perf] (done 2026-11-27 00:12) Pixbufs load at logical size and ignore
       `get_scale_factor()`; load at size x scale and draw via a cairo surface. Upstream:
       dunst#1470, dunst PR#1566.
-- [x] **Remote art timeout and eviction.** (p3) [bug] The 3 s timeout in `art.py` is per socket
+- [x] **Remote art timeout and eviction.** (p3) [bug] (done 2026-11-26 23:07) The 3 s timeout in `art.py` is per socket
       operation, so a slow server holds the thread for minutes; cache hits do not touch mtime, so
       the prune evicts oldest-written, not least-used. Total deadline; `os.utime` on hit.
-- [x] **Read a cut-off notification in full.** (p3) [feature] Bodies stop at `max-lines` (3 in the
+- [x] **Read a cut-off notification in full.** (p3) [feature] (done 2026-11-27 00:17) Bodies stop at `max-lines` (3 in the
       center). Expand on hover, a `click.*: expand` value, and Enter in the center. Upstream:
       dunst#514.
-- [x] **Timeout bar.** (p3) [feature] A thin bar that drains with the timer and freezes on hover;
+- [x] **Timeout bar.** (p3) [feature] (done 2026-11-27 00:20) A thin bar that drains with the timer and freezes on hover;
       the manager already keeps the deadline. Upstream: dunst PR#1550, deadd#56, swaync#765.
-- [x] **`+N` while popups wait.** (p3) [feature] dunst's `indicate_hidden`: show how many are
+- [x] **`+N` while popups wait.** (p3) [feature] (done 2026-11-27 00:23) dunst's `indicate_hidden`: show how many are
       waiting on the last card; optionally `position.order: newest-first|oldest-first`.
-- [x] **Group by app in the center.** (p3) [feature] Collapsible per-app groups with a count and
+- [x] **Group by app in the center.** (p3) [feature] (done 2026-11-27 00:30) Collapsible per-app groups with a count and
       "clear group". Upstream: swaync#61, mako#234.
-- [x] **Filter MPRIS players.** (p3) [feature] `center.mpris-ignore: [firefox, chromium]`, so
+- [x] **Filter MPRIS players.** (p3) [feature] (done 2026-11-27 00:25) `center.mpris-ignore: [firefox, chromium]`, so
       browser tabs do not take the now-playing row. Upstream: swaync PR#324.
-- [x] **Center buttons that run commands.** (p3) [feature] A configured row of buttons or toggles
+- [x] **Center buttons that run commands.** (p3) [feature] (done 2026-11-27 00:27) A configured row of buttons or toggles
       (with a state command), e.g. wifi, bluetooth, displayd layouts. Upstream: swaync
       buttons-grid, swaync#277.
-- [x] **Accessibility.** (p3) [feature] Set an ATK role and accessible name and description on
+- [x] **Accessibility.** (p3) [feature] (done 2026-11-27 20:43) Set an ATK role and accessible name and description on
       popups so Orca announces them; there is no `get_accessible` call today. Upstream: wired#20,
       swaync#48. Done in 0.41.0.
-- [x] **`fgcolor` leaves the title and header in the preset's colors.** (p3) [bug] dunst's
+- [x] **`fgcolor` leaves the title and header in the preset's colors.** (p3) [bug] (done 2026-11-27 12:49) dunst's
       `fgcolor` hint (`notifyd-send --fg`) maps to the style key `foreground` only
       (`rules.py:38`), but presets give `title`, `appname` and `time` their own `color`, which
       win: `--fg '#1a1b26' --bg '#e0af68'` draws a dark body under a light title and a cyan app
@@ -385,11 +385,11 @@ Found in a review on 2026-11-26 of the code and of dunst, deadd, mako, swaync an
       a rule's explicit colors on top. Done in 0.35.0: it colors every part and urgency (app name
       and time at 0.75 opacity); a matching rule's `foreground` still wins over it entirely.
 
-- [x] **More presets and a side-by-side preview.** (p3) [feature] Eleven presets from a survey of
+- [x] **More presets and a side-by-side preview.** (p3) [feature] (done 2026-11-27 13:06) Eleven presets from a survey of
       dunst, mako, swaync, wired and xfce4-notifyd themes (Catppuccin, Dracula, Gruvbox, Nord, Rosé
       Pine, Kanagawa, One Dark, Solarized, swaync, xfce Retro); `just preview` shows them all at once,
       one private daemon per column. Done in 0.36.0.
-- [x] **`test_center_keyboard` is flaky under load.** (p3) [test] It failed once in a full run
+- [x] **`test_center_keyboard` is flaky under load.** (p3) [test] (done 2026-11-27 20:42) It failed once in a full run
       while another project's suite ran alongside (`center.cards[0]` was not the open `h4` card,
       tests/test_center.py:627 script line 72), and passed 3 of 3 alone. Likely a timing assumption
       about when the center rebuilds; wait for the rebuild (pump events until the cards change)
@@ -397,90 +397,90 @@ Found in a review on 2026-11-26 of the code and of dunst, deadd, mako, swaync an
 
 ### 14. Behavior and scripting (completed 2026-11-27)
 
-- [x] **Fullscreen policy.** (p2) [feature] Override-redirect popups cover fullscreen video and
+- [x] **Fullscreen policy.** (p2) [feature] (done 2026-11-26 23:19) Override-redirect popups cover fullscreen video and
       games; `importer.py` already reports dunst's `fullscreen` as unsupported. Watch
       `_NET_ACTIVE_WINDOW` for `_NET_WM_STATE_FULLSCREEN` and add a rule key `fullscreen:
       show|delay|pushback` plus a `match: {fullscreen: true}` field. Upstream: dunst#553,
       dunst PR#1539, mako#535, swaync#256.
-- [x] **Pause while the screen is locked.** (p2) [feature] Popups can stack above i3lock; hold them
+- [x] **Pause while the screen is locked.** (p2) [feature] (done 2026-11-26 23:22) Popups can stack above i3lock; hold them
       back while logind `LockedHint` or `org.freedesktop.ScreenSaver` says locked and replay on
       unlock through the pause path (`pause-when-locked`). Upstream: dunst#1495, wired#12,
       swaync#496.
-- [x] **Per-rule position or a second stack.** (p3) [feature] Rules cannot set `position`, so a
+- [x] **Per-rule position or a second stack.** (p3) [feature] (done 2026-11-27 21:12) Rules cannot set `position`, so a
       volume OSD cannot sit centered while chat stays top-right: one stack per anchor. Needs a
       design note first (`layout`). Upstream: dunst#265, dunst#1561.
       Done in 0.47.0: a rule's `position` makes a stack per distinct position, each with its own
       `max-visible` room, waiting order and `+N`.
-- [x] **Monitor by name; follow keyboard focus.** (p3) [feature] `position.monitor` is an index
+- [x] **Monitor by name; follow keyboard focus.** (p3) [feature] (done 2026-11-27 20:54) `position.monitor` is an index
       that moves when displayd changes the layout; match `Gdk.Monitor.get_model()` and add
       `follow: focus` (the active window's monitor). Upstream: dunst#1398, dunst#1545, deadd#196. Done in 0.44.0.
-- [x] **Script filters that rewrite a notification.** (p3) [feature] A rule key `filter: CMD` run
+- [x] **Script filters that rewrite a notification.** (p3) [feature] (done 2026-11-27 21:00) A rule key `filter: CMD` run
       synchronously with a short timeout, merging the JSON it prints (summary, body, progress,
       hints). Upstream: deadd#215, dunst#1494. Done in 0.45.0 (async: the popup waits, D-Bus does not).
-- [x] **Hooks on more events; `click.*` commands.** (p3) [feature] `run:` fires on arrival only:
+- [x] **Hooks on more events; `click.*` commands.** (p3) [feature] (done 2026-11-27 20:48) `run:` fires on arrival only:
       `run-on: [receive, action, close]`, and a click value `exec: CMD` with the `NOTIFYD_*`
       environment. Upstream: swaync#388, mako#38, swaync#226. Done in 0.43.0.
-- [x] **Drop specific actions with a rule.** (p3) [feature] `hide: [actions]` drops all; add e.g.
+- [x] **Drop specific actions with a rule.** (p3) [feature] (done 2026-11-27 20:46) `hide: [actions]` drops all; add e.g.
       `actions: {drop: [settings]}` for Chromium's "Settings". Upstream: swaync PR#654. Done in 0.42.0.
-- [x] **Action icons.** (p3) [feature] Advertise `action-icons` and use
+- [x] **Action icons.** (p3) [feature] (done 2026-11-27 14:49) Advertise `action-icons` and use
       `Gtk.Button.new_from_icon_name` when the hint is set. Upstream: deadd PR#116. Done in 0.37.0.
-- [x] **Inline reply.** (p3) [feature] Advertise `inline-reply`, show an entry for that action (the
+- [x] **Inline reply.** (p3) [feature] (done 2026-11-27 21:23) Advertise `inline-reply`, show an entry for that action (the
       center already grabs the keyboard) and emit `NotificationReplied`; KDE Connect and chat apps
       use it. Upstream: swaync PR#221, astal#250.
       Done in 0.48.0: the field is on the center card; a popup's Reply opens the center on it.
-- [x] **Timed do-not-disturb; close by criteria; missed count.** (p3) [feature] `ctl mode dnd
+- [x] **Timed do-not-disturb; close by criteria; missed count.** (p3) [feature] (done 2026-11-27 21:07) `ctl mode dnd
       --for 1h` (kept in `state.json`), `ctl close --app X`, and a "missed N" count in `ctl bar`
       since the center was last opened. Upstream: mako#278, mako#358, swaync#214.
       Done in 0.46.0: `ctl pause --for` (do not disturb is pause here), `ctl mode NAME --for`,
       `ctl close --app ...`, and `{missed}` in `ctl bar --format`.
-- [x] **Copy a one-time code.** (p3) [feature] Detect an OTP code in the body and add a "Copy
+- [x] **Copy a one-time code.** (p3) [feature] (done 2026-11-27 21:47) Detect an OTP code in the body and add a "Copy
       123456" button (`Gtk.Clipboard`). Upstream: swaync#766. Done in 0.49.0 (`copy-code`).
 
 ### 15. Review of 0.40-0.49 (completed 2026-11-27)
 
-- [x] **A timed pause that ran out while notifyd was down shows ghost popups.** (p2) [bug]
+- [x] **A timed pause that ran out while notifyd was down shows ghost popups.** (p2) [bug] (done 2026-11-27 22:30)
       `Manager.__init__` restores the held ones, then `_restore_timers` resumes (`manager.py:122`),
       before `daemon.py:201` attaches the GTK renderer and `:204` the server: they land in
       `displayed` with timers but no window, take max-visible room, expire unseen into `missed`, and
       send no NotificationClosed. Defer the resume (and the timed mode switch) until the daemon is
       wired, e.g. a `Manager.start()` the daemon calls after attaching both.
-- [x] **A replacement still in its filter is lost when the old one closes.** (p2) [bug] B replaces A
+- [x] **A replacement still in its filter is lost when the old one closes.** (p2) [bug] (done 2026-11-27 22:50) B replaces A
       (same id) and waits for its filter; A expires or is dismissed: `close(A)` pops
       `filtering[A]` too (`manager.py:409`), so B never shows though its sender holds that id.
       `close()` should only drop a pending filter when nothing with that id is active, or admit B
       as a new notification when its target is gone (as `_filtered` already does).
-- [x] **A reload leaves open popups in the old corner.** (p2) [bug] `position` became a
+- [x] **A reload leaves open popups in the old corner.** (p2) [bug] (done 2026-11-27 22:55) `position` became a
       per-notification setting (0.47.0) but is not in `RELOAD_LOOK` (`manager.py:803`), so after a
       change to `position.anchor` and `ctl reload` open, waiting and held ones keep the old stack while
       new ones start another. Carry `position` over on reload like the look.
-- [x] **`copy-code` false positives.** (p2) [bug] `one_time_code` (`markup.py`) matches code words
+- [x] **`copy-code` false positives.** (p2) [bug] (done 2026-11-27 22:57) `one_time_code` (`markup.py`) matches code words
       inside words and next to unrelated numbers: "Barcode 123456 scanned", "Security update 2024
       available", "Call 555-1234 to verify", "Downloaded 2048 tokens" all give a Copy button, and with
       it as the only action `click.right: default-action` copies and closes. Word boundaries on the
       code words, drop the broad ones (security, token, login) unless "code" follows, and skip
       4-digit years 19xx/20xx and phone-shaped 3-4 splits next to "call".
-- [x] **A replace that moves a notification to another stack does not refill the one it left.** (p3)
+- [x] **A replace that moves a notification to another stack does not refill the one it left.** (p3) (done 2026-11-27 22:55)
       [bug] `_replace` (`manager.py:278`) neither rechecks room in the new stack nor calls
       `_fill_waiting` for the old: with `max-visible: 1` the old stack stays empty while its
       waiting one keeps waiting, and the next arrival jumps ahead of it.
-- [x] **Notifications in their filter are invisible to replace, dedup, list and close.** (p3) [bug]
+- [x] **Notifications in their filter are invisible to replace, dedup, list and close.** (p3) [bug] (done 2026-11-27 22:50)
       `_replace_target` only looks in `active`, so stack-tag and group-by replacements arriving within
       `filter-timeout` each get a popup; `close_all`, `close_matching` and `shutdown` skip them
       (one shows after "close all"; shutdown sends no NotificationClosed for it). `pop()` also lacks
       `'filter': None` in `extra`, so a popped entry is filtered a second time.
-- [x] **A very long `--for` breaks the state.** (p3) [bug] `GLib.timeout_add` overflows past about
+- [x] **A very long `--for` breaks the state.** (p3) [bug] (done 2026-11-27 22:56) `GLib.timeout_add` overflows past about
       49 days (`ctl pause --for 1200h`): `pause_until` is set but `paused` stays False. Cap `--for`
       (say 30 days) in `duration_seconds` and set state only after the timer is made.
-- [x] **README is behind.** (p3) [docs] It lists neither the dunst importer nor 0.40-0.49 (filters,
+- [x] **README is behind.** (p3) [docs] (done 2026-11-27 22:58) It lists neither the dunst importer nor 0.40-0.49 (filters,
       per-rule stacks, inline reply, timed do not disturb, copy-code); `docs/design.md:33`'s pipeline
       has no filter step.
-- [x] **One-time codes linger on the clipboard.** (p3) [feature] copy-code puts the code in the
+- [x] **One-time codes linger on the clipboard.** (p3) [feature] (done 2026-11-27 22:58) copy-code puts the code in the
       clipboard and the primary selection with no expiry, where a later middle click pastes it.
       Clear both after a minute (only if they still hold the code), like password managers do.
 
 ### 16. Review of 0.49.1-0.51.0 and older modules (completed 2026-11-28)
 
-- [x] **A color hint can inject CSS into every popup.** (p1) [bug] `hint_style` (`rules.py:176`) puts
+- [x] **A color hint can inject CSS into every popup.** (p1) [bug] (done 2026-11-27 23:43) `hint_style` (`rules.py:176`) puts
       the `bgcolor`/`fgcolor`/`frcolor`/`hlcolor` strings into the style unchecked and `render/css.py`
       writes them raw into the screen-wide provider: `-h 'string:bgcolor:red; } * { opacity: 0; } .zz {'`
       hides every later popup (critical too) and the center; a malformed one (`red}}{{`) fails
@@ -489,61 +489,61 @@ Found in a review on 2026-11-26 of the code and of dunst, deadd, mako, swaync an
       all styles the same way) into a ConfigError. Done in 0.51.1: hints must be colors (`css_color`),
       no CSS value can end its rule, and each style's CSS is parsed alone first, so a bad config value
       costs only its own notifications their style (logged) instead of a ConfigError.
-- [x] **The sender's close leaves its filtered update to show.** (p2) [bug] Since 0.49.2 `close()` keeps
+- [x] **The sender's close leaves its filtered update to show.** (p2) [bug] (done 2026-11-27 23:45) Since 0.49.2 `close()` keeps
       a pending replacement unless `pending_too`; `sender_close` and `ctl close ID` (`server.py:283`) do
       not pass it, so CloseNotification(1) right after an update of 1 with a `filter:` sends
       NotificationClosed(1) and then shows the update as a new popup the app thinks is gone. Pass
       `pending_too=True` there; keep the pending one only on expiry and the user's dismissal.
-- [x] **Shutdown signals a held notification twice.** (p2) [bug] Paused, id 1 held, its update in its
+- [x] **Shutdown signals a held notification twice.** (p2) [bug] (done 2026-11-27 23:45) Paused, id 1 held, its update in its
       filter, the daemon stops: `shutdown` pops 1 and sends UNDEFINED, then `close_all` sees
       `filtering[1]` and sends CLOSED too (and the update goes into history while the original is saved
       as held). Drop pending filters first in `shutdown` (or skip ids the held loop handled).
-- [x] **A bad timer in state.json stops the daemon from starting.** (p2) [bug] `_restore_timers` (via
+- [x] **A bad timer in state.json stops the daemon from starting.** (p2) [bug] (done 2026-11-27 23:45) `_restore_timers` (via
       `start()`, unguarded at `daemon.py:205`) does not apply `MAX_TIMED`; a `mode_until` far ahead
       (written by 0.49.0 after a failed `--for 100d`) raises OverflowError on every start. Clamp or skip
       out-of-range values there and log a warning.
-- [x] **History settings and files can crash the daemon.** (p2) [bug] `history.size` is not checked
+- [x] **History settings and files can crash the daemon.** (p2) [bug] (done 2026-11-27 23:46) `history.size` is not checked
       (`size: -1`, `abc`, `history: 5` crash at start; on reload `self.config` is set before `resize`
       raises, half applying it; `size: null` is unbounded and rewrites the file every 2 appends). A
       non-UTF-8 byte in history.jsonl raises UnicodeDecodeError (`history.py:27` catches OSError only);
       non-object lines and entries without `id` or with an odd `urgency` break `remove`, `pop` and the
       center rebuild (`manager.py:812`, `:847`). Validate `history.size` in config.py and every entry on
       load (skip and warn).
-- [x] **A non-UTF-8 config file crashes instead of a ConfigError.** (p2) [bug] `config.py:290` catches
+- [x] **A non-UTF-8 config file crashes instead of a ConfigError.** (p2) [bug] (done 2026-11-27 23:46) `config.py:290` catches
       OSError only (presets handle it at :344); on start and on `ctl reload`.
-- [x] **notifyd-send's /tmp fallback can be pointed at another file.** (p2) [bug] Without
+- [x] **notifyd-send's /tmp fallback can be pointed at another file.** (p2) [bug] (done 2026-11-27 23:49) Without
       `XDG_RUNTIME_DIR` `send.py:139` uses `/tmp/notifyd-UID` (`mkdir(exist_ok=True)`, owner not
       checked) and writes `send-ids.tmp` by a fixed name: another local user can pre-create it and plant a
       symlink that `--replace-name` truncates. Check the directory is ours and 0700, write with
       `O_EXCL` / a random temp name; concurrent `--replace-name` calls also lose ids (lock the file).
-- [x] **The log file is world-readable.** (p2) [bug] `log.py:111` opens it with `open(path, 'a')`
+- [x] **The log file is world-readable.** (p2) [bug] (done 2026-11-27 23:49) `log.py:111` opens it with `open(path, 'a')`
       (0644 under the usual umask) though it holds summaries and bodies, one-time codes too; use
       `files.py`'s private mode (0600).
-- [x] **copy-code picks the wrong number or a non-code.** (p2) [bug] `_CODE_AFTER` takes the first
+- [x] **copy-code picks the wrong number or a non-code.** (p2) [bug] (done 2026-11-27 23:51) `_CODE_AFTER` takes the first
       number after the word: "Your OTP for txn of Rs 5000 is 482913" copies 5000 (Indian bank SMS use
       this form), "OTP for transaction of INR 2,500.00 at AMAZON is 482913" finds nothing; "Zip code
       90210", "Error code 5003", "code review for PR 4821", "can you pin the 2023 roadmap?" get a button.
       Prefer a number after "is"/":" following the word, skip amounts after currency words, and require
       "code" not be preceded by zip/error/status/area/review. Lost since 0.49.5: "Your token is 482913",
       "Enter 482913 to verify your account".
-- [x] **notifyd-send gives tracebacks for out-of-range numbers.** (p3) [bug] `-r -5`, `--close -1`,
+- [x] **notifyd-send gives tracebacks for out-of-range numbers.** (p3) [bug] (done 2026-11-27 23:52) `-r -5`, `--close -1`,
       `-t 3000000000`, `byte:x:300`, `int:x:1e11` raise OverflowError, and an ids file holding `[]` or
       `{"x":"a"}` TypeError/ValueError (`send.py:153`, `:364`); turn them into usage errors.
-- [x] **A sound-file hint can pass options to the player.** (p3) [bug] `effects.py:126` runs
+- [x] **A sound-file hint can pass options to the player.** (p3) [bug] (done 2026-11-27 23:52) `effects.py:126` runs
       `[paplay, value]` without `--`, so `--server=...` is an option; `file://` URIs are not
       percent-decoded (`%20` paths fail). Add `--`, refuse values starting with `-`, unquote URIs.
-- [x] **Odd MPRIS metadata breaks the center.** (p3) [bug] A non-dict `Metadata`, a non-str title or
+- [x] **Odd MPRIS metadata breaks the center.** (p3) [bug] (done 2026-11-27 23:54) A non-dict `Metadata`, a non-str title or
       album, or an artist list with non-str items make `rebuild` fail while that player is active
       (`mpris.py:47`, `center.py:599`); coerce or drop them. `mpris:artUrl` lets any local MPRIS client
       make notifyd fetch any http URL, localhost included: allow only https, or not loopback/private
       addresses. Done in 0.51.7 (metadata coerced). artUrl kept as is: a local MPRIS client that can
       make notifyd fetch a URL can fetch it itself, so a block adds no protection and would break
       covers from a media server on the LAN (http://192.168...).
-- [x] **A filter whose grandchild holds stdout hangs that notification.** (p3) [bug] After the timeout
+- [x] **A filter whose grandchild holds stdout hangs that notification.** (p3) [bug] (done 2026-11-27 23:52) After the timeout
       `effects.py:94` calls `communicate()` without a timeout: a setsid'd grandchild keeping the pipe
       blocks the thread and the notification stays in `filtering`, never shown. Answer first, then reap
       with a timeout (or close the pipes).
-- [x] **Small robustness gaps.** (p3) [bug] Two art downloads can prune at once and lose a finished
+- [x] **Small robustness gaps.** (p3) [bug] (done 2026-11-27 23:54) Two art downloads can prune at once and lose a finished
       download to a vanished `stat()` (`art.py:111`); the `_desktop_icons` cache grows with every
       distinct `desktop-entry` (`images.py:92`; bound it); CloseNotification of an unknown id returns
       success where spec 1.2 asks for an empty D-Bus error; the deadd importer gives tracebacks for
@@ -551,60 +551,60 @@ Found in a review on 2026-11-26 of the code and of dunst, deadd, mako, swaync an
       `notification-center` twice. Done in 0.51.7, except CloseNotification: an unknown id still
       returns success on purpose, as dunst does, since clients close notifications that already expired
       and an error only puts warnings in their logs.
-- [x] **The default-action key takes empty keys and a lone reply.** (p3) [bug] `default_target`
+- [x] **The default-action key takes empty keys and a lone reply.** (p3) [bug] (done 2026-11-28 00:09) `default_target`
       (`manager.py:517`) counts a sender's action with key `''` as its single action (ActionInvoked(id,
       '') goes out) and a lone `inline-reply` as the default (the key opens the reply field instead);
       "newest" is the most recently shown, so one that waited can outrank newer ones. Skip empty keys;
       decide whether a lone reply should count.
-- [x] **A clipboard manager keeps the copied code.** (p3) [bug] When CopyQ or clipit re-owns CLIPBOARD
+- [x] **A clipboard manager keeps the copied code.** (p3) [bug] (done 2026-11-28 00:09) When CopyQ or clipit re-owns CLIPBOARD
       with the same text, `copy_text`'s timer finds the code there but `clear()` does nothing (notifyd
       no longer owns it), so it stays; `wait_for_text` also runs a nested loop inside a timeout. Set the
       clipboard to an empty string when it still holds the code, and read it asynchronously.
-- [x] **A reload or replace can overfill a stack.** (p3) [bug] `_fill_waiting` runs before
+- [x] **A reload or replace can overfill a stack.** (p3) [bug] (done 2026-11-28 00:09) `_fill_waiting` runs before
       `renderer.reload()` (stale measurements), and nothing moves notifications back when a new
       `position` puts them in a stack already at `max-visible` (also `_replace`'s move; noted in
       0.49.3). Re-place after the renderer reloaded and queue the newest overflow.
-- [x] **Test runs bury notifyd's warnings under PyGObject's.** (p3) [chore] All ~50 warnings per run
+- [x] **Test runs bury notifyd's warnings under PyGObject's.** (p3) [chore] (done 2026-11-28 00:09) All ~50 warnings per run
       are gi's own (asyncio policy, `unix_signal_add_full`); filter `ignore::DeprecationWarning:gi.*`
       and `PyGIDeprecationWarning` in `pyproject.toml` so one from notifyd shows.
 
 ### 17. Review of the renderer, the center and the config contracts (completed 2026-11-28)
 
-- [x] **A rule's `body: {max-lines: N}` breaks every notification it matches.** (p1) [bug] `body` is
+- [x] **A rule's `body: {max-lines: N}` breaks every notification it matches.** (p1) [bug] (done 2026-11-28 01:48) `body` is
       also a rewrite key (`rules.py:44`), so the mapping becomes a format template and `resolve` raises
       `ValueError: Space not allowed in string format specifier` on each Notify; `notifyd check` says
       ok, and the docs say a rule takes any key above, `body.max-lines` included. Tell the two apart by
       type (a mapping is the setting, text the rewrite) and validate rewrite templates in `check`
       (`summary: 'set {x'` passes and fails at runtime).
-- [x] **The center hides itself when a popup or its own overlay opens under the pointer.** (p2) [bug]
+- [x] **The center hides itself when a popup or its own overlay opens under the pointer.** (p2) [bug] (done 2026-11-28 01:50)
       `on_leave` (`center.py:226`) treats the LeaveNotify X sends when another of notifyd's windows maps
       under the pointer as a real leave: a popup arriving over the center's corner (they overlap), or
       `?`/`i` opening the help or details under it, closes the center, overlay and keyboard grab. Hide
       only when the pointer is really outside the center's rectangle (`x_root`/`y_root`).
-- [x] **`ctl preset NAME` leaves open popups in the old preset.** (p2) [bug] `set_preset`
+- [x] **`ctl preset NAME` leaves open popups in the old preset.** (p2) [bug] (done 2026-11-28 01:50) `set_preset`
       (`daemon.py:101`) changes the config and reloads the renderer, but `style_for` reads each
       notification's own `settings['preset']`, which only `Manager._restyle` updates; open, waiting and
       held ones keep the old look (`presets --pick` too). Go through `Manager.reload`'s path.
-- [x] **`notifyd check` passes settings that fail at runtime.** (p2) [bug] `max-visible: many` (every
+- [x] **`notifyd check` passes settings that fail at runtime.** (p2) [bug] (done 2026-11-28 01:52) `max-visible: many` (every
       Notify raises TypeError, `manager.py:313`), `stack-duplicates: "no"` (truthy), `position.margin:
       '30 5'`, `center.width`/`center.cards: lots`, `center.side: middle`, `click.left: open-it` (does
       nothing), `log.level: chatty`; a rule's unknown `preset` (warns, then falls back to deadd, not the
       configured preset); and `check -c /typo/path.yaml` says ok (a missing explicit path becomes the
       defaults). Check types and choices for every key, and make a missing explicit path an error.
-- [x] **The volume row goes missing after a quick open and close.** (p3) [bug] When pactl answers while
+- [x] **The volume row goes missing after a quick open and close.** (p3) [bug] (done 2026-11-28 02:00) When pactl answers while
       the center is hidden, `on_volume_level` (`center.py:281`) records the level but does not mark the
       center dirty, so the next open only updates live parts and the row never appears (a stale row stays
       when pactl goes away). Set `dirty` when the row appears or goes, visible or not.
-- [x] **`notifyd check` exits 1 for errors, not 2.** (p3) [bug] The help and man page say errors exit 2;
+- [x] **`notifyd check` exits 1 for errors, not 2.** (p3) [bug] (done 2026-11-28 01:52) The help and man page say errors exit 2;
       `load_or_exit` raises `SystemExit(str)` (exit 1, as for warnings). Exit 2 as documented.
-- [x] **Rules accept history settings that only work globally.** (p3) [bug] `history.size` and
+- [x] **Rules accept history settings that only work globally.** (p3) [bug] (done 2026-11-28 02:00) `history.size` and
       `history.persist` in a rule are ignored (only `history.keep` is per notification); `persist` is
       also read only at start, not on reload. Refuse them in rules, or document it.
-- [x] **`ctl bar` small issues.** (p3) [bug] An unknown placeholder (`--format '{locked}'`) gives a
+- [x] **`ctl bar` small issues.** (p3) [bug] (done 2026-11-28 02:00) An unknown placeholder (`--format '{locked}'`) gives a
       KeyError traceback; with `--follow` `{shown}` goes stale (no update on dismissed/closed events);
       `{shown}` alone never shows (the idle text wins). Error on unknown placeholders, add the close
       events, and count `shown` as something to show when the format uses it.
-- [x] **History cards' styles churn the CSS provider.** (p3) [perf] `prune_styles` keeps only window and
+- [x] **History cards' styles churn the CSS provider.** (p3) [perf] (done 2026-11-28 02:00) `prune_styles` keeps only window and
       center scopes, so with more than 8 distinct history styles each popup close drops the cards' scopes
       and the next rebuild adds them back one by one, reloading the provider each time (cards flash
       unstyled). Count the open center's card scopes as used, and add a batch of scopes with one load.
@@ -612,48 +612,48 @@ Found in a review on 2026-11-26 of the code and of dunst, deadd, mako, swaync an
       `checked_css` may guard less than its changelog says; the center path skips it. Done in 0.52.1;
       the premise holds (GTK 3.24 dropped a good scope loaded with a bad one, for a bad unit and for
       stray braces), so `checked_css` stays.
-- [x] **The open center is not moved when the monitors change.** (p3) [bug] `on_monitors_changed`
+- [x] **The open center is not moved when the monitors change.** (p3) [bug] (done 2026-11-28 02:00) `on_monitors_changed`
       (`gtk.py:398`) lays the popups out again but leaves an open center at the old geometry.
-- [x] **Docs drift.** (p3) [docs] The `--fg/--bg/--frame/--highlight` row sits after the inline-reply
+- [x] **Docs drift.** (p3) [docs] (done 2026-11-28 02:00) The `--fg/--bg/--frame/--highlight` row sits after the inline-reply
       paragraph in docs/config.md (stray text); the Control list and `cli.py`'s docstring leave out
       `reply`; `rules --timeout` takes ms only while everything else takes durations; the man page says
       `fade` is in ms though it takes durations.
 
 ### 18. Review of the daemon lifecycle, 0.51.9-0.52.1 and the documented CLI (completed 2026-11-28)
 
-- [x] **Saving the config in an editor reloads the defaults first.** (p2) [bug] An editor that saves by
+- [x] **Saving the config in an editor reloads the defaults first.** (p2) [bug] (done 2026-11-28 02:47) An editor that saves by
       renaming the old file and writing a new one (vim's backup-then-write), or rm and recreate, fires
       `watch_config` (`daemon.py:155`) while the file is missing; `load_config` takes a missing file as
       the defaults, so for a moment rules and preset are the defaults, open popups are restyled twice,
       and `history.resize(100)` cuts a larger history (250 became 100; the file loses them at its next
       rewrite). Skip watcher events while the path is missing, and debounce them (one save made three
       reloads).
-- [x] **`--replace` loses the old daemon's last history entries and state.** (p2) [bug] The new daemon
+- [x] **`--replace` loses the old daemon's last history entries and state.** (p2) [bug] (done 2026-11-28 02:47) The new daemon
       loads history.jsonl and state.json before it owns the bus name (`daemon.py:187`); the old one's
       `shutdown()` then appends its open notifications and saves state, which the new one never reads
       (4 lines in the file, 1 in memory; a `ctl forget` rewrote it to 0). Load history and state after
       owning the name, or reread them on NameAcquired.
-- [x] **`ctl preset` drops the open center's styles.** (p2) [bug] `Manager.restyle` (0.51.10) reloads the
+- [x] **`ctl preset` drops the open center's styles.** (p2) [bug] (done 2026-11-28 02:47) `Manager.restyle` (0.51.10) reloads the
       renderer, which clears `styles` and loads only the popups' CSS, but emits no event, so an open
       center is not rebuilt: its panel and cards fall back to the theme until something else rebuilds it.
       Mark the center dirty (or emit the event) in `restyle`.
-- [x] **A replaced systemd daemon restarts every 5 s for good.** (p2) [bug] With `notifyd daemon
+- [x] **A replaced systemd daemon restarts every 5 s for good.** (p2) [bug] (done 2026-11-28 02:47) With `notifyd daemon
       --replace` running in the foreground (the README suggests it), the unit's daemon exits and
       `Restart=always`/`RestartSec=5` starts it again and again (under the start limit); each one loads
       state.json, restores held ones and rewrites it in `shutdown()` though it never owned the name.
       Save state only after owning the bus name, and use `Restart=on-failure` with a clean exit when
       the name is taken.
-- [x] **`ctl` usage errors exit 1, not 2.** (p3) [bug] The man page says 2 for usage errors; `close` with
+- [x] **`ctl` usage errors exit 1, not 2.** (p3) [bug] (done 2026-11-28 02:58) The man page says 2 for usage errors; `close` with
       neither id nor fields, `close 5 --app x`, `forget` with no argument, `mode --for` without a name and
       `pause --for 10`/`bogus` exit 1 (`SystemExit(str)`, `cli.py:47`, `:97-132`). `ctl forget 9999`
       prints `forgot 0` and exits 0 while `pop`/`close`/`action` of an unknown id exit 1. `pause --for
       never` is refused although the error text suggests "never"; `resume --for` shows the top-level usage.
-- [x] **`import deadd` drops the popup margins without a note.** (p3) [bug] deadd keeps
+- [x] **`import deadd` drops the popup margins without a note.** (p3) [bug] (done 2026-11-28 02:58) deadd keeps
       `notification.popup.margin-top`, `margin-right` and `margin-between` (the reference config has 50,
       50, 20); the importer reads only the top-level margins (`importer.py:42`, `:58`), so they become
       `[0, 0]` and no gap, with no `note:`. Map them to `position.margin` and `gap`; `--css` with a
       missing path is also ignored silently.
-- [x] **Small CLI and daemon gaps.** (p3) [bug] `notifyd help ctl <TAB>` completes top-level commands in
+- [x] **Small CLI and daemon gaps.** (p3) [bug] (done 2026-11-28 02:58) `notifyd help ctl <TAB>` completes top-level commands in
       bash and fish; the man page's `rules` says `--timeout ms` (it takes durations); no session bus gives
       a raw GError traceback (`daemon.py:199`); the logind lock check is a 500 ms `call_sync` on the main
       loop every 2 s (`effects.py:229`; make it async); `ctl bar` refuses a valid `{shown:02d}` and misses
@@ -661,31 +661,31 @@ Found in a review on 2026-11-26 of the code and of dunst, deadd, mako, swaync an
 
 ### 19. Senders that keep a notification up to date (completed 2026-12-02)
 
-- [x] **Actions without waiting.** (p2) [feature] `notifyd-send` waits for an action whenever
+- [x] **Actions without waiting.** (p2) [feature] (done 2026-12-02 23:27) `notifyd-send` waits for an action whenever
       it is given one (`-A`), so a sender cannot update a notification in place (`-r ID`) and
       keep its buttons: each update would block. test-progress's notify layout (a run's
       progress with a Stop button, updated each second) sends its updates over D-Bus with
       gdbus instead. Add `--no-wait` (send the actions, print the id with `-p`, return).
-- [x] **Wait on an existing notification's actions.** (p2) [feature] `notifyd-send --listen ID`
+- [x] **Wait on an existing notification's actions.** (p2) [feature] (done 2026-12-02 23:27) `notifyd-send --listen ID`
       (with `--dont-quit-on-action`): print the key of each action invoked on notification ID
       until it closes, without sending anything. With `--no-wait` that splits sending from
       waiting: one long-lived listener, any number of updates.
-- [x] **Keep actions across a replace that names none.** (p3) [feature] A replace (`-r ID`)
+- [x] **Keep actions across a replace that names none.** (p3) [feature] (done 2026-12-02 23:27) A replace (`-r ID`)
       without actions drops the buttons. A hint (`x-notifyd-keep-actions`) or a flag that
       keeps the notification's actions would let a progress update leave them alone.
 
 ### 21. Progress bar styles (completed 2026-12-02)
 
-- [x] **Gradient, striped and animated bars.** (p2) [feature] `progress.fill` (solid, gradient over
+- [x] **Gradient, striped and animated bars.** (p2) [feature] (done 2026-12-02 23:43) `progress.fill` (solid, gradient over
       `colors` laid out across the trough, striped) and `progress.animation` (shimmer, flow, pulse),
       drawn with cairo (`StyledProgressBar`) and phased from the clock, so the per-update rebuild does
       not restart them; popups only, still at 100; `--highlight` recolors; `notifyd check` warns.
-- [x] **Bar styles in the demo.** (p3) [docs] `tools/demo.sh --section progress` shows a gradient,
+- [x] **Bar styles in the demo.** (p3) [docs] (done 2026-12-02 23:43) `tools/demo.sh --section progress` shows a gradient,
       shimmer, flow and pulse bar from `examples/demo.yaml` rules.
 
 ### 20. Tests (completed 2026-12-02)
 
-- [x] **Center test runs at its timeout.** (p2) [test] `test_center_mode_picker_volume_row_and_grab_leave`
+- [x] **Center test runs at its timeout.** (p2) [test] (done 2026-12-02 23:56) `test_center_mode_picker_volume_row_and_grab_leave`
       (tests/test_center.py:280) runs one GTK script under a 30 s subprocess timeout and takes 25-27 s
       alone, so it times out whenever the machine is busy (seen 2026-12-02, also on the tree before
       0.53.0). Split the script (picker/volume, history cards, cover art) into separate runs, or cut
@@ -696,16 +696,16 @@ Found in a review on 2026-11-26 of the code and of dunst, deadd, mako, swaync an
 
 ### 22. Popups under the pointer, button size (completed 2026-12-03)
 
-- [x] **Popups opened under a resting pointer never expire.** (p1) [bug] KDE Connect Gmail popups
+- [x] **Popups opened under a resting pointer never expire.** (p1) [bug] (done 2026-12-03 05:36) KDE Connect Gmail popups
       (tall: 13-line bodies, two actions) stayed up for minutes until clicked: they opened under the
       pointer, GTK sent an enter, and `on_enter` held the clock until the pointer left. Done (0.55.0):
       the clock stops on the first pointer motion over the popup (`on_popup_motion`), not on enter.
-- [x] **Smaller buttons.** (p2) [feature] Action buttons took the GTK theme's minimum height. Done
+- [x] **Smaller buttons.** (p2) [feature] (done 2026-12-03 05:36) Action buttons took the GTK theme's minimum height. Done
       (0.55.0): 1x6 px padding, labels at 90%, no minimum; `button.padding` and `button.size` style keys.
 
 ### 23. Review of 0.52.2-0.55.1: bugs (completed 2026-12-04)
 
-- [x] **A popup left from one of its buttons stays held forever.** (p1) [bug] Regression from 0.55.1.
+- [x] **A popup left from one of its buttons stays held forever.** (p1) [bug] (done 2026-12-04 22:10) Regression from 0.55.1.
       A button's input window is a sibling of the popup's event box, so leaving the popup straight
       from a button sends the event box nothing: only the toplevel gets a leave (detail virtual).
       `manager.release` never runs, the clock stays stopped and the body stays expanded until the
@@ -714,7 +714,7 @@ Found in a review on 2026-11-26 of the code and of dunst, deadd, mako, swaync an
       toplevel and connect its `leave-notify-event` to `on_leave` (the INFERIOR filter and
       `pointer_inside` already drop the leaves that are not real). Test with real pointer motion
       (xdotool), since the synthetic-crossing test in test_gtk_features.py cannot catch it.
-- [x] **`--replace` still loses the old daemon's last history and state.** (p2) [bug] daemon.py:140-145
+- [x] **`--replace` still loses the old daemon's last history and state.** (p2) [bug] (done 2026-12-04 22:20) daemon.py:140-145
       loads saved history and state in the `acquired(BUS_NAME)` callback on the belief that the
       old daemon has saved by then; with REPLACE the bus hands the name over at once and only then
       sends the old one NameLost, so its shutdown writes race the new daemon's read.
@@ -722,101 +722,101 @@ Found in a review on 2026-11-26 of the code and of dunst, deadd, mako, swaync an
       'open one'); `state.json` (pause, mode, held) races the same way. Fix: note the old owner
       (GetNameOwner) before requesting the names and wait (about 3 s at most) for it to vanish
       before `load_saved()`, or add a SaveAndQuit control call and request the names after it replies.
-- [x] **`notifyd ctl forget 0` wipes the whole history.** (p2) [bug] cli.py:132 sends `Forget(0)`
+- [x] **`notifyd ctl forget 0` wipes the whole history.** (p2) [bug] (done 2026-12-04 22:14) cli.py:132 sends `Forget(0)`
       for id 0, and server.py:302 turns `0 or None` into forget-all, so a script's `forget "$id"`
       with an empty or zero id drops every entry. Fix: reject ids below 1 in the CLI (exit 2), and
       give forget-all its own method or flag instead of overloading 0.
-- [x] **`ctl` tracebacks on negative ids and on an unreachable session bus.** (p3) [bug]
+- [x] **`ctl` tracebacks on negative ids and on an unreachable session bus.** (p3) [bug] (done 2026-12-04 22:14)
       `ctl forget -1` / `ctl close -5` raise OverflowError from `GLib.Variant('(u)')`
       (cli.py:626-644 use plain `type=int`), and any `ctl` with a stale DBUS_SESSION_BUS_ADDRESS
       dies with a raw GLib.GError (cli.py:72). Fix: reuse send.py's `bounded_int` for ctl ids, and
       catch the bus error in `control_call` as an exit-1 message.
-- [x] **Preset edits no longer reload when there is no config file.** (p3) [bug] Since 0.52.1 the
+- [x] **Preset edits no longer reload when there is no config file.** (p3) [bug] (done 2026-12-04 22:21) Since 0.52.1 the
       presets-directory monitor shares the config's `changed` handler, and `settled()` reloads only
       `if path.exists()` (daemon.py:168-194), so a user on defaults saving
       ~/.config/notifyd/presets/x.yaml gets no reload. Fix: apply the existence check only to
       events from the config file itself.
-- [x] **A filter printing NaN or Infinity for progress loses the notification.** (p3) [bug]
+- [x] **A filter printing NaN or Infinity for progress loses the notification.** (p3) [bug] (done 2026-12-04 22:22)
       `json.loads` accepts NaN and 1e400; `int()` on them raises in rules.py:284 after `_filtered`
       (manager.py:182-190) has dropped the `filtering` entry, so the notification is never admitted,
       no NotificationClosed goes out, and a `notifyd-send -w` on it hangs. Fix: require
       `math.isfinite` and clamp to 0-100, and wrap `apply_filter` so an error admits the
       notification unchanged with a warning.
-- [x] **`notifyd-send --listen ID` misses a notification still in its filter.** (p3) [bug]
+- [x] **`notifyd-send --listen ID` misses a notification still in its filter.** (p3) [bug] (done 2026-12-04 22:23)
       `listing()` (manager.py:991) leaves out `self.filtering`, so the README's
       `id=$(notifyd-send -p --no-wait ...); notifyd-send --listen "$id"` exits 1 when a `filter:`
       rule matched. Fix: list them with `state: filtering`. Also reject `-A`, `-r`, `-u`,
       `--no-wait`, `-w` and `--keep-actions` with `--listen` (now silently ignored).
-- [x] **Replacing a held-back notification is not saved, and a critical update stays held.** (p3)
+- [x] **Replacing a held-back notification is not saved, and a critical update stays held.** (p3) (done 2026-12-04 22:23)
       [bug] `_replace` (manager.py:320-336) swaps `active[id]` without `_save_state()`, so a restart
       during do-not-disturb restores the stale text; and an update raising urgency to critical stays
       held (or fullscreen-deferred) although a new critical one shows at once. Fix: save state when
       the id is held back, and move a critical update that is only paused to `_place(n)`.
-- [x] **A replaced, hovered popup collapses and stays collapsed while the pointer rests.** (p3) [bug]
+- [x] **A replaced, hovered popup collapses and stays collapsed while the pointer rests.** (p3) [bug] (done 2026-12-04 22:24)
       `fill()` discards `expanded` and the new event box's enter only records `entered`, so the
       body stays cut at max-lines (and the clock stays held) until the pointer moves. Fix: in
       `on_enter` or `update()`, expand at once when `nid in self.manager.hovered`.
-- [x] **LockState reports unlocked on its first poll, also after a reload.** (p3) [bug]
+- [x] **LockState reports unlocked on its first poll, also after a reload.** (p3) [bug] (done 2026-12-04 22:24)
       `logind_locked()` returns the previous async answer and a new LockState starts with
       hint False (effects.py:224-245); `check_lock` (daemon.py:253-259) builds a new one whenever the
       lock-process list changes, at startup and on reload. Locked by logind's LockedHint alone,
       held-back popups show over the lock screen for one poll (2 s). Fix: keep the LockState across
       reloads and update only its processes, or answer the manager's current state until the first
       reply arrives.
-- [x] **Animated progress bars redraw 30 times a second at 0%.** (p3) [perf] The tick is added
+- [x] **Animated progress bars redraw 30 times a second at 0%.** (p3) [perf] (done 2026-12-04 22:25) The tick is added
       whenever fraction < 1 (render/gtk.py:174-198) but `on_draw` draws nothing at 0, so a queued
       download under shimmer/flow/pulse repaints its composited window for its whole life. Fix: tick
       only while 0 < fraction < 1.
 
 ### 24. Review of 0.52.2-0.55.1: docs and tests (completed 2026-12-04)
 
-- [x] **design.md names a top-level `size` key; it is `width`.** (p2) [docs] design.md:43; config.py:26.
+- [x] **design.md names a top-level `size` key; it is `width`.** (p2) [docs] (done 2026-12-04 22:30) design.md:43; config.py:26.
       Unknown keys warn and are dropped since 0.52.0, so a reader copying it gets nothing. Fix:
       list the real top-level keys.
-- [x] **design.md describes things never built.** (p3) [docs] A control socket (line 23: control is
+- [x] **design.md describes things never built.** (p3) [docs] (done 2026-12-04 22:30) A control socket (line 23: control is
       D-Bus only), a "pause level" (34), `<s:accent>` markup (54: only `<span class=...>`), and
       `notifyd watch` (62: it is `notifyd ctl watch`). Fix: update those lines or mark the doc as
       the original design.
-- [x] **Man page: `ctl status` and `ctl list` fields are incomplete.** (p3) [docs] notifyd.1:290 lists
+- [x] **Man page: `ctl status` and `ctl list` fields are incomplete.** (p3) [docs] (done 2026-12-04 22:31) notifyd.1:290 lists
       six status fields; `status()` (manager.py:999-1013) also returns locked, mode, mode_until,
       paused_until, missed, deferred and history. notifyd.1:293 leaves out `state: fullscreen`
       (manager.py:993). Fix: add them.
-- [x] **Stale code comments in cli.py and config.py.** (p3) [docs] The cli.py module docstring omits
+- [x] **Stale code comments in cli.py and config.py.** (p3) [docs] (done 2026-12-04 22:31) The cli.py module docstring omits
       `notifyd icons` and `ctl bar --format/--idle/--offline`; the `hide` comment (config.py:42)
       lists 6 parts of the 8 in `HIDE_PARTS`.
-- [x] **No test for `import -o` / `--force`.** (p2) [test] cli.py:468-470: the refusal to overwrite,
+- [x] **No test for `import -o` / `--force`.** (p2) [test] (done 2026-12-04 22:30) cli.py:468-470: the refusal to overwrite,
       `--force`, and `-o config` resolving under XDG_CONFIG_HOME are never exercised.
-- [x] **No test for `center.mpris-ignore`.** (p2) [test] Only its config shape is tested;
+- [x] **No test for `center.mpris-ignore`.** (p2) [test] (done 2026-12-04 22:30) Only its config shape is tested;
       `mpris.pick(states, ignore)` (mpris.py:69-74), the case-insensitive filter and the choice
       among players, is not. A pure unit test fits test_unit.py.
-- [x] **No tests for `center.hide-on-leave: false`, symlinked-config reload, `ctl bar --offline`.**
+- [x] **No tests for `center.hide-on-leave: false`, symlinked-config reload, `ctl bar --offline`.** (done 2026-12-04 22:30)
       (p3) [test] center.py:231's branch; daemon.py:184 (0.52.2: a symlinked config's target is
       watched too: edit the target, expect one reload); cli.py:253/677 (no daemon: prints the
       offline text).
 
 ### 25. Feature ideas (completed 2026-12-05)
 
-- [x] **Turn rules on and off at runtime.** (p2) [feature] `notifyd ctl rule NAME on|off|toggle`, as
+- [x] **Turn rules on and off at runtime.** (p2) [feature] (done 2026-12-04 22:57) `notifyd ctl rule NAME on|off|toggle`, as
       dunstctl's rule enable/disable (listed in docs/research.md:53). Silence one noisy source from
       a key binding without editing the config. `Rule.enabled` in rules.py, a SetRule D-Bus method,
       state in state.json, shown in `ctl status`. Size S-M.
-- [x] **Scheduled do-not-disturb.** (p2) [feature] `schedule: [{mode: dnd, from: '22:00', to: '07:00',
+- [x] **Scheduled do-not-disturb.** (p2) [feature] (done 2026-12-04 23:02) `schedule: [{mode: dnd, from: '22:00', to: '07:00',
       days: [mon-fri]}]`. Reuses modes, SetModeFor and the bar's `{mode}`. Validation in config.py,
       a minute timer in manager.py. Size S-M.
-- [x] **Snooze a notification.** (p3) [feature] `ctl snooze ID 10m`, a center key, and an optional
+- [x] **Snooze a notification.** (p3) [feature] (done 2026-12-05 00:05) `ctl snooze ID 10m`, a center key, and an optional
       `snooze-button` rule key: close it and bring it back after the delay, as `ctl pop` does.
       Timers persisted in state.json like a timed pause. Size M.
-- [x] **Flood control per app.** (p3) [feature] `rate-limit: {count: 5, per: 10s, then: group|skip}`,
+- [x] **Flood control per app.** (p3) [feature] (done 2026-12-05 00:12) `rate-limit: {count: 5, per: 10s, then: group|skip}`,
       settable in rules: a runaway script collapses into one `xN` card using the existing
       `group-by` mechanism. At intake in manager.py. Size M.
-- [x] **Inhibit while a process runs.** (p3) [feature] `notifyd ctl inhibit -- CMD` or
+- [x] **Inhibit while a process runs.** (p3) [feature] (done 2026-12-04 23:59) `notifyd ctl inhibit -- CMD` or
       `--while-pid PID`, as swaync's inhibitors: hold notifications exactly as long as a screen
       recording or game runs, through the pause/held-back path. Size M.
-- [x] **Pick any notification's action in fzf or rofi.** (p3) [feature] `ctl action --pick [ID]`, as
+- [x] **Pick any notification's action in fzf or rofi.** (p3) [feature] (done 2026-12-04 23:50) `ctl action --pick [ID]`, as
       dunstctl context / makoctl menu; `ctl action` reaches only the default action now. Needs
       actions in `List --json`; follows `history --pick`. Size S.
-- [x] **Search the center's history.** (p3) [feature] `/` filters cards by text or app as you type,
+- [x] **Search the center's history.** (p3) [feature] (done 2026-12-05 00:17) `/` filters cards by text or app as you type,
       Esc clears; j/k through 100+ entries is slow. center.py key handling and card building. Size M.
-- [x] **Brightness slider in the center.** (p3) [feature] Beside the volume row, as swaync's
+- [x] **Brightness slider in the center.** (p3) [feature] (done 2026-12-04 23:54) Beside the volume row, as swaync's
       backlight widget, behind `center.brightness: true` when brightnessctl or
       /sys/class/backlight is present. Follows volume.py. Size S.
