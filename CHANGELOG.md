@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.56.0] - 2026-12-04
+
+### Added
+
+- `notifyd ctl rule NAME on|off|toggle` turns rules on and off in the running daemon, by name,
+  without editing the config: open notifications take their new look, and the choice is kept across
+  restarts and reloads. `notifyd ctl rule` lists every rule name with on or off, `ctl rule NAME` shows
+  one, `--names` prints the names (shell completion uses it), and `ctl status` shows `rules_off`.
+- Rule key `enabled: false` starts a rule off.
+
 ## [0.55.6] - 2026-12-04
 
 ### Changed

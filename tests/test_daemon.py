@@ -955,6 +955,23 @@ def test_notification_replied_signal():
     assert server.sent == [('NotificationReplied', (4, 'on my way'))]
 
 
+def test_ctl_rule_lists_and_turns_rules_on_and_off(bus, daemon):
+    daemon('rules:\n  - name: quiet\n    match: {app: chat}\n    timeout: 1s\n'
+           '  - name: loud\n    enabled: false\n    match: {app: chat}\n', '--renderer', 'none')
+    assert run(bus, 'ctl', 'rule').stdout.splitlines() == ['on   quiet', 'off  loud']
+    assert run(bus, 'ctl', 'rule', '--names').stdout.split() == ['quiet', 'loud']
+    assert run(bus, 'ctl', 'rule', 'quiet', 'off').stdout.strip() == 'quiet off'
+    assert run(bus, 'ctl', 'rule', 'quiet').stdout.strip() == 'off'
+    assert run(bus, 'ctl', 'rule', 'loud', 'toggle').stdout.strip() == 'loud on'
+    assert run(bus, 'ctl', 'rule').stdout.splitlines() == ['off  quiet  (set with ctl rule)',
+                                                          'on   loud  (set with ctl rule)']
+    status = dict([*line.split(None, 1), ''][:2] for line in run(bus, 'ctl', 'status').stdout.splitlines())
+    assert status['rules_off'] == "['quiet']"
+    missing = run(bus, 'ctl', 'rule', 'nope', 'on', check=False)
+    assert missing.returncode == 1 and "no rule 'nope'" in missing.stderr
+    assert run(bus, 'ctl', 'rule', 'quiet', 'maybe', check=False).returncode == 2
+
+
 def test_ctl_reply(bus, daemon):
     daemon('', '--renderer', 'none')
     reply = gdbus(bus, 'Notify', 'chat', '0', '', 'Ann', 'lunch?', "['inline-reply', 'Reply']", '{}', '0').stdout

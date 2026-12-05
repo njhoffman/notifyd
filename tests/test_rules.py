@@ -250,3 +250,20 @@ def test_rules_set_only_history_keep():
     for key in ('size: 5', 'persist: false'):
         with pytest.raises(ConfigError, match=r'only set history\.keep'):
             load_config(text=f'rules:\n  - match: {{app: x}}\n    history: {{{key}}}\n')
+
+
+def test_a_rule_can_start_disabled():
+    import pytest
+
+    from notifyd.config import ConfigError, load_config
+    from notifyd.model import Notification
+    from notifyd.rules import resolve
+    config = load_config(text='rules:\n  - name: muted\n    enabled: false\n    match: {app: a}\n    timeout: 1s\n')
+    assert config.rules[0].enabled is False
+    n = Notification(app='a', summary='s')
+    resolve(config, n)
+    assert n.rules == []
+    resolve(config, n, enabled=lambda rule: True)
+    assert n.rules == ['muted'] and n.timeout == 1000
+    with pytest.raises(ConfigError, match=r'rules\[0\]: enabled: expected true or false'):
+        load_config(text='rules:\n  - enabled: maybe\n    match: {app: a}\n')

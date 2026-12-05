@@ -1,7 +1,8 @@
 """`notifyd completion zsh|bash|fish`: completion scripts generated from the argparse tree.
 
 Arguments may carry `.complete`: 'files', 'presets' (live, from `notifyd presets --names`), 'ids'
-(open notifications, from `notifyd ctl list --ids`) or 'commands' (notifyd's own commands); choices
+(open notifications, from `notifyd ctl list --ids`), 'rules' (the running daemon's rule names, from
+`notifyd ctl rule --names`) or 'commands' (notifyd's own commands); choices
 complete as themselves.
 """
 
@@ -129,6 +130,7 @@ _{p}_values() {{
     files) compopt -o filenames 2>/dev/null; COMPREPLY=($(compgen -f -- "$cur")) ;;
     presets) COMPREPLY=($(compgen -W "$(notifyd presets --names 2>/dev/null)" -- "$cur")) ;;
     ids) COMPREPLY=($(compgen -W "$(notifyd ctl list --ids 2>/dev/null | cut -f1)" -- "$cur")) ;;
+    rules) COMPREPLY=($(compgen -W "$(notifyd ctl rule --names 2>/dev/null)" -- "$cur")) ;;
     commands)  # after `help`: the commands of the deepest command typed so far (help ctl <TAB>: ctl's)
       local key={name} w after=0
       for w in "${{COMP_WORDS[@]:1:COMP_CWORD-1}}"; do
@@ -199,6 +201,8 @@ def _zsh_action(choices, complete, p):
         return f'_{p}_presets'
     if complete == 'ids':
         return f'_{p}_ids'
+    if complete == 'rules':
+        return f'_{p}_rules'
     if complete == 'commands':
         return f'_{p}_cmd_{p}_commands'
     if choices:
@@ -251,6 +255,8 @@ def zsh(root):
             f'_{p}_ids() {{\n  local -a ids=(${{(f)"$(notifyd ctl list --ids 2>/dev/null)"}})\n'
             "  ids=(${ids//:/\\\\:})\n  ids=(${ids//$'\\t'/:})\n"
             "  _describe -t ids 'notification' ids\n}\n\n"
+            f'_{p}_rules() {{\n  local -a rules=(${{(f)"$(notifyd ctl rule --names 2>/dev/null)"}})\n'
+            "  rules=(${rules//:/\\\\:})\n  _describe -t rules 'rule' rules\n}\n\n"
             + '\n'.join(functions) +
             f'\n_{command}() {{\n  _{p}_cmd_{p} "$@"\n}}\n\n'
             f'if [[ $zsh_eval_context[-1] == loadautofunc ]]; then\n  _{command} "$@"\nelse\n'
@@ -270,6 +276,8 @@ def _fish_values(choices, complete):
         return "-x -a '(notifyd presets --names 2>/dev/null)'"
     if complete == 'ids':
         return "-x -a '(notifyd ctl list --ids 2>/dev/null)'"
+    if complete == 'rules':
+        return "-x -a '(notifyd ctl rule --names 2>/dev/null)'"
     if complete == 'commands':
         return None
     if choices:

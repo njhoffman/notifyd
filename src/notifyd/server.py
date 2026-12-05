@@ -96,6 +96,12 @@ INTROSPECTION = f'''
       <arg direction="in" type="u" name="seconds"/>
       <arg direction="out" type="b" name="paused"/>
     </method>
+    <method name="Rules"><arg direction="out" type="s" name="json"/></method>
+    <method name="SetRule">
+      <arg direction="in" type="s" name="name"/>
+      <arg direction="in" type="s" name="what"/>
+      <arg direction="out" type="s" name="state"/>
+    </method>
     <method name="SetModeFor">
       <arg direction="in" type="s" name="mode"/>
       <arg direction="in" type="u" name="seconds"/>
@@ -314,6 +320,14 @@ class Server:
                 return GLib.Variant('(u)', (m.forget(nid or None),))
             if method == 'Pop':
                 return GLib.Variant('(u)', (m.pop(params.unpack()[0]),))
+            if method == 'Rules':
+                return GLib.Variant('(s)', (json.dumps(m.rule_listing(), ensure_ascii=False),))
+            if method == 'SetRule':
+                name, what = params.unpack()
+                if what not in ('on', 'off', 'toggle'):
+                    raise ValueError(f'SetRule: {what!r} is not on, off or toggle')
+                on = m.set_rule(name, what)
+                return GLib.Variant('(s)', ('' if on is None else 'on' if on else 'off',))
             if method == 'List':
                 return GLib.Variant('(s)', (json.dumps(m.listing(), ensure_ascii=False),))
             if method == 'SetMode':

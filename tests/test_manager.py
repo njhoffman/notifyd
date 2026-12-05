@@ -490,7 +490,8 @@ def test_held_back_notifications_and_pause_survive_a_restart(make_manager, tmp_p
     again.pause(False)
     assert len(again.displayed) == 2
     assert json.loads(state.read_text()) == {'mode': 'normal', 'paused': False, 'held': [], 'missed': 0,
-                                             'paused_until': None, 'mode_until': None, 'mode_after': None}
+                                             'paused_until': None, 'mode_until': None, 'mode_after': None,
+                                             'rules': {}}
 
 
 def test_a_held_one_closed_while_paused_leaves_the_saved_queue(make_manager, tmp_path):
@@ -1367,3 +1368,50 @@ def test_kept_actions_go_through_the_new_rules_drops(make_manager):
     nid = m.notify('job', summary='running', actions=['stop', 'Stop', 'log', 'Log'])
     m.notify('job', replaces_id=nid, summary='done', hints=KEEP)
     assert m.active[nid].actions == [('log', 'Log')]
+
+
+RULES = ('rules:\n'
+         '  - name: quiet\n'
+         '    match: {app: chat}\n'
+         '    timeout: 1s\n'
+         '  - name: loud\n'
+         '    enabled: false\n'
+         '    match: {app: chat}\n'
+         '    urgency: critical\n'
+         '  - match: {app: mail}\n'
+         '    timeout: 2s\n')
+
+
+def test_rules_turn_on_and_off_by_name(make_manager, tmp_path):
+    state = tmp_path / 'state.json'
+    m, _s, _r, events, _c, _a = make_manager(RULES, state_path=state)
+    assert m.rule_listing() == [{'name': 'quiet', 'on': True, 'default': True},
+                                {'name': 'loud', 'on': False, 'default': False},
+                                {'name': 'mail', 'on': True, 'default': True}]     # unnamed: its app
+    first = m.notify('chat', summary='one')
+    assert m.active[first].rules == ['quiet'] and m.active[first].timeout == 1000
+    assert m.set_rule('quiet', 'off') is False
+    assert m.active[first].rules == [] and m.active[first].timeout == 1000   # its look follows; its timer stays
+    assert m.status()['rules_off'] == ['quiet', 'loud']
+    assert m.set_rule('loud', 'toggle') is True
+    second = m.notify('chat', summary='two')
+    assert m.active[second].rules == ['loud'] and m.active[second].urgency == 2
+    assert json.loads(state.read_text())['rules'] == {'quiet': False, 'loud': True}
+    assert [e['message'] for e in events if e['event'] == 'rule'] == ['quiet off', 'loud on']
+    assert m.set_rule('nope', 'on') is None
+    assert m.set_rule('quiet', 'on') is True
+    assert json.loads(state.read_text())['rules'] == {'loud': True}                  # back to the config's
+
+    again, *_ = make_manager(RULES, state_path=state)                                 # kept across a restart
+    assert [e['on'] for e in again.rule_listing()] == [True, True, True]
+
+
+def test_rule_overrides_of_rules_gone_from_the_config_are_dropped(make_manager, tmp_path):
+    from notifyd.config import load_config
+    state = tmp_path / 'state.json'
+    m, *_ = make_manager(RULES, state_path=state)
+    m.set_rule('quiet', 'off')
+    m.set_rule('mail', 'off')
+    m.reload(load_config(text='rules:\n  - name: quiet\n    match: {app: chat}\n'))
+    assert m.rule_overrides == {'quiet': False}
+    assert json.loads(state.read_text())['rules'] == {'quiet': False}

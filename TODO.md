@@ -12,7 +12,7 @@ Reviewed: 2026-12-04
 
 ## 25. Feature ideas
 
-- [ ] **Turn rules on and off at runtime.** (p2) [feature] `notifyd ctl rule NAME on|off|toggle`, as
+- [x] **Turn rules on and off at runtime.** (p2) [feature] `notifyd ctl rule NAME on|off|toggle`, as
       dunstctl's rule enable/disable (listed in docs/research.md:53). Silence one noisy source from
       a key binding without editing the config. `Rule.enabled` in rules.py, a SetRule D-Bus method,
       state in state.json, shown in `ctl status`. Size S-M.

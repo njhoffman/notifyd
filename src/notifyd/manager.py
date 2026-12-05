@@ -118,6 +118,7 @@ class Manager:
         self.thumbs_path = Path(thumbs_path) if thumbs_path else None   # image-data kept for the history
         self.thumb_seq = itertools.count()       # in thumbnail names: two closes in one millisecond differ
         self.mode = 'normal'
+        self.rule_overrides = {}    # rule name -> on (True) or off, set with ctl rule; kept in the state file
         self.saved_timers = None
         self.loaded = False
         if load_saved:
@@ -132,6 +133,10 @@ class Manager:
         self.history = History(self.config.settings['history']['size'], self.history_path, self.log)
         state = self._load_state()
         self.mode = state.get('mode') or 'normal'
+        rules = state.get('rules')
+        self.rule_overrides = {str(k): v for k, v in rules.items() if isinstance(v, bool)} \
+            if isinstance(rules, dict) else {}
+        self._prune_rule_overrides()
         self.missed = state.get('missed') if isinstance(state.get('missed'), int) else 0
         # ids go on from the kept history, so pop and forget never mix up an old one with a new one
         self.next_id = max((e.get('id', 0) for e in self.history), default=0) % 0xFFFFFFFF + 1
@@ -153,7 +158,7 @@ class Manager:
         if n.hints.get('desktop-entry'):
             n.sender['desktop_entry'] = str(n.hints['desktop-entry'])
         n.fullscreen = self._fullscreen()
-        resolve(self.config, n, extra)
+        resolve(self.config, n, extra, self.rule_on)
         target = self._replace_target(n)
         if target and not n.actions and n.hints.get(KEEP_ACTIONS_HINT):
             self._keep_actions(n, target)
@@ -765,6 +770,46 @@ class Manager:
             self._save_state()
         return self.mode
 
+    # -- rules on and off -----------------------------------------------
+    def rule_on(self, rule):
+        """Whether RULE counts: as `ctl rule NAME on|off` set it, else its `enabled` (true unless the config
+        says false)."""
+        return self.rule_overrides.get(rule.name, rule.enabled)
+
+    def rule_listing(self):
+        """Each rule name once, in config order: {name, on, default} (default: what the config says)."""
+        out = {}
+        for rule in self.config.rules:
+            entry = out.setdefault(rule.name, {'name': rule.name, 'on': False, 'default': False})
+            entry['on'] = entry['on'] or self.rule_on(rule)
+            entry['default'] = entry['default'] or rule.enabled
+        return list(out.values())
+
+    def set_rule(self, name, what):
+        """Turn the rules named NAME on, off or (WHAT toggle) the other way; whether they are on now, or None
+        when no rule has that name. Open notifications take the change, as after a reload."""
+        entry = next((e for e in self.rule_listing() if e['name'] == name), None)
+        if entry is None:
+            return None
+        on = {'on': True, 'off': False}.get(what, not entry['on'])
+        if on == entry['default'] and all(r.enabled == on for r in self.config.rules if r.name == name):
+            self.rule_overrides.pop(name, None)      # back to what the config says
+        else:
+            self.rule_overrides[name] = on
+        self._save_state()
+        if on != entry['on']:
+            self.log.emit('rule', message=f'{name} {"on" if on else "off"}')
+            self.restyle()
+        return on
+
+    def _prune_rule_overrides(self):
+        """Drop the on/off of rules the config no longer has; whether any went."""
+        names = {rule.name for rule in self.config.rules}
+        stale = [name for name in self.rule_overrides if name not in names]
+        for name in stale:
+            del self.rule_overrides[name]
+        return bool(stale)
+
     # -- timed pause and mode -------------------------------------------
     def _cancel_timer_handle(self, name):
         handle = getattr(self, name)
@@ -848,7 +893,8 @@ class Manager:
             held = [self._held_record(self.active[nid]) for nid in self.held_back if nid in self.active]
             write_private(self.state_path, json.dumps({
                 'mode': self.mode, 'paused': self.paused, 'held': held, 'missed': self.missed,
-                'paused_until': self.pause_until, 'mode_until': self.mode_until, 'mode_after': self.mode_after}))
+                'paused_until': self.pause_until, 'mode_until': self.mode_until, 'mode_after': self.mode_after,
+                'rules': self.rule_overrides}))
         except OSError as exc:
             self.log.warn(f'state {self.state_path}: {exc.strerror}')
 
@@ -886,7 +932,7 @@ class Manager:
         n.received = entry.get('received', n.received)
         n.duplicates = entry.get('duplicates', 1)
         try:
-            resolve(self.config, n, {'run': None, 'sound': False})
+            resolve(self.config, n, {'run': None, 'sound': False}, self.rule_on)
         except Exception as exc:   # an entry the rules cannot take is still drawn, plainly
             self.log.warn(f'#{n.id} history card: {type(exc).__name__}: {exc}')
             n.settings = self.config.base()
@@ -916,6 +962,8 @@ class Manager:
     def reload(self, config):
         self.config = config
         self.history.resize(config.settings['history']['size'])
+        if self._prune_rule_overrides():
+            self._save_state()
         self.restyle()
         self.log.emit('reload', message=str(config.path or 'defaults'))
 
@@ -965,7 +1013,7 @@ class Manager:
                              app_icon=n.app_icon, hints=dict(n.sent['hints']), mode=n.mode)
         fresh.sender, fresh.fullscreen = n.sender, n.fullscreen
         try:
-            resolve(self.config, fresh, n.sent.get('extra'))
+            resolve(self.config, fresh, n.sent.get('extra'), self.rule_on)
         except Exception as exc:   # a rule that cannot apply keeps the old look
             self.log.warn(f'#{n.id} reload: {type(exc).__name__}: {exc}')
             return
@@ -1029,6 +1077,7 @@ class Manager:
             'held_back': len(self.held_back),
             'deferred': len(self.deferred),
             'history': len(self.history),
+            'rules_off': [e['name'] for e in self.rule_listing() if not e['on']],
             'preset': self.config.settings['preset'],
             'config': str(self.config.path) if self.config.path else None,
         }

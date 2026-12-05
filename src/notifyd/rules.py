@@ -94,6 +94,7 @@ class Rule:
     modify: dict = field(default_factory=dict)
     rewrite: dict = field(default_factory=dict)
     modes: tuple = ()                               # literal names in match.mode, for the center's picker
+    enabled: bool = True                            # `enabled: false` starts it off (ctl rule NAME on)
 
     def match(self, n):
         """Captured groups when the rule matches N, else None."""
@@ -112,6 +113,9 @@ def compile_rule(raw, index):
         raise ConfigError(f'{where}: expected a mapping')
     raw = dict(raw)
     name = str(raw.pop('name', '') or '')
+    enabled = raw.pop('enabled', True)
+    if not isinstance(enabled, bool):
+        raise ConfigError(f'{where}: enabled: expected true or false')
     match = raw.pop('match', None) or {}
     if not isinstance(match, dict):
         raise ConfigError(f'{where}: match: expected a mapping')
@@ -157,7 +161,7 @@ def compile_rule(raw, index):
     mode = match.get('mode')
     modes = tuple(str(m) for m in (mode if isinstance(mode, list) else [mode] if mode is not None else [])
                   if not re.fullmatch(r'/.*/i*', str(m), re.S))
-    return Rule(name=name, matchers=matchers, modify=raw, rewrite=rewrite, modes=modes), warnings
+    return Rule(name=name, matchers=matchers, modify=raw, rewrite=rewrite, modes=modes, enabled=enabled), warnings
 
 
 def known_modes(rules, current='normal'):
@@ -299,13 +303,16 @@ def apply_filter(n, result):
     return problems
 
 
-def resolve(config, n, extra=None):
+def resolve(config, n, extra=None, enabled=None):
     """Apply CONFIG's rules to notification N in place: its settings, matched rule names and timeout.
-    EXTRA (a settings mapping) goes on top of everything, for previews."""
+    EXTRA (a settings mapping) goes on top of everything, for previews. ENABLED(rule) says whether a rule
+    counts (default: its `enabled`; the daemon's also follows `ctl rule NAME on|off`)."""
     ruled = {}            # the matching rules' settings, merged: they go on top of the hints'
     rule_timeout = None
     n.rules = []
     for rule in config.rules:
+        if not (enabled(rule) if enabled else rule.enabled):
+            continue
         captures = rule.match(n)
         if captures is None:
             continue

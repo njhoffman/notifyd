@@ -103,6 +103,14 @@ Rewrites: `summary`, `body`, `app` are templates with `{summary}`, `{body}`, `{a
 `{urgency}` and the regex's named groups; `urgency` sets the urgency; `stack-tag` makes notifications
 replace each other. `notifyd rules --app MPD --summary x` shows what a notification would get.
 
+Turning rules on and off: `enabled: false` starts a rule off, and `notifyd ctl rule NAME on|off|toggle`
+turns every rule with that name on or off in the running daemon (open notifications take their new
+look; their timers stay). That choice is kept in the state file across restarts and reloads, until it
+is set back to what the config says or the rule leaves the config. `notifyd ctl rule` lists each name
+with on or off, `ctl status` shows `rules_off`. A rule without a `name` is named after its `match.app`,
+else `ruleN` by its place in the list, which changes as rules move: give a rule you toggle a `name`
+(quote names YAML reads as booleans: `name: 'off'`).
+
 Commands from `run` and `buttons` run with `sh` in the background, with `NOTIFYD_ID`, `NOTIFYD_APP`,
 `NOTIFYD_SUMMARY`, `NOTIFYD_BODY`, `NOTIFYD_URGENCY`, `NOTIFYD_CATEGORY`, `NOTIFYD_ICON`,
 `NOTIFYD_STACK_TAG` and `NOTIFYD_RULES` set, and the notification as JSON on stdin. A failing
@@ -323,7 +331,7 @@ running `examples/demo.yaml`, whose rules are commented with the step each one s
 ## Control
 
 `notifyd ctl status | list [--json|--ids] | history [-n N] [--json] | pop [ID] | forget ID|--all | center [toggle|show|hide] | close [ID] [--app X ...] | action [ID [KEY]] | reply ID TEXT |
-close-all | pause [--for DUR] | resume | toggle [--for DUR] | mode [NAME] [--for DUR] | reload | preset NAME | preview [PRESET] | watch [--json]`.
+close-all | pause [--for DUR] | resume | toggle [--for DUR] | mode [NAME] [--for DUR] | rule [NAME [on|off|toggle]] | reload | preset NAME | preview [PRESET] | watch [--json]`.
 `action` without an id invokes the default action of the newest notification on screen that has one,
 or exactly one action of its sender's (notifyd's own buttons and Copy do not count), for a key binding
 (i3: `bindsym $mod+Shift+grave exec --no-startup-id notifyd ctl action`); it exits 1 when none has.

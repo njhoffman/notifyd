@@ -58,6 +58,7 @@ notifyd presets --pick       # browse presets with a live preview
 notifyd icons --pick         # browse the icon theme's icons (preview, popup); `notifyd icons volume` lists
 just preview                 # every preset side by side (--each: one at a time; --urgency critical)
 notifyd rules --app MPD --summary 'Song'   # which rules match, and the result
+notifyd ctl rule slack-quiet off             # turn a rule off in the running daemon (kept across restarts)
 ```
 
 `notifyd help [COMMAND]` and `man notifyd` cover every command; `notifyd completion zsh|bash|fish`

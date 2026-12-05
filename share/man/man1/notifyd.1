@@ -1,4 +1,4 @@
-.TH NOTIFYD 1 2026-12-04 "notifyd 0.55.6" "User Commands"
+.TH NOTIFYD 1 2026-12-04 "notifyd 0.56.0" "User Commands"
 .SH NAME
 notifyd \- desktop notification daemon for X11 with rules, presets and a colorful log
 .SH SYNOPSIS
@@ -287,7 +287,7 @@ Control the running daemon over its
 interface.
 .TP
 .B status
-Paused state (and until when, for a timed pause), whether the screen counts as locked, the mode (and until when), how many expired unseen (missed), are shown, waiting, held back, waiting for a fullscreen window to go (deferred) and kept in history, the preset and the config file.
+Paused state (and until when, for a timed pause), whether the screen counts as locked, the mode (and until when), how many expired unseen (missed), are shown, waiting, held back, waiting for a fullscreen window to go (deferred) and kept in history, the rules turned off (rules_off), the preset and the config file.
 .TP
 .BR list " [\fB\-\-json\fR | \fB\-\-ids\fR]"
 Open notifications: on screen (newest first), waiting for room, held back by pause, waiting for a fullscreen window to go (fullscreen: delay), and new ones still in their filter. With \fB\-\-json\fR each has a state: shown, waiting, held, fullscreen or filtering.
@@ -388,6 +388,16 @@ e.g. to suppress all but critical notifications in a
 .B dnd
 mode; the default mode is
 .BR normal .
+.TP
+.BR rule " [\fIname\fR [\fBon\fR | \fBoff\fR | \fBtoggle\fR]] [\fB\-\-names\fR]"
+List the rules with on or off, show whether one is on, or turn every rule with that name on or off
+(open notifications take their new look). The choice is kept across restarts and reloads; a rule with
+.B enabled: false
+in the config starts off. A rule without a
+.B name
+is named after its app, else rule\fIN\fR by its place in the list.
+.B \-\-names
+prints only the names, for scripts and completion.
 .TP
 .B reload
 Reload the config file; exits 1 with the error when it is broken.

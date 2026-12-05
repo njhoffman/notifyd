@@ -5,6 +5,7 @@
     notifyd ctl status | list | history [-n N] [--json|--pick] | pop [ID]
               | forget ID|--all | center [toggle|show|hide] | close [ID] [--app X ...] | action [ID [KEY]]
               | reply ID TEXT | close-all | pause|toggle [--for DUR] | resume | mode [NAME] [--for DUR]
+              | rule [NAME [on|off|toggle]] [--names]
               | bar [--follow] [--format FMT] [--idle TEXT] [--offline TEXT] | reload | preset NAME
               | preview [PRESET] | watch [--json]
     notifyd presets [--pick | --names]
@@ -158,6 +159,27 @@ def ctl(args):
             print(control_call('SetModeFor', GLib.Variant('(su)', (args.name, seconds))))
         else:
             print(control_call('SetMode', GLib.Variant('(s)', (args.name or '',))))
+    elif command == 'rule':
+        rules = json.loads(control_call('Rules'))
+        if args.names:
+            for entry in rules:
+                print(entry['name'])
+        elif args.name is None:
+            if not rules:
+                print('no rules')
+            for entry in rules:
+                changed = '' if entry['on'] == entry['default'] else '  (set with ctl rule)'
+                print(f'{"on " if entry["on"] else "off"}  {entry["name"]}{changed}')
+        elif args.state is None:
+            entry = next((e for e in rules if e['name'] == args.name), None)
+            if entry is None:
+                raise SystemExit(f'no rule {args.name!r} (notifyd ctl rule lists them)')
+            print('on' if entry['on'] else 'off')
+        else:
+            state = control_call('SetRule', GLib.Variant('(ss)', (args.name, args.state)))
+            if not state:
+                raise SystemExit(f'no rule {args.name!r} (notifyd ctl rule lists them)')
+            print(f'{args.name} {state}')
     elif command == 'action':
         if args.id is None:                       # the newest on screen with a default (or single) action
             if not control_call('InvokeDefault', None, '(u)'):
@@ -669,6 +691,11 @@ def build_parser():
     mode.add_argument('name', nargs='?', help='e.g. dnd, presentation, normal (the default)')
     mode.add_argument('--for', dest='for_', metavar='DURATION',
                       help='switch back to the mode before it after DURATION (30m, 1h)')
+    rule = add_command(commands, 'rule', 'list the rules with on/off, or turn one on or off (kept across '
+                       'restarts)')
+    rule.add_argument('name', nargs='?', help='the rule\'s name (its `name`; else its app or ruleN)').complete = 'rules'
+    rule.add_argument('state', nargs='?', choices=('on', 'off', 'toggle'), help='without it: show whether it is on')
+    rule.add_argument('--names', action='store_true', help='only the names, one per line (for scripts)')
     preset = add_command(commands, 'preset', 'switch the preset until the next reload')
     preset.add_argument('name', help='preset name (notifyd presets lists them)').complete = 'presets'
     preview = add_command(commands, 'preview', 'show sample notifications in a preset')
