@@ -38,7 +38,7 @@ Reviewed: 2026-12-04
       (cli.py:626-644 use plain `type=int`), and any `ctl` with a stale DBUS_SESSION_BUS_ADDRESS
       dies with a raw GLib.GError (cli.py:72). Fix: reuse send.py's `bounded_int` for ctl ids, and
       catch the bus error in `control_call` as an exit-1 message.
-- [ ] **Preset edits no longer reload when there is no config file.** (p3) [bug] Since 0.52.1 the
+- [x] **Preset edits no longer reload when there is no config file.** (p3) [bug] Since 0.52.1 the
       presets-directory monitor shares the config's `changed` handler, and `settled()` reloads only
       `if path.exists()` (daemon.py:168-194), so a user on defaults saving
       ~/.config/notifyd/presets/x.yaml gets no reload. Fix: apply the existence check only to

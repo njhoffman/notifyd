@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Editing a preset file reloads a daemon that runs without a config file (on the defaults) again;
+  since 0.52.1 only one with a config file did.
+
 ## [0.55.4] - 2026-12-04
 
 ### Fixed

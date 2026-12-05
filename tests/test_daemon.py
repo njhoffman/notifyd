@@ -882,6 +882,19 @@ def test_editing_the_config_or_a_preset_reloads(bus, daemon, tmp_path):
     assert wait_until(lambda: reloads() > before), 'a config edit reloads'
 
 
+def test_a_preset_edit_reloads_a_daemon_without_a_config_file(bus, daemon, tmp_path):
+    presets = Path(bus['XDG_CONFIG_HOME']) / 'notifyd' / 'presets'
+    presets.mkdir(parents=True)
+    (presets / 'mine.yaml').write_text('description: mine\nstyle: {background: "#000"}\n')
+    daemon('', '--renderer', 'none', '-c', str(tmp_path / 'none.yaml'))    # the last -c wins: no file
+
+    def reloads():
+        return sum(e['event'] == 'reload' for e in events(tmp_path))
+    before = reloads()
+    (presets / 'mine.yaml').write_text('description: mine\nstyle: {background: "#123"}\n')
+    assert wait_until(lambda: reloads() > before), 'a preset edit reloads'
+
+
 def test_ctl_timed_pause_mode_close_by_fields_and_missed(bus, daemon):
     daemon('timeout: 300ms', '--renderer', 'none')
     # long enough to read back on a busy machine (each ctl call starts python)

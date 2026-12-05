@@ -67,6 +67,7 @@ class Daemon:
         self.lock_state = None   # (processes, LockState) while lock.pause is on
         self.manager = None
         self.config_broken = False   # the last reload failed: the next good one says so
+        self.config_existed = True   # the config file was there at the last load, not the defaults
         self.acquired = set()
 
     def configure_log(self, config):
@@ -86,6 +87,7 @@ class Daemon:
         if self.config_broken:
             self.config_broken = False
             self.config_notice('config reloaded', str(self.config_path), timeout=3000)
+        self.config_existed = Path(self.config_path).expanduser().exists()
         self.configure_log(config)
         for warning in config.warnings:
             self.log.warn(warning)
@@ -210,8 +212,9 @@ class Daemon:
             # one reload per save, once the editor is done: a save that renames the old file away (vim's
             # backup) or removes and recreates it passes through moments with no file, which would load
             # the defaults (and cut a larger history down to their size)
+            # one running on the defaults (no file) reloads for a preset edit all the same
             pending.clear()
-            if path.exists():
+            if path.exists() or not self.config_existed:
                 self.reload()
             return False
 
@@ -242,6 +245,7 @@ class Daemon:
         except ConfigError as exc:
             self.log.error(str(exc))
             return 2
+        self.config_existed = Path(self.config_path).expanduser().exists()   # else running on the defaults
         self.configure_log(config)
         for warning in config.warnings:
             self.log.warn(warning)
