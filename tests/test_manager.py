@@ -895,6 +895,36 @@ def test_a_filter_can_skip_and_bad_output_shows_it_unchanged(make_manager):
     assert any('summary: expected text' in w for w in warnings) and any('colour: not a field' in w for w in warnings)
 
 
+def test_a_filter_progress_that_is_not_finite_is_refused_and_it_still_shows(make_manager):
+    # json.loads accepts NaN, Infinity and 1e400; int() on them raised and lost the notification
+    filters = PendingFilters()
+    m, _s, _r, events, closed, _a = make_manager(FILTERED, filter_runner=filters)
+    for index, value in enumerate((float('nan'), float('inf'), -float('inf'))):
+        nid = m.notify('chat', summary=f'n{index}', hints={'value': 10})
+        filters.answer(index, {'progress': value})
+        assert m.active[nid].progress == 10, value                    # shown, its own value kept
+    over = m.notify('chat', summary='over')
+    filters.answer(3, {'progress': 250.7})
+    assert m.active[over].progress == 100                             # clamped to 0-100
+    warnings = [e['message'] for e in events if e['event'] == 'warn']
+    assert sum('progress: expected a number 0-100' in w for w in warnings) == 3
+    assert closed == []
+
+
+def test_a_filter_result_that_breaks_apply_filter_still_admits_it(make_manager, monkeypatch):
+    import notifyd.manager as manager_module
+
+    def broken(_n, _result):
+        raise ValueError('boom')
+    monkeypatch.setattr(manager_module, 'apply_filter', broken)
+    filters = PendingFilters()
+    m, _s, _r, events, _c, _a = make_manager(FILTERED, filter_runner=filters)
+    nid = m.notify('chat', summary='kept')
+    filters.answer(0, {'summary': 'x'})
+    assert m.active[nid].summary == 'kept'
+    assert any('boom; shown as far as it applied' in e['message'] for e in events if e['event'] == 'warn')
+
+
 def test_a_replaced_or_closed_notification_ignores_its_late_filter(make_manager):
     filters = PendingFilters()
     m, _s, _r, _e, closed, _a = make_manager(FILTERED, filter_runner=filters)

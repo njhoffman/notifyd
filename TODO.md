@@ -43,7 +43,7 @@ Reviewed: 2026-12-04
       `if path.exists()` (daemon.py:168-194), so a user on defaults saving
       ~/.config/notifyd/presets/x.yaml gets no reload. Fix: apply the existence check only to
       events from the config file itself.
-- [ ] **A filter printing NaN or Infinity for progress loses the notification.** (p3) [bug]
+- [x] **A filter printing NaN or Infinity for progress loses the notification.** (p3) [bug]
       `json.loads` accepts NaN and 1e400; `int()` on them raises in rules.py:284 after `_filtered`
       (manager.py:182-190) has dropped the `filtering` entry, so the notification is never admitted,
       no NotificationClosed goes out, and a `notifyd-send -w` on it hangs. Fix: require

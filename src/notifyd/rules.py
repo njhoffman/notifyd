@@ -12,6 +12,7 @@ Named regex groups can be used in templates. Rules apply in order, each seeing w
 rewrote; a timeout set by a rule wins over the one the sender asked for.
 """
 
+import math
 import re
 from dataclasses import dataclass, field
 
@@ -281,10 +282,10 @@ def apply_filter(n, result):
         value = result['progress']
         if value is None:
             n.hints.pop('value', None)
-        elif isinstance(value, (int, float)) and not isinstance(value, bool):
-            n.hints['value'] = int(value)
+        elif isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
+            n.hints['value'] = min(max(int(value), 0), 100)
         else:
-            problems.append('progress: expected a number 0-100 or null')
+            problems.append('progress: expected a number 0-100 or null')   # NaN and Infinity too (JSON allows)
     if 'hints' in result:
         if isinstance(result['hints'], dict):
             n.hints.update(result['hints'])

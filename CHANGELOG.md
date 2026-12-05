@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A filter command printing `NaN` or `Infinity` for `progress` lost the notification (never shown, no
+  close signal, a `notifyd-send -w` on it waiting forever). Such a value is refused with a warning, a
+  progress above 100 or below 0 is clamped, and any error applying a filter's output shows the
+  notification as far as it applied.
 - Editing a preset file reloads a daemon that runs without a config file (on the defaults) again;
   since 0.52.1 only one with a config file did.
 

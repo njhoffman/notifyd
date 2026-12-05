@@ -185,7 +185,11 @@ class Manager:
         if error:
             self.log.warn(f'#{n.id} filter {command!r}: {error}; shown unchanged')
         else:
-            for problem in apply_filter(n, result):
+            try:
+                problems = apply_filter(n, result)
+            except Exception as exc:  # it must come in all the same: its sender may be waiting
+                problems = [f'{exc}; shown as far as it applied']
+            for problem in problems:
                 self.log.warn(f'#{n.id} filter {command!r}: {problem}')
         self._admit(n, target)
 
