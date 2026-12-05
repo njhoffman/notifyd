@@ -568,7 +568,9 @@ def check(args):
     warnings = list(config.warnings) + picture_warnings(config) + progress_warnings(config)
     for warning in warnings:
         print(f'warning: {warning}')
-    print(f'{config.path}: ok, preset {config.settings["preset"]}, {len(config.rules)} rule(s)')
+    windows = len(config.settings.get('schedule') or [])
+    print(f'{config.path}: ok, preset {config.settings["preset"]}, {len(config.rules)} rule(s)'
+          + (f', {windows} schedule window(s)' if windows else ''))
     return 1 if warnings else 0
 
 

@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.57.0] - 2026-12-04
+
+### Added
+
+- `schedule:` windows of the week that start do not disturb or a mode, e.g.
+  `{pause: true, from: '22:00', to: '07:00', days: weekdays}` or
+  `{mode: focus, from: '09:00', to: '12:00', days: [mon-fri]}`. When a window opens, a pause or mode
+  starts that ends with it (as `ctl pause --for` does), once per opening: a change by hand inside the
+  window holds until the next one, also across a restart. A daemon started inside a window starts it
+  for the time left.
+
 ## [0.56.0] - 2026-12-04
 
 ### Added

@@ -5,6 +5,7 @@ told to show and reports clicks and hovers back, and timers come from a schedule
 thing runs in tests with fakes.
 """
 
+import datetime
 import itertools
 import json
 import time
@@ -119,6 +120,8 @@ class Manager:
         self.thumb_seq = itertools.count()       # in thumbnail names: two closes in one millisecond differ
         self.mode = 'normal'
         self.rule_overrides = {}    # rule name -> on (True) or off, set with ctl rule; kept in the state file
+        self.schedule_opened = {}   # schedule window key -> when its latest opening started its pause or mode
+        self.schedule_timer = None
         self.saved_timers = None
         self.loaded = False
         if load_saved:
@@ -137,6 +140,9 @@ class Manager:
         self.rule_overrides = {str(k): v for k, v in rules.items() if isinstance(v, bool)} \
             if isinstance(rules, dict) else {}
         self._prune_rule_overrides()
+        opened = state.get('schedule')
+        self.schedule_opened = {str(k): v for k, v in opened.items() if isinstance(v, (int, float))} \
+            if isinstance(opened, dict) else {}
         self.missed = state.get('missed') if isinstance(state.get('missed'), int) else 0
         # ids go on from the kept history, so pop and forget never mix up an old one with a new one
         self.next_id = max((e.get('id', 0) for e in self.history), default=0) % 0xFFFFFFFF + 1
@@ -810,6 +816,55 @@ class Manager:
             del self.rule_overrides[name]
         return bool(stale)
 
+    # -- schedule -------------------------------------------------------
+    def _check_schedule(self):
+        """Open the schedule windows that are open now and have not acted on this opening yet, then look
+        again when the next one opens (at least every minute: a suspend or a clock change moves time)."""
+        self._cancel_timer_handle('schedule_timer')
+        windows = self.config.settings.get('schedule') or []
+        now_ts = time.time()
+        now = datetime.datetime.fromtimestamp(now_ts)
+        changed = False
+        for window in windows:
+            found = window.around(now)
+            if found is None or self.schedule_opened.get(window.key) == found[0].timestamp():
+                continue
+            self.schedule_opened[window.key] = found[0].timestamp()
+            changed = True
+            self._open_window(window, found[1], now_ts)
+        keys = {window.key for window in windows}
+        for key in [k for k in self.schedule_opened if k not in keys]:
+            del self.schedule_opened[key]
+            changed = True
+        if changed:
+            self._save_state()
+        if windows:
+            wait = min(window.next_open(now) for window in windows).timestamp() - now_ts
+            self.schedule_timer = self.scheduler.call_later(min(max(wait, 0), 60) * 1000, self._schedule_tick)
+
+    def _schedule_tick(self):
+        self.schedule_timer = None
+        self._check_schedule()
+
+    def _open_window(self, window, closes, now_ts):
+        """WINDOW opened: a pause or mode until CLOSES (a datetime), as `ctl pause --for` would start
+        one. A pause or mode already on with no end is left alone; a timed one that ends sooner runs on
+        to the window's end."""
+        seconds = closes.timestamp() - now_ts
+        until = f'{closes:%H:%M}'
+        if window.pause:
+            if self.paused and (self.pause_until is None or self.pause_until >= closes.timestamp()):
+                self.log.info(f'schedule: {window.key}: already paused')
+                return
+            self.log.info(f'schedule: {window.key}: do not disturb until {until}')
+            self.pause(True, seconds)
+        else:
+            if self.mode == window.mode and (self.mode_until is None or self.mode_until >= closes.timestamp()):
+                self.log.info(f'schedule: {window.key}: already in {window.mode}')
+                return
+            self.log.info(f'schedule: {window.key}: mode {window.mode} until {until}')
+            self.set_mode(window.mode, seconds)
+
     # -- timed pause and mode -------------------------------------------
     def _cancel_timer_handle(self, name):
         handle = getattr(self, name)
@@ -848,6 +903,7 @@ class Manager:
         state, self.saved_timers = self.saved_timers, None
         if state:
             self._restore_timers(state)
+        self._check_schedule()                    # a window open now, also one that opened while notifyd was down
 
     def _restore_timers(self, state):
         """Pick up a timed pause or mode the state file kept: what ended while notifyd was down ends now."""
@@ -894,7 +950,7 @@ class Manager:
             write_private(self.state_path, json.dumps({
                 'mode': self.mode, 'paused': self.paused, 'held': held, 'missed': self.missed,
                 'paused_until': self.pause_until, 'mode_until': self.mode_until, 'mode_after': self.mode_after,
-                'rules': self.rule_overrides}))
+                'rules': self.rule_overrides, 'schedule': self.schedule_opened}))
         except OSError as exc:
             self.log.warn(f'state {self.state_path}: {exc.strerror}')
 
@@ -965,6 +1021,7 @@ class Manager:
         if self._prune_rule_overrides():
             self._save_state()
         self.restyle()
+        self._check_schedule()                    # windows added, moved or gone
         self.log.emit('reload', message=str(config.path or 'defaults'))
 
     def restyle(self):

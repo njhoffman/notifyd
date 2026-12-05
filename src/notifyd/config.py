@@ -61,6 +61,7 @@ DEFAULTS = {
     'fade': {'in': 0, 'out': 150},   # ms; picom fades windows in, but not translucent ones out
     'style': {},
     'rules': [],
+    'schedule': [],              # windows of the week that start a pause or a mode: see schedule.py
 }
 
 TOP_LEVEL = set(DEFAULTS)
@@ -337,7 +338,7 @@ class Config:
 
     def base(self):
         """The settings every notification starts from (no rules)."""
-        return {k: v for k, v in self.settings.items() if k != 'rules'}
+        return {k: v for k, v in self.settings.items() if k not in ('rules', 'schedule')}
 
 
 def load_config(path=None, text=None):
@@ -368,6 +369,8 @@ def load_config(path=None, text=None):
         raise ConfigError('rules: expected a list')
     from notifyd.rules import compile_rules  # rules imports this module
     settings['rules'], rule_warnings = compile_rules(rules)
+    from notifyd.schedule import parse_schedule  # schedule imports this module
+    settings['schedule'] = parse_schedule(settings.get('schedule'))
     warnings += rule_warnings
     load_preset(settings['preset'])   # fail early on an unknown preset
     return Config(settings=settings, path=path, warnings=warnings)

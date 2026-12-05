@@ -1,4 +1,4 @@
-.TH NOTIFYD 1 2026-12-04 "notifyd 0.56.0" "User Commands"
+.TH NOTIFYD 1 2026-12-04 "notifyd 0.57.0" "User Commands"
 .SH NAME
 notifyd \- desktop notification daemon for X11 with rules, presets and a colorful log
 .SH SYNOPSIS
@@ -575,6 +575,13 @@ open one and is counted),
 (true: the app's own CloseNotification is ignored),
 .BR lock.pause / processes
 (hold everything back while the screen is locked: logind LockedHint or a locker process),
+.B schedule
+(windows of the week, such as
+.IR "{pause: true, from: '22:00', to: '07:00', days: weekdays}"
+or
+.IR "{mode: focus, from: '09:00', to: '12:00', days: [mon\-fri]}" ,
+that start do not disturb or a mode until the window ends; once per opening, so a change by hand
+inside it holds),
 .BR hide ,
 .BR class ,
 .BR skip ,
@@ -675,7 +682,9 @@ History kept across restarts (with
 the default).
 .TP
 .I $XDG_STATE_HOME/notifyd/state.json
-The mode, the paused state and the notifications held back by pause, kept across restarts.
+The mode, the paused state and the notifications held back by pause, the rules turned on or off with
+.BR "ctl rule" ,
+and when each schedule window last opened; kept across restarts.
 .TP
 .I $XDG_RUNTIME_DIR/notifyd/send\-ids.json
 Ids for

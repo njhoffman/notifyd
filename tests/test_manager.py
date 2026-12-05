@@ -491,7 +491,7 @@ def test_held_back_notifications_and_pause_survive_a_restart(make_manager, tmp_p
     assert len(again.displayed) == 2
     assert json.loads(state.read_text()) == {'mode': 'normal', 'paused': False, 'held': [], 'missed': 0,
                                              'paused_until': None, 'mode_until': None, 'mode_after': None,
-                                             'rules': {}}
+                                             'rules': {}, 'schedule': {}}
 
 
 def test_a_held_one_closed_while_paused_leaves_the_saved_queue(make_manager, tmp_path):
@@ -1415,3 +1415,77 @@ def test_rule_overrides_of_rules_gone_from_the_config_are_dropped(make_manager, 
     m.reload(load_config(text='rules:\n  - name: quiet\n    match: {app: chat}\n'))
     assert m.rule_overrides == {'quiet': False}
     assert json.loads(state.read_text())['rules'] == {'quiet': False}
+
+
+SCHEDULE = ("schedule:\n"
+            "  - { pause: true, from: '22:00', to: '07:00', days: weekdays }\n"
+            "  - { mode: focus, from: '09:00', to: '12:00', days: [mon] }\n")
+
+
+def scheduled(make_manager, monkeypatch, start, text=SCHEDULE, **kwargs):
+    """make_manager(TEXT) on a wall clock (time.time()) at START, a local datetime, that moves with the
+    fake scheduler; set before the manager starts, since start() opens the windows open now."""
+    import datetime as dt
+    box = {}
+    monkeypatch.setattr('notifyd.manager.time.time',
+                        lambda: start.timestamp() + (box['s'].time / 1000 if 's' in box else 0))
+    made = make_manager(text, **kwargs)
+    box['s'] = made[1]
+    return (*made, lambda: dt.datetime.fromtimestamp(start.timestamp() + box['s'].time / 1000))
+
+
+def test_a_schedule_window_starts_a_pause_that_ends_with_it(make_manager, monkeypatch, tmp_path):
+    import datetime as dt
+    state = tmp_path / 'state.json'
+    m, s, _r, events, _c, _a, now = scheduled(make_manager, monkeypatch, dt.datetime(2026, 12, 7, 21, 58),
+                                              state_path=state)                  # a Monday
+    assert not m.paused
+    s.advance(3 * 60 * 1000)                                                      # 22:01
+    assert m.paused and m.pause_until == dt.datetime(2026, 12, 8, 7, 0).timestamp()
+    assert any('do not disturb until 07:00' in e.get('message', '') for e in events)
+    m.pause(False)                                                                # by hand: it wins
+    s.advance(30 * 60 * 1000)
+    assert not m.paused
+    s.advance(9 * 3600 * 1000)                                                    # Tuesday 07:31
+    assert not m.paused and now().hour == 7
+    s.advance(int(14.5 * 3600 * 1000))                                            # Tuesday 22:01
+    assert m.paused
+    s.advance(9 * 3600 * 1000)                                                    # Wednesday 07:01
+    assert not m.paused                                                           # the timed pause ended
+    assert json.loads(state.read_text())['schedule'] == {
+        'pause 22:00-07:00 mon,tue,wed,thu,fri': dt.datetime(2026, 12, 8, 22, 0).timestamp()}
+
+
+def test_a_window_open_at_start_acts_once_also_across_a_restart(make_manager, monkeypatch, tmp_path):
+    import datetime as dt
+    state = tmp_path / 'state.json'
+    m, *_ = scheduled(make_manager, monkeypatch, dt.datetime(2026, 12, 7, 10, 0), state_path=state)   # focus
+    assert m.mode == 'focus' and m.mode_until == dt.datetime(2026, 12, 7, 12, 0).timestamp()
+    m.set_mode('normal')                                                          # by hand
+    again, *_ = scheduled(make_manager, monkeypatch, dt.datetime(2026, 12, 7, 10, 30), state_path=state)
+    assert again.mode == 'normal'                                                 # this opening already acted
+
+
+def test_a_window_leaves_an_open_ended_pause_and_extends_a_shorter_one(make_manager, monkeypatch):
+    import datetime as dt
+    m, s, *_ = scheduled(make_manager, monkeypatch, dt.datetime(2026, 12, 7, 21, 0))
+    m.pause(True)                                                                 # no end
+    s.advance(61 * 60 * 1000)                                                     # 22:01
+    assert m.paused and m.pause_until is None
+    m.pause(False)
+    m.pause(True, seconds=30 * 60)                                                # ends 22:31
+    m.schedule_opened.clear()
+    m._check_schedule()
+    assert m.pause_until == dt.datetime(2026, 12, 8, 7, 0).timestamp()            # runs on to 07:00
+
+
+def test_a_reload_drops_windows_gone_from_the_config(make_manager, monkeypatch, tmp_path):
+    import datetime as dt
+
+    from notifyd.config import load_config
+    state = tmp_path / 'state.json'
+    m, *_ = scheduled(make_manager, monkeypatch, dt.datetime(2026, 12, 7, 23, 0), state_path=state)
+    assert m.paused and len(m.schedule_opened) == 1
+    m.reload(load_config(text=''))
+    assert m.schedule_opened == {} and m.schedule_timer is None
+    assert json.loads(state.read_text())['schedule'] == {}

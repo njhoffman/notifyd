@@ -16,7 +16,7 @@ Reviewed: 2026-12-04
       dunstctl's rule enable/disable (listed in docs/research.md:53). Silence one noisy source from
       a key binding without editing the config. `Rule.enabled` in rules.py, a SetRule D-Bus method,
       state in state.json, shown in `ctl status`. Size S-M.
-- [ ] **Scheduled do-not-disturb.** (p2) [feature] `schedule: [{mode: dnd, from: '22:00', to: '07:00',
+- [x] **Scheduled do-not-disturb.** (p2) [feature] `schedule: [{mode: dnd, from: '22:00', to: '07:00',
       days: [mon-fri]}]`. Reuses modes, SetModeFor and the bar's `{mode}`. Validation in config.py,
       a minute timer in manager.py. Size S-M.
 - [ ] **Snooze a notification.** (p3) [feature] `ctl snooze ID 10m`, a center key, and an optional
