@@ -520,6 +520,8 @@ class GtkRenderer:
         window.show_all()
         window.resize(1, 1)   # shrink to the new content
         self.layout()
+        if n.id in self.manager.hovered:          # held under the pointer: the new body shows in full too
+            self.expand(n.id, True)
 
     def close(self, nid):
         window = self.windows.pop(nid, None)

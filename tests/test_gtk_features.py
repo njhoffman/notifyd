@@ -452,6 +452,34 @@ def test_a_popup_left_from_its_button_is_released(display):
     """)
 
 
+def test_a_hovered_popup_replaced_stays_expanded(display):
+    run_gtk(display, """
+        from gi.repository import GLib
+        manager, renderer = setup('position: {follow: none}\\nbody: {max-lines: 2}')
+
+        def spin(ms):
+            end = GLib.get_monotonic_time() + ms * 1000
+            while GLib.get_monotonic_time() < end:
+                Gtk.main_iteration_do(False)
+        body = '\\n'.join(f'line {i}' for i in range(12))
+        nid = manager.notify('chat', summary='one', body=body)
+        spin(200)
+        manager.hold(nid)                                      # the pointer moved on it
+        renderer.expand(nid, True)
+        assert nid in renderer.expanded
+        manager.notify('chat', summary='two', body=body + '\\nmore', replaces_id=nid)
+        spin(200)
+        assert nid in manager.hovered and nid in renderer.expanded
+        label = renderer.bodies[nid][0]
+        assert 'more' in label.get_text() and label.get_lines() == -1
+        manager.release(nid)
+        renderer.expand(nid, False)
+        manager.notify('chat', summary='three', body=body, replaces_id=nid)
+        spin(200)
+        assert nid not in renderer.expanded                    # not hovered: capped as usual
+    """)
+
+
 def test_a_popup_opened_under_a_resting_pointer_keeps_its_clock(display):
     run_gtk(display, """
         from gi.repository import Gdk

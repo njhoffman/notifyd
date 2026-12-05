@@ -59,7 +59,7 @@ Reviewed: 2026-12-04
       during do-not-disturb restores the stale text; and an update raising urgency to critical stays
       held (or fullscreen-deferred) although a new critical one shows at once. Fix: save state when
       the id is held back, and move a critical update that is only paused to `_place(n)`.
-- [ ] **A replaced, hovered popup collapses and stays collapsed while the pointer rests.** (p3) [bug]
+- [x] **A replaced, hovered popup collapses and stays collapsed while the pointer rests.** (p3) [bug]
       `fill()` discards `expanded` and the new event box's enter only records `entered`, so the
       body stays cut at max-lines (and the clock stays held) until the pointer moves. Fix: in
       `on_enter` or `update()`, expand at once when `nid in self.manager.hovered`.

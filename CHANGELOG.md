@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A popup updated by its sender while the pointer rested on it (a chat edit, a progress update) cut
+  its body back to `body.max-lines` until the pointer moved; it now stays shown in full.
 - An update of a notification held back by do-not-disturb was not saved, so a restart brought back the
   old text; and an update that raised it to critical stayed held (or waiting for a fullscreen window)
   although a new critical one shows at once. It is saved, and a critical update shows (the screen
