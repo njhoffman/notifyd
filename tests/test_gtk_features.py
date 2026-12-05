@@ -438,9 +438,14 @@ def test_a_popup_opened_under_a_resting_pointer_keeps_its_clock(display):
         assert nid not in manager.hovered
         renderer.on_popup_motion(None, motion(104, 101), nid)                     # the pointer moves on it
         assert nid in manager.hovered and nid not in manager.timers
-        renderer.on_leave(None, crossing(Gdk.EventType.LEAVE_NOTIFY, 400, 100), nid)
+        x, y = renderer.windows[nid].get_position()
+        width, height = renderer.windows[nid].get_size()
+        renderer.on_leave(None, crossing(Gdk.EventType.LEAVE_NOTIFY, x + 10, y + height - 5), nid)   # onto a button
+        assert nid in manager.hovered                                              # still over the popup: held
+        outside = x - 50 if x >= 50 else x + width + 50
+        renderer.on_leave(None, crossing(Gdk.EventType.LEAVE_NOTIFY, outside, y + 5), nid)
         assert nid not in manager.hovered and nid in manager.timers
-        renderer.on_popup_motion(None, motion(410, 100), nid)                     # after leaving: no hold
+        renderer.on_popup_motion(None, motion(outside + 10, y + 5), nid)          # after leaving: no hold
         assert nid not in manager.hovered
         manager.close(nid)
         assert nid not in renderer.entered

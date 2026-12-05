@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.55.1] - 2026-12-04
+
+### Fixed
+
+- Moving the pointer onto a popup's action button no longer collapses its expanded body. The button's
+  own input window made the popup see a leave, so a capped body (such as an incoming Gmail popup)
+  shrank and moved the button out from under the pointer, and it could not be clicked. A leave now
+  counts only once the pointer is outside the popup.
+
 ## [0.55.0] - 2026-12-03
 
 ### Added

@@ -8,7 +8,7 @@ and a category: bug, feature, refactor, docs, test, chore or perf. Decisions tak
 (Python + GTK3, YAML, Pango plus preset-named styles, rules override sender timeouts, notification
 center after popups + history) are under Completed.
 
-Reviewed: 2026-11-27
+Reviewed: 2026-12-04
 
 ## Completed
 

@@ -1046,10 +1046,22 @@ class GtkRenderer:
         return False
 
     def on_leave(self, _widget, event, nid):
-        if event.detail != Gdk.NotifyType.INFERIOR:
-            self.entered.pop(nid, None)
-            self.manager.release(nid)
-            self.expand(nid, False)
+        if event.detail == Gdk.NotifyType.INFERIOR or self.pointer_inside(nid, event):
+            return
+        self.entered.pop(nid, None)
+        self.manager.release(nid)
+        self.expand(nid, False)
+
+    def pointer_inside(self, nid, event):
+        """Whether EVENT's pointer is still over NID's popup. A button has its own input window, a
+        sibling of the popup's event box, so moving onto one sends the box a leave that is not
+        INFERIOR: collapsing then would move the button out from under the pointer."""
+        window = self.windows.get(nid)
+        if window is None:
+            return False
+        x, y = window.get_position()
+        width, height = window.get_size()
+        return x <= event.x_root < x + width and y <= event.y_root < y + height
 
     def waiting_changed(self):
         """Show +N on the last popup of the stack while N wait for room (indicate-waiting)."""
