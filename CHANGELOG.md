@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- With `lock.pause`, a config reload that changed `lock.processes` while the screen was locked (seen
+  through logind only) let held-back notifications out over the lock screen for one poll (2 s).
 - A popup updated by its sender while the pointer rested on it (a chat edit, a progress update) cut
   its body back to `body.max-lines` until the pointer moved; it now stays shown in full.
 - An update of a notification held back by do-not-disturb was not saved, so a restart brought back the

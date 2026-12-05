@@ -300,7 +300,8 @@ class Daemon:
                 system = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
             except GLib.Error:
                 system = None                    # no logind: locker processes only
-            self.lock_state = (processes, LockState(list(processes), connection=system))
+            # until logind answers, the screen is as locked as it was (a reload must not let held ones out)
+            self.lock_state = (processes, LockState(list(processes), connection=system, hint=self.manager.locked))
         self.manager.set_locked(self.lock_state[1]())
         return True
 

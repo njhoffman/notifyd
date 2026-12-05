@@ -63,7 +63,7 @@ Reviewed: 2026-12-04
       `fill()` discards `expanded` and the new event box's enter only records `entered`, so the
       body stays cut at max-lines (and the clock stays held) until the pointer moves. Fix: in
       `on_enter` or `update()`, expand at once when `nid in self.manager.hovered`.
-- [ ] **LockState reports unlocked on its first poll, also after a reload.** (p3) [bug]
+- [x] **LockState reports unlocked on its first poll, also after a reload.** (p3) [bug]
       `logind_locked()` returns the previous async answer and a new LockState starts with
       hint False (effects.py:224-245); `check_lock` (daemon.py:253-259) builds a new one whenever the
       lock-process list changes, at startup and on reload. Locked by logind's LockedHint alone,

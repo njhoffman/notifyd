@@ -156,6 +156,9 @@ def test_lock_state_reads_logind_without_waiting(tmp_path):
     connection.locked = False
     connection.deliver(), state(), connection.deliver()
     assert state() is False
+    # a new one (a reload changed lock.processes) starts from the state known so far, not unlocked
+    again = LockState(proc=proc, connection=Connection(True), hint=True)
+    assert again() is True
 
 
 def test_runner_adds_the_event_environment(tmp_path):

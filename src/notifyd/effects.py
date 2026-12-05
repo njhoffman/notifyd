@@ -217,11 +217,13 @@ class LockState:
     through `loginctl lock-session` or xss-lock), or a locker process running (PROCESSES, matched
     on /proc/PID/comm, which the kernel cuts to 15 characters)."""
 
-    def __init__(self, processes=None, proc='/proc', connection=None):
+    def __init__(self, processes=None, proc='/proc', connection=None, hint=False):
         self.processes = {str(p)[:15] for p in (LOCKERS if processes is None else processes)}
         self.proc = Path(proc)
         self.connection = connection
-        self.hint = False        # logind's LockedHint as last answered
+        # logind's LockedHint as last answered; HINT until the first answer (a new LockState after a
+        # reload starts from the state known so far, not from unlocked)
+        self.hint = hint
         self.asking = False
 
     def logind_locked(self):
