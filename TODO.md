@@ -12,7 +12,7 @@ Reviewed: 2026-12-04
 
 ## 23. Review of 0.52.2-0.55.1: bugs
 
-- [ ] **A popup left from one of its buttons stays held forever.** (p1) [bug] Regression from 0.55.1.
+- [x] **A popup left from one of its buttons stays held forever.** (p1) [bug] Regression from 0.55.1.
       A button's input window is a sibling of the popup's event box, so leaving the popup straight
       from a button sends the event box nothing: only the toplevel gets a leave (detail virtual).
       `manager.release` never runs, the clock stays stopped and the body stays expanded until the

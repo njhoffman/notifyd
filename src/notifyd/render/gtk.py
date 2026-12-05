@@ -482,6 +482,10 @@ class GtkRenderer:
         if self.visual is not None:
             window.set_visual(self.visual)
         window.get_style_context().add_class('notifyd')
+        # leaving straight from a button (its own input window, a sibling of the event box) sends the
+        # event box nothing: only the toplevel sees that leave
+        window.add_events(Gdk.EventMask.LEAVE_NOTIFY_MASK)
+        window.connect('leave-notify-event', self.on_leave, n.id)
         self.fill(window, n)
         window.get_child().show_all()          # measurable before the window itself is shown
         return window

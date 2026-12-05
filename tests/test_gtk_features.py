@@ -415,6 +415,43 @@ def test_styled_progress_bars(display):
     """)
 
 
+def test_a_popup_left_from_its_button_is_released(display):
+    # real pointer moves: a button's input window is a sibling of the popup's event box, so leaving
+    # the popup straight from a button reaches only the toplevel
+    run_gtk(display, """
+        from gi.repository import GLib
+        manager, renderer = setup('position: {follow: none}\\nbody: {max-lines: 2}')
+        pointer = Gdk.Display.get_default().get_default_seat().get_pointer()
+        screen = Gdk.Screen.get_default()
+
+        def spin(ms):
+            end = GLib.get_monotonic_time() + ms * 1000
+            while GLib.get_monotonic_time() < end:
+                Gtk.main_iteration_do(False)
+
+        def move(x, y):
+            pointer.warp(screen, int(x), int(y))
+            spin(150)
+
+        move(5, 5)
+        nid = manager.notify('KDE Connect', summary='Gmail', body='\\n'.join(f'line {i}' for i in range(12)),
+                             actions=['archive', 'Archive'])
+        spin(300)
+        window = renderer.windows[nid]
+        x, y = window.get_position()
+        move(x + 40, y + 15)
+        move(x + 44, y + 18)                                 # moving on the popup holds and expands it
+        assert nid in manager.hovered and nid in renderer.expanded
+        x, y = window.get_position()                         # expanding may restack it
+        button = widgets(window, Gtk.Button)[0].get_allocation()
+        move(x + button.x + button.width // 2, y + button.y + button.height // 2)
+        assert nid in manager.hovered and nid in renderer.expanded    # onto the button: still held
+        move(x - 200, y + button.y + button.height // 2)            # off the popup from the button
+        assert nid not in manager.hovered and nid in manager.timers
+        assert nid not in renderer.expanded
+    """)
+
+
 def test_a_popup_opened_under_a_resting_pointer_keeps_its_clock(display):
     run_gtk(display, """
         from gi.repository import Gdk

@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.55.2] - 2026-12-04
+
+### Fixed
+
+- A popup that the pointer left straight from one of its buttons stayed held, with its body expanded
+  and its clock stopped, until the pointer crossed it again (a regression in 0.55.1). The popup's
+  window now notices that leave too.
+
 ## [0.55.1] - 2026-12-04
 
 ### Fixed
