@@ -1114,11 +1114,12 @@ class Manager:
         for state, ids in (('shown', self.displayed), ('waiting', self.waiting), ('held', self.held_back),
                            ('fullscreen', self.deferred)):
             for nid in ids:
-                out.append({**self.active[nid].summary_dict(), 'state': state})
+                n = self.active[nid]
+                out.append({**n.summary_dict(), 'state': state, 'action_labels': dict(n.actions)})
         listed = {entry['id'] for entry in out}
         for nid, (n, _target) in self.filtering.items():
             if nid not in listed:
-                out.append({**n.summary_dict(), 'state': 'filtering'})
+                out.append({**n.summary_dict(), 'state': 'filtering', 'action_labels': dict(n.actions)})
         return out
 
     def status(self):

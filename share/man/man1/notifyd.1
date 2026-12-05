@@ -1,4 +1,4 @@
-.TH NOTIFYD 1 2026-12-04 "notifyd 0.57.0" "User Commands"
+.TH NOTIFYD 1 2026-12-04 "notifyd 0.58.0" "User Commands"
 .SH NAME
 notifyd \- desktop notification daemon for X11 with rules, presets and a colorful log
 .SH SYNOPSIS
@@ -356,12 +356,23 @@ with its icon, image (a thumbnail of image-data, kept under $XDG_CACHE_HOME/noti
 Close a notification, or every open one (shown, waiting or held back) whose fields all match: text,
 or a /regex/ as in rules. Prints how many closed.
 .TP
-.BR action " [\fIid\fR [\fIkey\fR]]"
+.BR action " [\fIid\fR [\fIkey\fR]] [\fB\-\-pick\fR | \fB\-\-menu\fR \fIcmd\fR]"
 Invoke an action: the key given, else the default action, else the first one. Without an
 .IR id ,
 the default action of the newest notification on screen that has one, or exactly one action of its
 sender's (notifyd's own buttons do not count): bind it to a key to answer the last popup, e.g. open the
 Claude Code session it names. Exits 1 when no notification on screen has one.
+.B \-\-pick
+chooses among the actions of every open notification (or of
+.IR id )
+in fzf;
+.B \-\-menu
+.I cmd
+does the same in a dmenu-style picker that reads the choices on stdin and prints the chosen one, such as
+.B "rofi \-dmenu"
+or
+.BR "dmenu \-l 10" ,
+for a key binding. Exits 1 when nothing is chosen.
 .TP
 .BI reply " id text"
 Answer a notification that takes a reply (an

@@ -3,8 +3,9 @@
     notifyd daemon [-c CONFIG] [--renderer gtk|none] [--replace] [--log-format pretty|json] [--color ...]
     notifyd send SUMMARY [BODY] [notify-send flags]
     notifyd ctl status | list | history [-n N] [--json|--pick] | pop [ID]
-              | forget ID|--all | center [toggle|show|hide] | close [ID] [--app X ...] | action [ID [KEY]]
-              | reply ID TEXT | close-all | pause|toggle [--for DUR] | resume | mode [NAME] [--for DUR]
+              | forget ID|--all | center [toggle|show|hide] | close [ID] [--app X ...]
+              | action [ID [KEY]] [--pick|--menu CMD] | reply ID TEXT | close-all
+              | pause|toggle [--for DUR] | resume | mode [NAME] [--for DUR]
               | rule [NAME [on|off|toggle]] [--names]
               | bar [--follow] [--format FMT] [--idle TEXT] [--offline TEXT] | reload | preset NAME
               | preview [PRESET] | watch [--json]
@@ -181,6 +182,10 @@ def ctl(args):
                 raise SystemExit(f'no rule {args.name!r} (notifyd ctl rule lists them)')
             print(f'{args.name} {state}')
     elif command == 'action':
+        if args.pick or args.menu:
+            if args.key:
+                usage_error('notifyd ctl action --pick/--menu: choose the action in the picker, not as KEY')
+            return pick_action(json.loads(control_call('List')), args.id, args.menu)
         if args.id is None:                       # the newest on screen with a default (or single) action
             if not control_call('InvokeDefault', None, '(u)'):
                 raise SystemExit('no notification on screen with a default action')
@@ -234,6 +239,51 @@ def pick_history(entries):
     if result.returncode != 0 or not result.stdout.strip():
         return result.returncode
     return ctl(argparse.Namespace(command='pop', id=int(result.stdout.split('\t', 1)[0])))
+
+
+def action_choices(entries, nid=None):
+    """(id, key, line) for each action of the open notifications (or NID's), newest first: the lines a
+    picker shows."""
+    from notifyd.log import one_line
+    choices = []
+    for entry in entries:
+        if nid is not None and entry['id'] != nid:
+            continue
+        labels = entry.get('action_labels') or {}
+        for key in entry.get('actions') or []:
+            label = labels.get(key) or key
+            text = one_line(entry.get('summary', ''), 60)
+            choices.append((entry['id'], key, f'{label}  \u2014  {entry.get("app", "")}: {text}'))
+    return choices
+
+
+def pick_action(entries, nid=None, menu=None):
+    """Choose an action of an open notification (NID's, else any) in fzf, or in MENU, a dmenu-style
+    command (`rofi -dmenu`, `dmenu -l 10`) that reads the lines on stdin and prints the chosen one, and
+    invoke it."""
+    choices = action_choices(entries, nid)
+    if not choices:
+        raise SystemExit(f'no notification {nid} with actions' if nid is not None
+                         else 'no open notification with actions')
+    if menu:
+        command = shlex.split(menu)
+        if not command or not shutil.which(command[0]):
+            raise SystemExit(f'notifyd ctl action --menu: {menu!r} not found')
+        lines = [f'{n}: {line}' for n, _key, line in choices]
+        result = subprocess.run(command, input='\n'.join(lines), text=True, stdout=subprocess.PIPE, check=False)
+        picked = result.stdout.strip()
+        found = next((choice for choice, line in zip(choices, lines, strict=True) if line == picked), None)
+    else:
+        if not shutil.which('fzf'):
+            raise SystemExit('notifyd ctl action --pick needs fzf (or --menu \'rofi -dmenu\')')
+        lines = [f'{index}\t{line}' for index, (_n, _key, line) in enumerate(choices)]
+        result = subprocess.run(['fzf', '--delimiter', '\t', '--with-nth', '2', '--prompt', 'action> '],
+                                input='\n'.join(lines), text=True, stdout=subprocess.PIPE, check=False)
+        picked = result.stdout.strip()
+        found = choices[int(picked.split('\t', 1)[0])] if picked else None
+    if found is None:
+        return result.returncode or 1           # nothing chosen
+    return ctl(argparse.Namespace(command='action', id=found[0], key=found[1], pick=False, menu=None))
 
 
 BAR_EVENTS = {'paused', 'resumed', 'locked', 'unlocked', 'mode', 'queued', 'shown', 'reload', 'expired', 'missed',
@@ -677,6 +727,11 @@ def build_parser():
                         help='notification id (default: the newest on screen with a default or single action)'
                         ).complete = 'ids'
     action.add_argument('key', nargs='?', help='action key (default: "default", else the first action)')
+    picking = action.add_mutually_exclusive_group()
+    picking.add_argument('--pick', action='store_true',
+                         help='choose among the actions of the open notifications (or of ID) in fzf')
+    picking.add_argument('--menu', metavar='CMD',
+                         help="the same in a dmenu-style picker such as 'rofi -dmenu' (for a key binding)")
     reply = add_command(commands, 'reply', 'answer a notification that takes a reply (inline-reply)')
     reply.add_argument('id', type=EXISTING_ID, help='notification id').complete = 'ids'
     reply.add_argument('text', help='the reply')

@@ -972,6 +972,26 @@ def test_ctl_rule_lists_and_turns_rules_on_and_off(bus, daemon):
     assert run(bus, 'ctl', 'rule', 'quiet', 'maybe', check=False).returncode == 2
 
 
+def test_ctl_action_menu_picks_any_open_notifications_action(bus, daemon):
+    daemon('', '--renderer', 'none')
+    build = gdbus(bus, 'Notify', 'ci', '0', '', 'Build', 'running', "['stop', 'Stop', 'logs', 'Logs']", '{}', '0')
+    nid = int(re.search(r'uint32 (\d+)', build.stdout).group(1))
+    gdbus(bus, 'Notify', 'chat', '0', '', 'Ann', 'lunch?', "['default', 'Open']", '{}', '0')
+    listed = {n['id']: n for n in json.loads(run(bus, 'ctl', 'list', '--json').stdout)}
+    assert listed[nid]['action_labels'] == {'stop': 'Stop', 'logs': 'Logs'}
+    watcher = subprocess.Popen(['gdbus', 'monitor', '--session', '--dest', 'org.freedesktop.Notifications'],
+                               env=bus, stdout=subprocess.PIPE, text=True)
+    time.sleep(0.3)
+    run(bus, 'ctl', 'action', '--menu', 'grep Logs')               # the menu prints the line it picks
+    watcher.terminate()
+    assert f'ActionInvoked (uint32 {nid}, \'logs\')' in watcher.communicate(timeout=5)[0]
+    nothing = run(bus, 'ctl', 'action', '--menu', 'grep nomatch', check=False)
+    assert nothing.returncode == 1                                    # nothing chosen
+    assert run(bus, 'ctl', 'action', str(nid), 'stop', '--pick', check=False).returncode == 2
+    missing = run(bus, 'ctl', 'action', '999', '--menu', 'cat', check=False)
+    assert missing.returncode == 1 and 'no notification 999 with actions' in missing.stderr
+
+
 def test_ctl_reply(bus, daemon):
     daemon('', '--renderer', 'none')
     reply = gdbus(bus, 'Notify', 'chat', '0', '', 'Ann', 'lunch?', "['inline-reply', 'Reply']", '{}', '0').stdout

@@ -28,7 +28,7 @@ Reviewed: 2026-12-04
 - [ ] **Inhibit while a process runs.** (p3) [feature] `notifyd ctl inhibit -- CMD` or
       `--while-pid PID`, as swaync's inhibitors: hold notifications exactly as long as a screen
       recording or game runs, through the pause/held-back path. Size M.
-- [ ] **Pick any notification's action in fzf or rofi.** (p3) [feature] `ctl action --pick [ID]`, as
+- [x] **Pick any notification's action in fzf or rofi.** (p3) [feature] `ctl action --pick [ID]`, as
       dunstctl context / makoctl menu; `ctl action` reaches only the default action now. Needs
       actions in `List --json`; follows `history --pick`. Size S.
 - [ ] **Search the center's history.** (p3) [feature] `/` filters cards by text or app as you type,

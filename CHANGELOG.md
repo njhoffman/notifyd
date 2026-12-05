@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.58.0] - 2026-12-04
+
+### Added
+
+- `notifyd ctl action --pick` chooses among the actions of every open notification (or of one id) in
+  fzf, and `ctl action --menu 'rofi -dmenu'` does the same in any dmenu-style picker, for a key binding
+  with no terminal. `ctl list --json` gives each notification's `action_labels`.
+
 ## [0.57.0] - 2026-12-04
 
 ### Added
