@@ -10,6 +10,124 @@ center after popups + history) are under Completed.
 
 Reviewed: 2026-12-04
 
+## 23. Review of 0.52.2-0.55.1: bugs
+
+- [ ] **A popup left from one of its buttons stays held forever.** (p1) [bug] Regression from 0.55.1.
+      A button's input window is a sibling of the popup's event box, so leaving the popup straight
+      from a button sends the event box nothing: only the toplevel gets a leave (detail virtual).
+      `manager.release` never runs, the clock stays stopped and the body stays expanded until the
+      pointer crosses the popup again. Reproduced under Xvfb with xdotool (hover, button, 200 px out:
+      hovered, expanded, no timer). Fix: in `new_window` (render/gtk.py) add the leave mask to the
+      toplevel and connect its `leave-notify-event` to `on_leave` (the INFERIOR filter and
+      `pointer_inside` already drop the leaves that are not real). Test with real pointer motion
+      (xdotool), since the synthetic-crossing test in test_gtk_features.py cannot catch it.
+- [ ] **`--replace` still loses the old daemon's last history and state.** (p2) [bug] daemon.py:140-145
+      loads saved history and state in the `acquired(BUS_NAME)` callback on the belief that the
+      old daemon has saved by then; with REPLACE the bus hands the name over at once and only then
+      sends the old one NameLost, so its shutdown writes race the new daemon's read.
+      test_daemon.py:956 (`replace_keeps`) reportedly fails about 3 in 26 runs (once missing
+      'open one'); `state.json` (pause, mode, held) races the same way. Fix: note the old owner
+      (GetNameOwner) before requesting the names and wait (about 3 s at most) for it to vanish
+      before `load_saved()`, or add a SaveAndQuit control call and request the names after it replies.
+- [ ] **`notifyd ctl forget 0` wipes the whole history.** (p2) [bug] cli.py:132 sends `Forget(0)`
+      for id 0, and server.py:302 turns `0 or None` into forget-all, so a script's `forget "$id"`
+      with an empty or zero id drops every entry. Fix: reject ids below 1 in the CLI (exit 2), and
+      give forget-all its own method or flag instead of overloading 0.
+- [ ] **`ctl` tracebacks on negative ids and on an unreachable session bus.** (p3) [bug]
+      `ctl forget -1` / `ctl close -5` raise OverflowError from `GLib.Variant('(u)')`
+      (cli.py:626-644 use plain `type=int`), and any `ctl` with a stale DBUS_SESSION_BUS_ADDRESS
+      dies with a raw GLib.GError (cli.py:72). Fix: reuse send.py's `bounded_int` for ctl ids, and
+      catch the bus error in `control_call` as an exit-1 message.
+- [ ] **Preset edits no longer reload when there is no config file.** (p3) [bug] Since 0.52.1 the
+      presets-directory monitor shares the config's `changed` handler, and `settled()` reloads only
+      `if path.exists()` (daemon.py:168-194), so a user on defaults saving
+      ~/.config/notifyd/presets/x.yaml gets no reload. Fix: apply the existence check only to
+      events from the config file itself.
+- [ ] **A filter printing NaN or Infinity for progress loses the notification.** (p3) [bug]
+      `json.loads` accepts NaN and 1e400; `int()` on them raises in rules.py:284 after `_filtered`
+      (manager.py:182-190) has dropped the `filtering` entry, so the notification is never admitted,
+      no NotificationClosed goes out, and a `notifyd-send -w` on it hangs. Fix: require
+      `math.isfinite` and clamp to 0-100, and wrap `apply_filter` so an error admits the
+      notification unchanged with a warning.
+- [ ] **`notifyd-send --listen ID` misses a notification still in its filter.** (p3) [bug]
+      `listing()` (manager.py:991) leaves out `self.filtering`, so the README's
+      `id=$(notifyd-send -p --no-wait ...); notifyd-send --listen "$id"` exits 1 when a `filter:`
+      rule matched. Fix: list them with `state: filtering`. Also reject `-A`, `-r`, `-u`,
+      `--no-wait`, `-w` and `--keep-actions` with `--listen` (now silently ignored).
+- [ ] **Replacing a held-back notification is not saved, and a critical update stays held.** (p3)
+      [bug] `_replace` (manager.py:320-336) swaps `active[id]` without `_save_state()`, so a restart
+      during do-not-disturb restores the stale text; and an update raising urgency to critical stays
+      held (or fullscreen-deferred) although a new critical one shows at once. Fix: save state when
+      the id is held back, and move a critical update that is only paused to `_place(n)`.
+- [ ] **A replaced, hovered popup collapses and stays collapsed while the pointer rests.** (p3) [bug]
+      `fill()` discards `expanded` and the new event box's enter only records `entered`, so the
+      body stays cut at max-lines (and the clock stays held) until the pointer moves. Fix: in
+      `on_enter` or `update()`, expand at once when `nid in self.manager.hovered`.
+- [ ] **LockState reports unlocked on its first poll, also after a reload.** (p3) [bug]
+      `logind_locked()` returns the previous async answer and a new LockState starts with
+      hint False (effects.py:224-245); `check_lock` (daemon.py:253-259) builds a new one whenever the
+      lock-process list changes, at startup and on reload. Locked by logind's LockedHint alone,
+      held-back popups show over the lock screen for one poll (2 s). Fix: keep the LockState across
+      reloads and update only its processes, or answer the manager's current state until the first
+      reply arrives.
+- [ ] **Animated progress bars redraw 30 times a second at 0%.** (p3) [perf] The tick is added
+      whenever fraction < 1 (render/gtk.py:174-198) but `on_draw` draws nothing at 0, so a queued
+      download under shimmer/flow/pulse repaints its composited window for its whole life. Fix: tick
+      only while 0 < fraction < 1.
+
+## 24. Review of 0.52.2-0.55.1: docs and tests
+
+- [ ] **design.md names a top-level `size` key; it is `width`.** (p2) [docs] design.md:43; config.py:26.
+      Unknown keys warn and are dropped since 0.52.0, so a reader copying it gets nothing. Fix:
+      list the real top-level keys.
+- [ ] **design.md describes things never built.** (p3) [docs] A control socket (line 23: control is
+      D-Bus only), a "pause level" (34), `<s:accent>` markup (54: only `<span class=...>`), and
+      `notifyd watch` (62: it is `notifyd ctl watch`). Fix: update those lines or mark the doc as
+      the original design.
+- [ ] **Man page: `ctl status` and `ctl list` fields are incomplete.** (p3) [docs] notifyd.1:290 lists
+      six status fields; `status()` (manager.py:999-1013) also returns locked, mode, mode_until,
+      paused_until, missed, deferred and history. notifyd.1:293 leaves out `state: fullscreen`
+      (manager.py:993). Fix: add them.
+- [ ] **Stale code comments in cli.py and config.py.** (p3) [docs] The cli.py module docstring omits
+      `notifyd icons` and `ctl bar --format/--idle/--offline`; the `hide` comment (config.py:42)
+      lists 6 parts of the 8 in `HIDE_PARTS`.
+- [ ] **No test for `import -o` / `--force`.** (p2) [test] cli.py:468-470: the refusal to overwrite,
+      `--force`, and `-o config` resolving under XDG_CONFIG_HOME are never exercised.
+- [ ] **No test for `center.mpris-ignore`.** (p2) [test] Only its config shape is tested;
+      `mpris.pick(states, ignore)` (mpris.py:69-74), the case-insensitive filter and the choice
+      among players, is not. A pure unit test fits test_unit.py.
+- [ ] **No tests for `center.hide-on-leave: false`, symlinked-config reload, `ctl bar --offline`.**
+      (p3) [test] center.py:231's branch; daemon.py:184 (0.52.2: a symlinked config's target is
+      watched too: edit the target, expect one reload); cli.py:253/677 (no daemon: prints the
+      offline text).
+
+## 25. Feature ideas
+
+- [ ] **Turn rules on and off at runtime.** (p2) [feature] `notifyd ctl rule NAME on|off|toggle`, as
+      dunstctl's rule enable/disable (listed in docs/research.md:53). Silence one noisy source from
+      a key binding without editing the config. `Rule.enabled` in rules.py, a SetRule D-Bus method,
+      state in state.json, shown in `ctl status`. Size S-M.
+- [ ] **Scheduled do-not-disturb.** (p2) [feature] `schedule: [{mode: dnd, from: '22:00', to: '07:00',
+      days: [mon-fri]}]`. Reuses modes, SetModeFor and the bar's `{mode}`. Validation in config.py,
+      a minute timer in manager.py. Size S-M.
+- [ ] **Snooze a notification.** (p3) [feature] `ctl snooze ID 10m`, a center key, and an optional
+      `snooze-button` rule key: close it and bring it back after the delay, as `ctl pop` does.
+      Timers persisted in state.json like a timed pause. Size M.
+- [ ] **Flood control per app.** (p3) [feature] `rate-limit: {count: 5, per: 10s, then: group|skip}`,
+      settable in rules: a runaway script collapses into one `xN` card using the existing
+      `group-by` mechanism. At intake in manager.py. Size M.
+- [ ] **Inhibit while a process runs.** (p3) [feature] `notifyd ctl inhibit -- CMD` or
+      `--while-pid PID`, as swaync's inhibitors: hold notifications exactly as long as a screen
+      recording or game runs, through the pause/held-back path. Size M.
+- [ ] **Pick any notification's action in fzf or rofi.** (p3) [feature] `ctl action --pick [ID]`, as
+      dunstctl context / makoctl menu; `ctl action` reaches only the default action now. Needs
+      actions in `List --json`; follows `history --pick`. Size S.
+- [ ] **Search the center's history.** (p3) [feature] `/` filters cards by text or app as you type,
+      Esc clears; j/k through 100+ entries is slow. center.py key handling and card building. Size M.
+- [ ] **Brightness slider in the center.** (p3) [feature] Beside the volume row, as swaync's
+      backlight widget, behind `center.brightness: true` when brightnessctl or
+      /sys/class/backlight is present. Follows volume.py. Size S.
+
 ## Completed
 
 ### 1. Decisions (completed 2026-11-10)
