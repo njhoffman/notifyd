@@ -303,6 +303,12 @@ def test_the_center_stays_when_a_window_opens_under_the_pointer(display):
         assert center.visible
         leave(x - 50, y + 10)                  # the pointer really left
         assert not center.visible
+        manager.config.settings['center']['hide-on-leave'] = False
+        center.toggle('show')
+        while Gtk.events_pending():
+            Gtk.main_iteration()
+        leave(x - 50, y + 10)
+        assert center.visible                  # center.hide-on-leave: false keeps it open
     """)
 
 

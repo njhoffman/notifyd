@@ -55,3 +55,19 @@ def test_an_art_prune_racing_another_keeps_the_download(tmp_path, monkeypatch):
     monkeypatch.setattr(art, 'KEEP', 2)
     art._prune(tmp_path)                           # no exception
     assert len([p for p in tmp_path.iterdir()]) <= 3
+
+
+def test_mpris_pick_prefers_playing_and_passes_over_ignored_players():
+    from notifyd.mpris import _state, pick
+
+    def player(name, status, title='song'):
+        return _state(f'org.mpris.MediaPlayer2.{name}', {'PlaybackStatus': status,
+                                                           'Metadata': {'xesam:title': title}})
+    spotify = player('spotify', 'Paused')
+    firefox = player('firefox.instance_1_42', 'Playing')
+    assert firefox['player'] == 'firefox'                          # the instance suffix is not the name
+    assert pick([spotify, firefox]) is firefox                     # playing before paused
+    assert pick([spotify, firefox], ignore=['Firefox']) is spotify     # any case
+    assert pick([firefox], ignore=['firefox']) is None
+    assert pick([player('mpv', 'Stopped'), player('vlc', 'Playing', title='')]) is None   # stopped, no title
+    assert pick([None, spotify]) is spotify                        # a player that did not answer

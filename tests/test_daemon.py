@@ -887,6 +887,31 @@ def test_editing_the_config_or_a_preset_reloads(bus, daemon, tmp_path):
     assert wait_until(lambda: reloads() > before), 'a config edit reloads'
 
 
+def test_ctl_bar_offline_without_a_daemon(bus):
+    result = run(bus, 'ctl', 'bar', '--offline', 'off')       # a session bus, no notifyd on it
+    assert result.stdout.strip() == 'off'
+    status = run(bus, 'ctl', 'status', check=False)
+    assert status.returncode == 1 and 'notifyd is not running' in status.stderr
+
+
+def test_editing_a_symlinked_configs_target_reloads(bus, daemon, tmp_path):
+    # dotfiles managers link the config: an edit of the target (the link itself unchanged) reloads too
+    target = tmp_path / 'dotfiles' / 'notifyd.yaml'
+    target.parent.mkdir()
+    target.write_text('timeout: 5s\n')
+    link = tmp_path / 'linked.yaml'
+    link.symlink_to(target)
+    daemon('', '--renderer', 'none', '-c', str(link))
+
+    def reloads():
+        return sum(e['event'] == 'reload' for e in events(tmp_path))
+    before = reloads()
+    target.write_text('timeout: 6s\n')
+    assert wait_until(lambda: reloads() > before), 'an edit of the target reloads'
+    time.sleep(1)
+    assert reloads() == before + 1                      # once, though both the link and its target are watched
+
+
 def test_a_preset_edit_reloads_a_daemon_without_a_config_file(bus, daemon, tmp_path):
     presets = Path(bus['XDG_CONFIG_HOME']) / 'notifyd' / 'presets'
     presets.mkdir(parents=True)

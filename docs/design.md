@@ -3,6 +3,9 @@
 Status: agreed 2026-11-10. Every recommendation in section 6 was accepted: Python + GTK3,
 YAML, Pango plus preset-named styles, rule timeouts win, center after popups + history.
 
+This is the design as agreed. Where the daemon as built differs, `docs/config.md` and the man page
+are the reference; the notes marked *Built:* below say where.
+
 ## 1. Goals
 
 - One daemon that owns `org.freedesktop.Notifications` on X11 (i3 + picom), replacing the
@@ -20,7 +23,7 @@ YAML, Pango plus preset-named styles, rule timeouts win, center after popups + h
 ## 2. Components
 
 ```
-notifyd daemon      D-Bus server, rule engine, renderer, history, control socket/D-Bus
+notifyd daemon      D-Bus server, rule engine, renderer, history, control interface on D-Bus
 notifyd send        notify-send compatible sender (+ notify-send.py extras)
 notifyd ctl ...     close, close-all, history, pause/modes, reload, preset, preview, watch
 notifyd import      deadd yml+css (and dunstrc) -> notifyd config
@@ -31,7 +34,7 @@ Pipeline for each `Notify` call:
 ```
 D-Bus Notify -> normalize (hints, image, urgency) -> rules (match -> modify, in order)
   -> stack/replace (id, tag) -> filter command (async, a timeout) -> one-time code
-  -> mode filter (DND, pause level) -> stack per position, room -> render (preset + overrides)
+  -> mode filter (DND, modes) -> stack per position, room -> render (preset + overrides)
   -> history -> log line / watch stream -> expire / action / close signals
 ```
 
@@ -40,7 +43,8 @@ D-Bus Notify -> normalize (hints, image, urgency) -> rules (match -> modify, in 
 YAML, one file, everything optional. See `docs/config.md` (reference) and `examples/config.yaml` for the current deadd
 settings expressed this way. Principles:
 
-- Top level: `preset`, `position`, `size`, `timeout`, `markup`, `history`, `log`, `rules`.
+- Top level: `preset`, `position`, `width`, `timeout`, `markup`, `history`, `log`, `rules` and
+  more (*Built:* the full list is in `docs/config.md`; an unknown key is warned about and ignored).
 - A preset is a named bundle of style keys (colors, opacity, radius, padding, fonts,
   image size, layout); top-level `style:` overrides keys of the chosen preset.
 - Rules are a list; each has `match:` (any field, regex with `/.../`, hints) and the same
@@ -53,13 +57,14 @@ Senders here already emit Pango markup (`<b>`, `<span foreground=...>`), which i
 dunst, mako and swaync render. Proposal: Pango markup is the format, plus named styles
 from the preset that expand to Pango spans, e.g. `<s:accent>text</s>` or
 `<span class="accent">` -> `<span foreground="#7aa2f7">`. That gives theme-aware styling
-without inventing a second language, and plain notify-send keeps working.
+without inventing a second language, and plain notify-send keeps working. (*Built:* only the
+`<span class="...">` form, with the named styles of `style.classes`.)
 
 ## 5. Logging
 
 One line per event, colored by urgency, fields aligned: time, id, app, urgency, summary,
 rule(s) applied, action (shown / replaced / stacked / suppressed / expired / dismissed /
-action:key). `--log-format json` for machines; `notifyd watch` streams the same events
+action:key). `--log-format json` for machines; `notifyd ctl watch` streams the same events
 from a running daemon.
 
 ## 6. Decisions needed

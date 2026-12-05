@@ -236,3 +236,24 @@ def test_deadd_popup_margins_win_and_margin_between_is_the_gap():
     assert config['position']['margin'] == [50, 40] and config['position']['gap'] == 20
     config, _report = import_deadd('margin-top: 30\nmargin-right: 5\n')
     assert config['position']['margin'] == [30, 5] and 'gap' not in config['position']   # as before
+
+
+def test_import_writes_a_file_refuses_to_overwrite_and_force_replaces(tmp_path, monkeypatch, capsys):
+    import pytest
+
+    from notifyd.cli import main
+    rc = str(FIXTURES / 'dunstrc')
+    out = tmp_path / 'out.yaml'
+    assert main(['import', 'dunst', '--rc', rc, '-o', str(out)]) == 0
+    written = out.read_text()
+    assert load_config(out).settings and f'wrote {out}' in capsys.readouterr().err
+    out.write_text('mine: true\n')
+    with pytest.raises(SystemExit) as refused:
+        main(['import', 'dunst', '--rc', rc, '-o', str(out)])
+    assert 'exists (--force replaces it)' in str(refused.value) and out.read_text() == 'mine: true\n'
+    assert main(['import', 'dunst', '--rc', rc, '-o', str(out), '--force']) == 0
+    assert out.read_text() == written
+    # -o config: the default config path, under XDG_CONFIG_HOME, its directory made
+    monkeypatch.setenv('XDG_CONFIG_HOME', str(tmp_path / 'xdg'))
+    assert main(['import', 'dunst', '--rc', rc, '-o', 'config']) == 0
+    assert (tmp_path / 'xdg' / 'notifyd' / 'config.yaml').read_text() == written
