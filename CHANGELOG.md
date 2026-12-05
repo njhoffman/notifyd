@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- An animated progress bar (`progress.animation`) at 0% stays still: it drew nothing that moves but
+  was redrawn 30 times a second for as long as it showed.
+
 ### Fixed
 
 - With `lock.pause`, a config reload that changed `lock.processes` while the screen was locked (seen

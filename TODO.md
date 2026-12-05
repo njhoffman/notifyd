@@ -70,7 +70,7 @@ Reviewed: 2026-12-04
       held-back popups show over the lock screen for one poll (2 s). Fix: keep the LockState across
       reloads and update only its processes, or answer the manager's current state until the first
       reply arrives.
-- [ ] **Animated progress bars redraw 30 times a second at 0%.** (p3) [perf] The tick is added
+- [x] **Animated progress bars redraw 30 times a second at 0%.** (p3) [perf] The tick is added
       whenever fraction < 1 (render/gtk.py:174-198) but `on_draw` draws nothing at 0, so a queued
       download under shimmer/flow/pulse repaints its composited window for its whole life. Fix: tick
       only while 0 < fraction < 1.

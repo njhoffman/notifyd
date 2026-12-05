@@ -401,6 +401,9 @@ def test_styled_progress_bars(display):
         manager.notify('grad', replaces_id=nid, summary='done', hints={'value': 100})
         bar, = widgets(renderer.windows[nid], StyledProgressBar)
         assert not bar.animating                          # full: it stops
+        manager.notify('grad', replaces_id=nid, summary='queued', hints={'value': 0})
+        bar, = widgets(renderer.windows[nid], StyledProgressBar)
+        assert not bar.animating                          # empty: nothing drawn moves, so no redraws
         manager.notify('grad', replaces_id=nid, summary='again', hints={'value': 60})
         renderer.center.toggle('show')
         spin(100)

@@ -149,7 +149,7 @@ class StyledProgressBar(Gtk.DrawingArea):
     """A progress bar with a gradient or striped fill, or a moving one (progress_look's LOOK), drawn with
     cairo. A gradient is laid out across the whole trough, so the fill shows as much of it as it covers.
     An animation takes its phase from the clock, so a card rebuilt by an update carries on smoothly; it
-    runs only when ANIMATE (a popup) and the bar is not full."""
+    runs only when ANIMATE (a popup) and the bar is neither empty nor full."""
 
     FRAME_MS = 33          # at most ~30 redraws a second while it moves
     STRIPE_ALPHA = 0.18    # the lighter stripes of a striped fill
@@ -172,7 +172,7 @@ class StyledProgressBar(Gtk.DrawingArea):
         context.add_class('styled-progress')
         context.add_class(f"fill-{look['fill']}")
         self.tick = None
-        if animate and look['animation'] != 'none' and self.fraction < 1:
+        if animate and look['animation'] != 'none' and 0 < self.fraction < 1:   # empty or full: nothing moves
             context.add_class(f"animation-{look['animation']}")
             self.tick = self.add_tick_callback(self.on_tick)
         self.connect('draw', self.on_draw)

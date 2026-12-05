@@ -191,7 +191,7 @@ gradient fill gets faint ones) or `pulse` (the fill breathes). They combine free
 |---|---|
 | `fill: gradient` + `colors: [A, B, ...]` | the colors spread over the whole trough, so the fill shows as much of them as it covers (green to red reads as a level); fewer than two colors is solid |
 | `fill: striped` | `color` with lighter diagonal stripes |
-| `animation` | runs on popups while the value is under 100; center cards and full bars stay still. Its phase comes from the clock, so an update every second does not restart it |
+| `animation` | runs on popups while the value is between 0 and 100; center cards, empty and full bars stay still. Its phase comes from the clock, so an update every second does not restart it |
 
 A sender's `--highlight` (dunst's `hlcolor`) recolors the bar and keeps its fill and animation (a
 striped bar stays striped, in that color; a gradient becomes that one color); a rule's own `colors` or
