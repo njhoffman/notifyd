@@ -503,6 +503,30 @@ def test_a_held_one_closed_while_paused_leaves_the_saved_queue(make_manager, tmp
     assert [h['summary'] for h in json.loads(state.read_text())['held']] == ['two']
 
 
+def test_an_update_of_a_held_one_is_saved_and_critical_shows(make_manager, tmp_path):
+    state = tmp_path / 'state.json'
+    m, *_ = make_manager(state_path=state)
+    m.pause(True)
+    nid = m.notify('a', summary='old')
+    other = m.notify('a', summary='other')
+    m.notify('a', summary='new', replaces_id=nid)
+    assert [h['summary'] for h in json.loads(state.read_text())['held']] == ['new', 'other']
+    assert m.notify('a', summary='urgent', replaces_id=other, hints={'urgency': 2}) == other
+    assert m.held_back == [nid] and m.displayed == [other]           # critical: shown while paused
+    assert [h['summary'] for h in json.loads(state.read_text())['held']] == ['new']
+    m.set_locked(True)
+    m.notify('a', summary='locked', replaces_id=nid, hints={'urgency': 2})
+    assert m.held_back == [nid]                                       # the lock holds critical ones too
+
+
+def test_a_deferred_one_updated_to_critical_shows(make_manager):
+    m, _s, _r, _e, _state = fullscreen_manager(make_manager)
+    nid = m.notify('a', summary='one')
+    assert m.deferred == [nid]
+    m.notify('a', summary='now', replaces_id=nid, hints={'urgency': 2})
+    assert m.deferred == [] and m.displayed == [nid]
+
+
 def test_a_damaged_state_file_restores_what_it_can(make_manager, tmp_path):
     state = tmp_path / 'state.json'
     state.write_text(json.dumps({'mode': 'focus', 'paused': True,

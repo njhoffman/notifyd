@@ -54,7 +54,7 @@ Reviewed: 2026-12-04
       `id=$(notifyd-send -p --no-wait ...); notifyd-send --listen "$id"` exits 1 when a `filter:`
       rule matched. Fix: list them with `state: filtering`. Also reject `-A`, `-r`, `-u`,
       `--no-wait`, `-w` and `--keep-actions` with `--listen` (now silently ignored).
-- [ ] **Replacing a held-back notification is not saved, and a critical update stays held.** (p3)
+- [x] **Replacing a held-back notification is not saved, and a critical update stays held.** (p3)
       [bug] `_replace` (manager.py:320-336) swaps `active[id]` without `_save_state()`, so a restart
       during do-not-disturb restores the stale text; and an update raising urgency to critical stays
       held (or fullscreen-deferred) although a new critical one shows at once. Fix: save state when

@@ -334,6 +334,16 @@ class Manager:
             else:
                 self._start_timer(n)
         self.log.emit('replaced', n, **({'reason': reason} if reason else {}))
+        # held back or deferred: an update that turns critical shows now, as a new critical one would (the
+        # lock holds critical ones too); one still held is saved with its new text
+        if n.id in self.held_back:
+            if n.urgency >= 2 and not self.locked:
+                self.held_back.remove(n.id)
+                self._place(n)
+            self._save_state()
+        elif n.id in self.deferred and n.urgency >= 2:
+            self.deferred.remove(n.id)
+            self._place(n)
         if n.id in self.displayed and n.stack != old.stack:   # a rule moved it: the stack it left has room,
             self._trim_stacks()                               # the one it joined may be over max-visible
             self._fill_waiting()

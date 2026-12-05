@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- An update of a notification held back by do-not-disturb was not saved, so a restart brought back the
+  old text; and an update that raised it to critical stayed held (or waiting for a fullscreen window)
+  although a new critical one shows at once. It is saved, and a critical update shows (the screen
+  lock still holds it).
 - `notifyd-send --listen ID` right after sending said "no open notification" when a rule's `filter`
   was still running for it. `notifyd ctl list` now lists such notifications too (state `filtering`),
   and `--listen` refuses options that only shape a notification it does not send (`-A`, `-r`, `-u`,
