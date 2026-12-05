@@ -972,6 +972,20 @@ def test_ctl_rule_lists_and_turns_rules_on_and_off(bus, daemon):
     assert run(bus, 'ctl', 'rule', 'quiet', 'maybe', check=False).returncode == 2
 
 
+def test_ctl_snooze_hides_and_brings_back_the_same_id(bus, daemon):
+    daemon('', '--renderer', 'none')
+    reply = gdbus(bus, 'Notify', 'mail', '0', '', 'Ann', 'lunch?', "['open', 'Open']", '{}', '0')
+    nid = int(re.search(r'uint32 (\d+)', reply.stdout).group(1))
+    run(bus, 'ctl', 'snooze', str(nid), '1s')
+    listed = json.loads(run(bus, 'ctl', 'list', '--json').stdout)
+    assert [(e['id'], e['state']) for e in listed] == [(nid, 'snoozed')] and listed[0]['snoozed_until']
+    assert wait_until(lambda: json.loads(run(bus, 'ctl', 'list', '--json').stdout)[0]['state'] == 'shown')
+    run(bus, 'ctl', 'action', str(nid), 'open')                         # its sender's action still works
+    assert run(bus, 'ctl', 'snooze', '999', check=False).returncode == 1
+    assert run(bus, 'ctl', 'snooze', str(nid), 'soon', check=False).returncode == 2
+    assert run(bus, 'ctl', 'snooze', str(nid), '45d', check=False).returncode == 2
+
+
 def test_ctl_inhibit_pauses_while_its_command_runs(bus, daemon, tmp_path):
     daemon('', '--renderer', 'none')
 

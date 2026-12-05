@@ -7,6 +7,7 @@
               | action [ID [KEY]] [--pick|--menu CMD] | reply ID TEXT | close-all
               | pause|toggle [--for DUR] | resume | mode [NAME] [--for DUR]
               | rule [NAME [on|off|toggle]] [--names] | inhibit [--reason TEXT] -- COMMAND ...
+              | snooze ID [DURATION]
               | bar [--follow] [--format FMT] [--idle TEXT] [--offline TEXT] | reload | preset NAME
               | preview [PRESET] | watch [--json]
     notifyd presets [--pick | --names]
@@ -162,6 +163,16 @@ def ctl(args):
             print(control_call('SetMode', GLib.Variant('(s)', (args.name or '',))))
     elif command == 'inhibit':
         return inhibit(args)
+    elif command == 'snooze':
+        from notifyd.config import ConfigError, parse_duration
+        try:
+            ms = parse_duration(args.duration, 'snooze') if args.duration else 0
+        except ConfigError as exc:
+            usage_error(f'notifyd ctl {exc}')
+        if args.duration and not 1000 <= ms <= 30 * 86400_000:
+            usage_error('notifyd ctl snooze: from 1s to 30 days')
+        if not control_call('Snooze', GLib.Variant('(uu)', (args.id, ms // 1000)), '(b)'):
+            raise SystemExit(f'no notification {args.id} open')
     elif command == 'rule':
         rules = json.loads(control_call('Rules'))
         if args.names:
@@ -821,6 +832,10 @@ def build_parser():
     rule.add_argument('name', nargs='?', help='the rule\'s name (its `name`; else its app or ruleN)').complete = 'rules'
     rule.add_argument('state', nargs='?', choices=('on', 'off', 'toggle'), help='without it: show whether it is on')
     rule.add_argument('--names', action='store_true', help='only the names, one per line (for scripts)')
+    snooze = add_command(commands, 'snooze', 'hide an open notification and show it again later, as itself '
+                         '(its actions still work)')
+    snooze.add_argument('id', type=EXISTING_ID, help='notification id').complete = 'ids'
+    snooze.add_argument('duration', nargs='?', help='for how long, e.g. 10m or 1h (default: snooze-default)')
     inhibit_parser = add_command(commands, 'inhibit', 'run a command and hold notifications back (as pause) '
                                  'until it exits; a plain resume ends it early')
     inhibit_parser.add_argument('--reason', help='shown in status and the log (default: the command name)')

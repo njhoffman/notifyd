@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.61.0] - 2026-12-05
+
+### Added
+
+- Snooze: `notifyd ctl snooze ID [DURATION]`, `z` in the center, and a rule key `snooze-buttons: [10m,
+  1h]` for buttons on the popup hide a notification and show it again later as itself: it stays open,
+  so its sender's actions still work. `snooze-default` (10m) is the length without one. Snoozed ones
+  show in `ctl list` (state `snoozed`) and on center cards ("snoozed until 14:30"), come back held if
+  notifications are paused then, and are kept across a restart.
+
 ## [0.60.0] - 2026-12-04
 
 ### Added

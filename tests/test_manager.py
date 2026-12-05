@@ -1,4 +1,5 @@
 import json
+import time
 from pathlib import Path
 
 import pytest
@@ -491,7 +492,8 @@ def test_held_back_notifications_and_pause_survive_a_restart(make_manager, tmp_p
     assert len(again.displayed) == 2
     assert json.loads(state.read_text()) == {'mode': 'normal', 'paused': False, 'held': [], 'missed': 0,
                                              'paused_until': None, 'mode_until': None, 'mode_after': None,
-                                             'rules': {}, 'schedule': {}, 'inhibited': False}
+                                             'rules': {}, 'schedule': {}, 'inhibited': False,
+                                             'snoozed': []}
 
 
 def test_a_held_one_closed_while_paused_leaves_the_saved_queue(make_manager, tmp_path):
@@ -1552,3 +1554,72 @@ def test_an_inhibited_pause_waits_for_its_clients_after_a_restart(make_manager, 
     assert late.paused
     scheduler.advance(10 * 1000)                                      # nobody came back: resume
     assert not late.paused
+
+
+SNOOZE = 'snooze-default: 5m\nrules:\n- match: {app: mail}\n  snooze-buttons: [10m, 1h]\n'
+
+
+def test_snooze_hides_and_shows_it_again_as_itself(make_manager):
+    m, scheduler, _renderer, _events, closed, actions = make_manager(SNOOZE)
+    nid = m.notify('mail', summary='Ann', actions=['open', 'Open'])
+    assert m.active[nid].actions == [('open', 'Open'), ('notifyd-snooze-600', 'Snooze 10m'),
+                                     ('notifyd-snooze-3600', 'Snooze 1h')]
+    assert m.invoke(nid, 'notifyd-snooze-600')                       # the button: no signal, not closed
+    assert nid not in m.displayed and nid in m.active and closed == [] and actions == []
+    assert [e['state'] for e in m.listing()] == ['snoozed'] and m.status()['snoozed'] == 1
+    scheduler.advance(599 * 1000)
+    assert nid not in m.displayed
+    scheduler.advance(2000)
+    assert nid in m.displayed and m.snoozed == {}                    # the same id: its actions still work
+    assert m.invoke(nid, 'open') and actions == [(nid, 'open')]
+
+
+def test_snooze_default_again_replace_and_close(make_manager):
+    m, scheduler, *_ = make_manager(SNOOZE)
+    nid = m.notify('a', summary='one')
+    assert m.snooze(nid) and m.snoozed[nid][1] - time.time() == pytest.approx(300, abs=2)   # snooze-default
+    assert m.snooze(nid, 60)                                          # again: its time moves
+    m.notify('a', replaces_id=nid, summary='two')                    # an update stays hidden
+    assert nid not in m.displayed and m.active[nid].summary == 'two'
+    scheduler.advance(61 * 1000)
+    assert nid in m.displayed
+    other = m.notify('a', summary='three')
+    m.snooze(other, 60)
+    m.close(other)                                                    # closed while snoozed: never back
+    scheduler.advance(61 * 1000)
+    assert other not in m.displayed and m.snoozed == {}
+    assert not m.snooze(999)
+    with pytest.raises(ValueError):
+        m.snooze(nid, 31 * 86400)
+
+
+def test_a_snooze_ending_while_paused_is_held_back(make_manager):
+    m, scheduler, *_ = make_manager()
+    nid = m.notify('a', summary='one')
+    m.snooze(nid, 60)
+    m.pause(True)
+    scheduler.advance(61 * 1000)
+    assert nid in m.held_back
+    m.pause(False)
+    assert nid in m.displayed
+
+
+def test_snoozed_ones_outlive_a_restart(make_manager, tmp_path):
+    state = tmp_path / 'state.json'
+    m, _s, _r, _e, closed, _a = make_manager(state_path=state)
+    later = m.notify('a', summary='later')
+    soon = m.notify('a', summary='soon')
+    m.snooze(later, 3600)
+    m.snooze(soon, 3600)
+    saved = json.loads(state.read_text())
+    assert [r['summary'] for r in saved['snoozed']] == ['later', 'soon']
+    m.shutdown()
+    assert (later, UNDEFINED) in closed and (soon, UNDEFINED) in closed   # their ids end
+    saved = json.loads(state.read_text())
+    saved['snoozed'][1]['until'] = 1.0                                # its time came while notifyd was down
+    state.write_text(json.dumps(saved))
+    again, scheduler, *_ = make_manager(state_path=state)
+    shown = [again.active[nid].summary for nid in again.displayed]
+    assert shown == ['soon'] and len(again.snoozed) == 1
+    scheduler.advance(3601 * 1000)
+    assert [again.active[nid].summary for nid in again.displayed] == ['later']   # 'soon' timed out meanwhile

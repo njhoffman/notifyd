@@ -464,6 +464,11 @@ assert 'h4' not in [e['summary'] for e in manager.history]
 assert selected() == 'h3' and not center.cards[center.index()][2]
 press('k')                                       # up into the open ones
 assert selected() == 'h4' and center.cards[center.index()][2]
+nid = center.cards[center.index()][1]['id']
+press('z')                                       # snoozes it: still open, its card says until when
+assert nid in manager.snoozed and nid not in manager.displayed
+assert wait_for(lambda: any(e.get('snoozed_until') for _b, e, _o in center.cards))
+assert selected() == 'h4' and center.cards[center.index()][2]
 press('d')                                       # closes the open one
 spin(100)
 assert not manager.active

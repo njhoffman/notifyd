@@ -97,6 +97,11 @@ INTROSPECTION = f'''
       <arg direction="out" type="b" name="paused"/>
     </method>
     <method name="Rules"><arg direction="out" type="s" name="json"/></method>
+    <method name="Snooze">
+      <arg direction="in" type="u" name="id"/>
+      <arg direction="in" type="u" name="seconds"/>
+      <arg direction="out" type="b" name="snoozed"/>
+    </method>
     <method name="Inhibit">
       <arg direction="in" type="s" name="reason"/>
       <arg direction="out" type="u" name="cookie"/>
@@ -347,6 +352,9 @@ class Server:
                 return GLib.Variant('(u)', (m.pop(params.unpack()[0]),))
             if method == 'Rules':
                 return GLib.Variant('(s)', (json.dumps(m.rule_listing(), ensure_ascii=False),))
+            if method == 'Snooze':
+                nid, seconds = params.unpack()
+                return GLib.Variant('(b)', (m.snooze(nid, seconds),))
             if method == 'Inhibit':
                 cookie = m.inhibit(params.unpack()[0], owner=sender)
                 self.watch_inhibitor(sender)

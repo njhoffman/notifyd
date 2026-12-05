@@ -19,7 +19,7 @@ Reviewed: 2026-12-04
 - [x] **Scheduled do-not-disturb.** (p2) [feature] `schedule: [{mode: dnd, from: '22:00', to: '07:00',
       days: [mon-fri]}]`. Reuses modes, SetModeFor and the bar's `{mode}`. Validation in config.py,
       a minute timer in manager.py. Size S-M.
-- [ ] **Snooze a notification.** (p3) [feature] `ctl snooze ID 10m`, a center key, and an optional
+- [x] **Snooze a notification.** (p3) [feature] `ctl snooze ID 10m`, a center key, and an optional
       `snooze-button` rule key: close it and bring it back after the delay, as `ctl pop` does.
       Timers persisted in state.json like a timed pause. Size M.
 - [ ] **Flood control per app.** (p3) [feature] `rate-limit: {count: 5, per: 10s, then: group|skip}`,

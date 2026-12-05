@@ -44,7 +44,7 @@ FG_PARTS = {'title': {}, 'title-end': {}, 'body': {}, 'count': {}, 'appname': {'
             'time': {'opacity': 0.75}}
 REWRITE_KEYS = {'summary', 'body', 'app', 'urgency', 'stack-tag'}
 SETTING_KEYS = TOP_LEVEL - {'rules', 'log', 'click', 'max-visible', 'center', 'lock',
-                            'indicate-waiting', 'schedule'}
+                            'indicate-waiting', 'schedule', 'snooze-default'}
 
 
 class _Fields(dict):

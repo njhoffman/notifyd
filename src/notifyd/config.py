@@ -42,6 +42,7 @@ DEFAULTS = {
     'hide': [],                  # parts not shown: app-icon, app-name, time, title, body, image, actions, progress
     'class': None,               # extra CSS class for the notification
     'skip': False,               # true: not shown (still logged, and kept in history)
+    'snooze-buttons': [],        # snooze buttons on the popup: [10m, 1h]
     'sound': None,               # a sound file or freedesktop sound name; false: silent (else the sender's hints)
     'buttons': [],               # extra buttons that run commands: [{label: Next, run: playerctl next}]
     'copy-code': True,           # a "Copy 123456" button when the text holds a one-time code
@@ -55,6 +56,7 @@ DEFAULTS = {
     'history': {'size': 100, 'keep': True, 'persist': True},   # persist: $XDG_STATE_HOME/notifyd/history.jsonl
     'log': {'format': 'pretty', 'color': 'auto', 'level': 'info', 'file': None},
     'click': {'left': 'dismiss', 'middle': 'dismiss-all', 'right': 'default-action'},
+    'snooze-default': 600000,    # ms: ctl snooze ID and the center's z without a duration (10m)
     'center': {'width': 400, 'side': 'right', 'hide-on-leave': True, 'mpris': True, 'volume': True, 'brightness': True,
                'modes': True,
                'cards': 20, 'keyboard': True, 'remote-art': True, 'mpris-ignore': [], 'buttons': [], 'group': False,
@@ -66,7 +68,8 @@ DEFAULTS = {
 }
 
 TOP_LEVEL = set(DEFAULTS)
-DURATION_KEYS = ('timeout', 'timeout-critical', 'idle-threshold', 'filter-timeout', 'copy-code-clear')
+DURATION_KEYS = ('timeout', 'timeout-critical', 'idle-threshold', 'filter-timeout', 'copy-code-clear',
+                 'snooze-default')
 GROUP_FIELDS = ('app', 'summary', 'category', 'urgency')
 FOLLOW = ('mouse', 'focus', 'none')
 ANCHORS = tuple(f'{v}-{h}' for v in ('top', 'bottom') for h in ('left', 'center', 'right'))
@@ -200,6 +203,15 @@ def normalize(settings, where='config'):
         if not isinstance(group, list) or unknown:
             raise ConfigError(f'{where}: group-by: expected a list of {", ".join(GROUP_FIELDS)}')
         settings['group-by'] = group
+    if 'snooze-buttons' in settings:
+        spans = settings['snooze-buttons'] or []
+        spans = [spans] if isinstance(spans, (str, int)) and not isinstance(spans, bool) else spans
+        if not isinstance(spans, list):
+            raise ConfigError(f'{where}: snooze-buttons: expected a list of durations such as [10m, 1h]')
+        spans = [parse_duration(span, f'{where}: snooze-buttons') for span in spans]
+        if any(not 1000 <= span <= 30 * 86400_000 for span in spans):
+            raise ConfigError(f'{where}: snooze-buttons: each from 1s to 30 days')
+        settings['snooze-buttons'] = spans
     if 'buttons' in settings:
         buttons = settings['buttons'] or []
         if not isinstance(buttons, list) or not all(

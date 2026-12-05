@@ -41,6 +41,7 @@ def _span(seconds):
     return ''.join(f'{v}{u}' for v, u in ((hours, 'h'), (minutes, 'm'), (secs, 's')) if v) or '0s'
 
 
+SNOOZE_ACTION = 'notifyd-snooze-'   # + seconds: a snooze-buttons button (notifyd's own, the sender never hears)
 REINHIBIT_WAIT = 10_000   # ms after a restart for `ctl inhibit` clients to register again
 MAX_TIMED = 30 * 86400   # s: the longest timed pause or mode (GLib timers end at about 49 days)
 MIN_RESUME_MS = 1000   # a notification left by the pointer stays at least this long
@@ -123,6 +124,8 @@ class Manager:
         self.rule_overrides = {}    # rule name -> on (True) or off, set with ctl rule; kept in the state file
         self.schedule_opened = {}   # schedule window key -> when its latest opening started its pause or mode
         self.schedule_timer = None
+        self.snoozed = {}           # id -> (timer handle, wall-clock time it shows again): hidden, still open
+        self.snooze_restore = None  # while load restores snoozed ones: when the one being restored wakes
         self.inhibitors = {}        # cookie -> (reason, owner): ctl inhibit holding notifications back
         self.inhibit_paused = False # the pause is theirs: it ends with the last of them
         self.inhibit_cookies = itertools.count(1)
@@ -179,6 +182,8 @@ class Manager:
             key = f'notifyd-button-{index}'
             n.actions.append((key, button['label']))
             n.commands[key] = button['run']
+        for ms in n.settings.get('snooze-buttons') or []:
+            n.actions.append((f'{SNOOZE_ACTION}{ms // 1000}', f'Snooze {_span(ms // 1000)}'))
         n.id = target or self._free_replaces_id(n) or self._new_id()
         self.filtering.pop(n.id, None)            # a newer one with its id: the older filter's answer is moot
         if target not in self.active:             # it replaced one still in its filter: that one never showed
@@ -228,6 +233,9 @@ class Manager:
             return n.id
         if target:
             self._replace(n, self.active[target])
+        elif self.snooze_restore is not None:     # snoozed when the daemon stopped: hidden until then
+            self.active[n.id] = n
+            self._park(n, self.snooze_restore)
         elif self.locked or (self.paused and n.urgency < 2):
             self.active[n.id] = n
             self.held_back.append(n.id)
@@ -353,7 +361,9 @@ class Manager:
         self.log.emit('replaced', n, **({'reason': reason} if reason else {}))
         # held back or deferred: an update that turns critical shows now, as a new critical one would (the
         # lock holds critical ones too); one still held is saved with its new text
-        if n.id in self.held_back:
+        if n.id in self.snoozed:                  # it stays hidden until its time, with the new text
+            self._save_state()
+        elif n.id in self.held_back:
             if n.urgency >= 2 and not self.locked:
                 self.held_back.remove(n.id)
                 self._place(n)
@@ -500,7 +510,8 @@ class Manager:
         self._cancel_timer(nid)
         self.hovered.pop(nid, None)
         shown = nid in self.displayed
-        held = nid in self.held_back
+        held = nid in self.held_back or nid in self.snoozed
+        self._unpark(nid)
         for queue in (self.displayed, self.waiting, self.held_back, self.deferred):
             if nid in queue:
                 queue.remove(nid)
@@ -563,6 +574,8 @@ class Manager:
             return False
         if key == COPY_CODE_ACTION:               # notifyd's own: the sender never hears of it
             return self._copy_code(n)
+        if key.startswith(SNOOZE_ACTION):         # a snooze-buttons button: notifyd's own too
+            return self.snooze(nid, int(key[len(SNOOZE_ACTION):]))
         if key == REPLY_ACTION:                   # it wants text: the renderer asks for it (the center)
             start = getattr(self.renderer, 'start_reply', None)
             return bool(start and start(nid) is not False)
@@ -725,6 +738,10 @@ class Manager:
         self._save_state()
         # updates of open ones still in their filter never showed: they go with them (one signal per id)
         self.filtering = {nid: pending for nid, pending in self.filtering.items() if nid not in self.active}
+        for nid in list(self.snoozed):          # kept in the state file; their ids end here
+            self._unpark(nid)
+            if self.active.pop(nid, None) is not None:
+                self.on_closed(nid, UNDEFINED)
         held, self.held_back = self.held_back, []
         for nid in held:
             if not self.paused:                 # held only by the lock: not kept, so into history
@@ -750,23 +767,26 @@ class Manager:
         self.paused = True
         restored = 0
         for record in records if isinstance(records, list) else []:
-            if not isinstance(record, dict):
-                continue
-            try:
-                actions = [item for pair in record.get('actions') or [] for item in pair]
-                nid = self.notify(app=str(record.get('app', '')), summary=str(record.get('summary', '')),
-                                  body=str(record.get('body', '')), app_icon=str(record.get('app_icon', '')),
-                                  actions=actions, hints=dict(record.get('hints') or {}),
-                                  timeout=int(record.get('timeout', -1)), extra={'run': None, 'filter': None},
-                                  sender=record.get('sender') or {})
-            except (TypeError, ValueError, AttributeError) as exc:
-                self.log.warn(f'state: a held-back notification could not be restored: {exc}')
-                continue
-            n = self.active.get(nid)
-            if n is not None and isinstance(record.get('received'), (int, float)):
-                n.received = record['received']
-            restored += 1
+            if isinstance(record, dict) and self._restore_record(record, 'held-back'):
+                restored += 1
         self.log.emit('paused', message=f'restored, {restored} held back' if restored else 'restored')
+
+    def _restore_record(self, record, what):
+        """Bring back a notification _held_record() kept; its new id, or 0 when the record is broken."""
+        try:
+            actions = [item for pair in record.get('actions') or [] for item in pair]
+            nid = self.notify(app=str(record.get('app', '')), summary=str(record.get('summary', '')),
+                              body=str(record.get('body', '')), app_icon=str(record.get('app_icon', '')),
+                              actions=actions, hints=dict(record.get('hints') or {}),
+                              timeout=int(record.get('timeout', -1)), extra={'run': None, 'filter': None},
+                              sender=record.get('sender') or {})
+        except (TypeError, ValueError, AttributeError) as exc:
+            self.log.warn(f'state: a {what} notification could not be restored: {exc}')
+            return 0
+        n = self.active.get(nid)
+        if n is not None and isinstance(record.get('received'), (int, float)):
+            n.received = record['received']
+        return nid
 
     def set_mode(self, mode, seconds=None):
         """Switch to MODE; SECONDS switches back to the mode before it after that long (the one before a
@@ -901,6 +921,69 @@ class Manager:
         elif self.paused:
             self.pause(False)
 
+    # -- snooze ----------------------------------------------------------
+    def snooze(self, nid, seconds=0):
+        """Hide open notification NID for SECONDS (0: snooze-default) and show it again then, as itself:
+        it stays open, so its sender's actions still work. Snoozing it again moves its time. False when
+        NID is not open."""
+        seconds = seconds or self.config.settings['snooze-default'] / 1000
+        if not 0 < seconds <= MAX_TIMED:
+            raise ValueError(f'snooze: at most {MAX_TIMED // 86400} days')
+        n = self.active.get(nid)
+        if n is None:
+            return False
+        self._cancel_timer(nid)
+        self.hovered.pop(nid, None)
+        shown = nid in self.displayed
+        for queue in (self.displayed, self.waiting, self.held_back, self.deferred):
+            if nid in queue:
+                queue.remove(nid)
+        if shown:
+            self._render('close', nid, nid)
+        self._unpark(nid)
+        self._park(n, time.time() + seconds)
+        self.log.emit('snoozed', n, reason=f'for {_span(seconds)}')
+        self._fill_waiting()
+        self._waiting_changed()
+        return True
+
+    def _park(self, n, until):
+        handle = self.scheduler.call_later(max(until - time.time(), 0) * 1000, lambda: self._wake(n.id))
+        self.snoozed[n.id] = (handle, until)
+        self._save_state()
+
+    def _unpark(self, nid):
+        entry = self.snoozed.pop(nid, None)
+        if entry is not None:
+            self.scheduler.cancel(entry[0])
+
+    def _wake(self, nid):
+        """NID's snooze is over: it comes back as a new arrival would (held back while paused)."""
+        if self.snoozed.pop(nid, None) is None:
+            return
+        n = self.active.get(nid)
+        if n is None:
+            return
+        if self.locked or (self.paused and n.urgency < 2):
+            self.held_back.append(nid)
+            self.log.emit('queued', n, reason='locked' if self.locked else 'paused')
+        else:
+            self._place(n)
+        self._save_state()
+
+    def _restore_snoozed(self, records):
+        """Snoozed ones from the state file: hidden again until their time (new ids, as held ones get)."""
+        for record in records if isinstance(records, list) else []:
+            until = record.get('until') if isinstance(record, dict) else None
+            if not isinstance(until, (int, float)):
+                continue
+            # one whose time came while notifyd was down shows now, as a new arrival
+            self.snooze_restore = until if until > time.time() else None
+            try:
+                self._restore_record(record, 'snoozed')
+            finally:
+                self.snooze_restore = None
+
     # -- inhibit (ctl inhibit -- CMD) -----------------------------------
     def inhibit(self, reason, owner=None):
         """Hold notifications back (as a pause) for REASON until uninhibit(cookie); the cookie. A pause
@@ -960,6 +1043,7 @@ class Manager:
         state, self.saved_timers = self.saved_timers, None
         if state:
             self._restore_timers(state)
+            self._restore_snoozed(state.get('snoozed'))   # their time may have come while notifyd was down
         if self.inhibit_paused and self.paused and not self.inhibitors:
             # the clients of the last daemon (ctl inhibit) register again when they see this one
             self.inhibit_wait = self.scheduler.call_later(REINHIBIT_WAIT, self._inhibitors_gone)
@@ -1011,7 +1095,9 @@ class Manager:
                 'mode': self.mode, 'paused': self.paused, 'held': held, 'missed': self.missed,
                 'paused_until': self.pause_until, 'mode_until': self.mode_until, 'mode_after': self.mode_after,
                 'rules': self.rule_overrides, 'schedule': self.schedule_opened,
-                'inhibited': self.paused and self.inhibit_paused}))
+                'inhibited': self.paused and self.inhibit_paused,
+                'snoozed': [{**self._held_record(self.active[nid]), 'until': until}
+                            for nid, (_handle, until) in self.snoozed.items() if nid in self.active]}))
         except OSError as exc:
             self.log.warn(f'state {self.state_path}: {exc.strerror}')
 
@@ -1173,10 +1259,11 @@ class Manager:
         window to go, then new ones still in their filter (an update in its filter lists as the open one)."""
         out = []
         for state, ids in (('shown', self.displayed), ('waiting', self.waiting), ('held', self.held_back),
-                           ('fullscreen', self.deferred)):
+                           ('fullscreen', self.deferred), ('snoozed', list(self.snoozed))):
             for nid in ids:
                 n = self.active[nid]
-                out.append({**n.summary_dict(), 'state': state, 'action_labels': dict(n.actions)})
+                out.append({**n.summary_dict(), 'state': state, 'action_labels': dict(n.actions),
+                            **({'snoozed_until': self.snoozed[nid][1]} if state == 'snoozed' else {})})
         listed = {entry['id'] for entry in out}
         for nid, (n, _target) in self.filtering.items():
             if nid not in listed:
@@ -1194,6 +1281,7 @@ class Manager:
             'displayed': len(self.displayed),
             'waiting': len(self.waiting),
             'held_back': len(self.held_back),
+            'snoozed': len(self.snoozed),
             'deferred': len(self.deferred),
             'history': len(self.history),
             'rules_off': [e['name'] for e in self.rule_listing() if not e['on']],

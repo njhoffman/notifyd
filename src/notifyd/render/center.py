@@ -30,7 +30,7 @@ from notifyd.rules import known_modes
 VOLUME_DELAY = 50   # ms after the slider stops moving before pactl is run
 
 REFRESH_EVENTS = {'shown', 'replaced', 'expired', 'dismissed', 'closed', 'suppressed', 'paused', 'resumed', 'mode',
-                  'reload', 'history', 'queued', 'waiting'}
+                  'reload', 'history', 'queued', 'waiting', 'snoozed'}
 # Idle priorities around GTK's own (resize 110, redraw 120): a rebuild runs before them, since a
 # scrollbar fading out redraws for a second and would hold back anything at the default 200; the
 # scroll to a selected card runs between them, once the card has its place.
@@ -50,6 +50,7 @@ BINDINGS = [
     (('G', 'End'), 'G / end', 'last card', ('move_to', -1)),
     (('Return', 'KP_Enter'), 'enter', 'act on the card (shows a closed one again)', ('activate',)),
     (('d', 'Delete'), 'd / delete', 'close it, or forget it from history', ('remove',)),
+    (('z',), 'z', 'snooze an open card (snooze-default, 10m)', ('snooze_selected',)),
     (('e',), 'e', 'whole body of the card, or three lines', ('toggle_expand',)),
     (('i',), 'i', 'details of the card: app, icon, sender, rules, times', ('show_details',)),
     (('a',), 'a', 'history by app, or one list', ('toggle_grouping',)),
@@ -752,6 +753,10 @@ class Center:
         context.add_class('center-card')
         context.add_class(n.urgency_name)
         box.pack_start(card, False, False, 0)
+        if entry.get('snoozed_until'):
+            until = time.strftime('%H:%M', time.localtime(entry['snoozed_until']))
+            box.pack_start(self.renderer.label(f'snoozed until {until}', 'center-snoozed', wrap=False),
+                           False, False, 0)
         events = Gtk.EventBox()
         events.set_visible_window(False)
         events.add(box)
@@ -913,6 +918,14 @@ class Center:
             self.manager.click(entry['id'], 'left')
         else:
             self.manager.pop(entry=entry)
+
+    def snooze_selected(self):
+        index = self.index()
+        if index is None:
+            return
+        _box, entry, opened = self.cards[index]
+        if opened:
+            self.manager.snooze(entry['id'])
 
     def remove(self):
         index = self.index()
