@@ -30,13 +30,26 @@ esac
 """
 
 
+# no backlight unless the test writes PACTL_DIR/brightness: the tests never touch the real one
+BRIGHTNESSCTL = r"""#!/bin/sh
+echo "brightnessctl $*" >> "$PACTL_DIR/log"
+[ -e "$PACTL_DIR/brightness" ] || exit 1
+case "$*" in
+  *info*) echo "intel_backlight,backlight,500,$(cat "$PACTL_DIR/brightness")%,1000" ;;
+esac
+"""
+
+
 @pytest.fixture
 def pactl(tmp_path, monkeypatch):
-    """A stub pactl first on PATH; its dir (volume, mute, log, fail) in PACTL_DIR."""
+    """A stub pactl (and brightnessctl) first on PATH; its dir (volume, mute, brightness, log, fail) in
+    PACTL_DIR."""
     bin_dir = tmp_path / 'bin'
     bin_dir.mkdir()
     (bin_dir / 'pactl').write_text(PACTL)
     (bin_dir / 'pactl').chmod(0o755)
+    (bin_dir / 'brightnessctl').write_text(BRIGHTNESSCTL)
+    (bin_dir / 'brightnessctl').chmod(0o755)
     (tmp_path / 'volume').write_text('65')
     (tmp_path / 'mute').write_text('no')
     monkeypatch.setenv('PATH', f'{bin_dir}:{os.environ["PATH"]}')
@@ -80,6 +93,30 @@ def test_volume_reads_and_changes_the_default_output(pactl):
                                      'set-sink-volume @DEFAULT_SINK@ 150%', 'set-sink-mute @DEFAULT_SINK@ toggle']
     (pactl / 'fail').touch()                     # no sound server: no row
     assert volume.get() is None
+
+
+def test_brightness_reads_and_sets_the_backlight(pactl):
+    from notifyd import brightness
+    assert brightness.available()
+    assert brightness.parse('intel_backlight,backlight,48000,50%,96000\n') == {'brightness': 50}
+    assert brightness.parse('input2::capslock,leds,0,0%,1') is None
+    got = []
+    brightness.get_async(got.append)
+    from gi.repository import GLib
+    context = GLib.MainContext.default()
+    while not got:
+        context.iteration(True)
+    assert got == [None]                                   # no backlight (a desktop): no row
+    (pactl / 'brightness').write_text('40')
+    brightness.get_async(got.append)
+    while len(got) < 2:
+        context.iteration(True)
+    assert got[1] == {'brightness': 40}
+    for value in (55.4, 0, 250):
+        brightness.set_brightness(value).wait_check(None)
+    changes = [line for line in log_lines(pactl) if ' set ' in line]
+    assert changes == ['brightnessctl --class=backlight -q set 55%', 'brightnessctl --class=backlight -q set 1%',
+                       'brightnessctl --class=backlight -q set 100%']   # never fully off
 
 
 def test_volume_without_pactl(monkeypatch, tmp_path):
@@ -150,6 +187,29 @@ center = renderer.center
 # the center under Xvfb in three parts, each in its own process (GTK and the center from scratch), so
 # none comes near its timeout on a busy machine; they share one Xvfb
 CENTER_PARTS = {
+    'brightness': r"""
+open(sys.argv[3] + '/brightness', 'w').write('40')
+center.toggle('show')
+assert wait_for(lambda: center.brightness_scale is not None), 'the row appears when brightnessctl answers'
+scale = center.brightness_scale
+assert scale.get_value() == 40
+assert len(widgets(center.window, Gtk.Scale)) == 2              # volume and brightness
+for value in (60, 65, 70):                                     # a drag: one brightnessctl set once it pauses
+    scale.set_value(value)
+    spin(10)
+spin(150)
+center.hide()
+import os
+os.remove(sys.argv[3] + '/brightness')                       # no backlight (a desktop): no row
+center.toggle('show')
+assert wait_for(lambda: center.brightness_scale is None), 'the row goes when there is no backlight'
+center.hide()
+manager.config.settings['center']['brightness'] = False
+open(sys.argv[3] + '/brightness', 'w').write('40')
+center.toggle('show')
+spin(200)
+assert center.brightness_scale is None                         # center.brightness: false
+""",
     'picker-volume-grab': r"""
 center.toggle('show')
 
@@ -309,6 +369,12 @@ def test_center_mode_picker_volume_row_and_grab_leave(center_display, pactl):
     run_center(center_display, pactl, 'picker-volume-grab')
     changes = [line for line in log_lines(pactl) if line.startswith('set-')]
     assert changes == ['set-sink-volume @DEFAULT_SINK@ 30%', 'set-sink-mute @DEFAULT_SINK@ toggle'], changes
+
+
+def test_center_brightness_row(center_display, pactl):
+    run_center(center_display, pactl, 'brightness')
+    changes = [line for line in log_lines(pactl) if ' set ' in line]
+    assert changes == ['brightnessctl --class=backlight -q set 70%'], changes
 
 
 def test_center_history_cards_and_show_more(center_display, pactl):

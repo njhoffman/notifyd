@@ -55,7 +55,8 @@ DEFAULTS = {
     'history': {'size': 100, 'keep': True, 'persist': True},   # persist: $XDG_STATE_HOME/notifyd/history.jsonl
     'log': {'format': 'pretty', 'color': 'auto', 'level': 'info', 'file': None},
     'click': {'left': 'dismiss', 'middle': 'dismiss-all', 'right': 'default-action'},
-    'center': {'width': 400, 'side': 'right', 'hide-on-leave': True, 'mpris': True, 'volume': True, 'modes': True,
+    'center': {'width': 400, 'side': 'right', 'hide-on-leave': True, 'mpris': True, 'volume': True, 'brightness': True,
+               'modes': True,
                'cards': 20, 'keyboard': True, 'remote-art': True, 'mpris-ignore': [], 'buttons': [], 'group': False,
                'toggle-key': '<Super>grave'},   # the WM's toggle binding, which the grab swallows
     'fade': {'in': 0, 'out': 150},   # ms; picom fades windows in, but not translucent ones out

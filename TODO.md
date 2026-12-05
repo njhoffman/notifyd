@@ -33,7 +33,7 @@ Reviewed: 2026-12-04
       actions in `List --json`; follows `history --pick`. Size S.
 - [ ] **Search the center's history.** (p3) [feature] `/` filters cards by text or app as you type,
       Esc clears; j/k through 100+ entries is slow. center.py key handling and card building. Size M.
-- [ ] **Brightness slider in the center.** (p3) [feature] Beside the volume row, as swaync's
+- [x] **Brightness slider in the center.** (p3) [feature] Beside the volume row, as swaync's
       backlight widget, behind `center.brightness: true` when brightnessctl or
       /sys/class/backlight is present. Follows volume.py. Size S.
 

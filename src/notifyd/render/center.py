@@ -21,7 +21,7 @@ import time
 
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango
 
-from notifyd import art, mpris, volume
+from notifyd import art, brightness, mpris, volume
 from notifyd.config import ConfigError, load_preset
 from notifyd.model import DISMISSED
 from notifyd.render.css import build_css, resolve_style, style_class
@@ -137,6 +137,9 @@ class Center:
         self.help_window = None        # the key help (? or ctrl+/) while it is open
         self.group_override = None     # By app / `a` until the next reload; None: center.group
         self.volume_level = None   # the last level read (reads are async, so the center never waits on pactl)
+        self.brightness_level = None   # the same for the backlight (brightnessctl); None: no row
+        self.brightness_scale = None
+        self.brightness_timer = None
         self.reply_entries = {}    # id -> the text field of an open card that takes a reply
         self.card_scopes = set()   # style scopes of the cards on the panel (kept while it is open)
         self.reply_drafts = {}     # id -> what was typed there, kept over rebuilds
@@ -177,6 +180,7 @@ class Center:
             self.window.connect('leave-notify-event', self.on_leave)
             self.window.connect('key-press-event', self.on_key)
         self.request_volume()                     # the row updates (or appears) when pactl answers
+        self.request_brightness()                 # and when brightnessctl does
         self.manager.seen()                       # what expired unclicked has been seen now
         self.refresh_button_states()
         playing = self.now_playing()
@@ -297,9 +301,33 @@ class Center:
         elif not self.dragging:
             self.update_live()
 
+    def brightness_wanted(self):
+        return self.settings().get('brightness', True) and brightness.available()
+
+    def request_brightness(self):
+        if self.brightness_wanted():
+            brightness.get_async(self.on_brightness_level)
+
+    def on_brightness_level(self, level):
+        appeared = (level is None) != (self.brightness_level is None)
+        self.brightness_level = level
+        if not self.visible:
+            if appeared:
+                self.dirty = True
+            return
+        if appeared:
+            self.on_event({'event': 'shown'})      # the row comes or goes: rebuild
+        elif not self.dragging:
+            self.update_live()
+
     def update_live(self):
-        """What changes without an event, in place: the clock and the volume."""
+        """What changes without an event, in place: the clock, the volume and the brightness."""
         self.clock.set_text(time.strftime('%H:%M'))
+        if self.brightness_scale is not None and self.brightness_level is not None:
+            scale = self.brightness_scale
+            scale.handler_block_by_func(self.on_brightness)
+            scale.set_value(self.brightness_level['brightness'])
+            scale.handler_unblock_by_func(self.on_brightness)
         if self.volume_widgets:
             level = self.volume_level
             if level is not None:
@@ -377,6 +405,10 @@ class Center:
         self.volume_widgets = None
         if level is not None:
             top.pack_start(self.volume_row(level), False, False, 0)
+        lit = self.brightness_level if self.brightness_wanted() else None
+        self.brightness_scale = None
+        if lit is not None:
+            top.pack_start(self.brightness_row(lit), False, False, 0)
         buttons = self.buttons_row()
         if buttons is not None:
             top.pack_start(buttons, False, False, 0)
@@ -506,6 +538,41 @@ class Center:
         row.pack_start(scale, True, True, 0)
         self.volume_widgets = (mute, scale)
         return row
+
+    def brightness_row(self, level):
+        """The backlight slider (center.brightness, when brightnessctl finds a backlight)."""
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        row.get_style_context().add_class('center-card')
+        row.get_style_context().add_class('center-brightness')
+        icon = Gtk.Image.new_from_icon_name('display-brightness-symbolic', Gtk.IconSize.BUTTON)
+        icon.set_tooltip_text('brightness')
+        icon.set_margin_start(6)
+        icon.set_margin_end(6)
+        row.pack_start(icon, False, False, 0)
+        scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, brightness.LOWEST, 100, 1)
+        scale.set_value(max(brightness.LOWEST, min(100, level['brightness'])))
+        scale.set_digits(0)
+        scale.set_value_pos(Gtk.PositionType.RIGHT)
+        scale.connect('format-value', lambda _s, value: f'{int(value)}%')
+        scale.connect('value-changed', self.on_brightness)
+        scale.connect('button-press-event', self.on_drag, True)
+        scale.connect('button-release-event', self.on_drag, False)
+        row.pack_start(scale, True, True, 0)
+        self.brightness_scale = scale
+        return row
+
+    def on_brightness(self, scale):
+        # debounced like the volume: brightnessctl runs once the drag pauses
+        if self.brightness_timer is not None:
+            GLib.source_remove(self.brightness_timer)
+        self.brightness_timer = GLib.timeout_add(VOLUME_DELAY, self.apply_brightness, scale.get_value())
+
+    def apply_brightness(self, value):
+        self.brightness_timer = None
+        brightness.set_brightness(value)
+        if self.brightness_level is not None:
+            self.brightness_level = {'brightness': round(value)}
+        return False
 
     def set_mute_icon(self, mute):
         mute.set_image(Gtk.Image.new_from_icon_name(

@@ -1,4 +1,4 @@
-.TH NOTIFYD 1 2026-12-04 "notifyd 0.58.0" "User Commands"
+.TH NOTIFYD 1 2026-12-04 "notifyd 0.59.0" "User Commands"
 .SH NAME
 notifyd \- desktop notification daemon for X11 with rules, presets and a colorful log
 .SH SYNOPSIS
@@ -309,7 +309,8 @@ Remove a notification from the history, or clear it.
 .BR center " [\fBtoggle\fR|\fBshow\fR|\fBhide\fR]"
 The notification center: a full\-height panel with a do\-not\-disturb toggle, a mode picker
 (normal and the modes rules match on), a clear button, what a media player plays (MPRIS, with
-previous, play/pause and next), the volume and mute of the default output (pactl), the open
+previous, play/pause and next), the volume and mute of the default output (pactl), the screen
+brightness (brightnessctl, when there is a backlight), the open
 notifications and the history (click one to show it again, \(mu to forget it).
 SIGUSR1 toggles it too, as it did deadd's.
 While it is open it takes the keyboard:
@@ -618,7 +619,7 @@ urgency, progress, hints or skip),
 (how long it may take, default 500ms; then it shows unchanged),
 .B idle\-threshold
 (no expiry while the user is away that long),
-.BR center.width / side / hide\-on\-leave / mpris / volume ,
+.BR center.width / side / hide\-on\-leave / mpris / volume / brightness ,
 .BR center.modes / cards / keyboard / remote\-art / toggle\-key ,
 .B center.mpris\-ignore
 (player names the now-playing row passes over),

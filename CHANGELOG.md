@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.59.0] - 2026-12-04
+
+### Added
+
+- A brightness slider in the notification center, under the volume, for the screen backlight
+  (`center.brightness`, on by default). It shows only when `brightnessctl` finds a backlight, so
+  desktops never see it, and never goes below 1%.
+
 ## [0.58.0] - 2026-12-04
 
 ### Added
