@@ -965,6 +965,28 @@ def test_replace_keeps_the_old_daemons_last_history(bus, daemon):
     assert sorted(summaries) == ['closed before', 'open one', 'open two']   # its shutdown's entries too
 
 
+def test_replace_waits_for_the_old_daemon_to_save_everything(bus, daemon):
+    # many open notifications make the old daemon's shutdown write long enough that a new daemon reading
+    # history as soon as it owns the name (before the old one is gone) misses some of them
+    from gi.repository import Gio, GLib
+    count = 300
+    old = daemon(f'history: {{size: {count + 10}}}', '--renderer', 'none')
+    connection = Gio.DBusConnection.new_for_address_sync(
+        bus['DBUS_SESSION_BUS_ADDRESS'],
+        Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION, None, None)
+    for i in range(count):
+        connection.call_sync('org.freedesktop.Notifications', '/org/freedesktop/Notifications',
+                             'org.freedesktop.Notifications', 'Notify',
+                             GLib.Variant('(susssasa{sv}i)', ('t', 0, '', f'open {i}', 'x' * 400, [], {}, 0)),
+                             GLib.VariantType('(u)'), Gio.DBusCallFlags.NONE, 5000, None)
+    connection.close_sync(None)
+    daemon(f'history: {{size: {count + 10}}}', '--renderer', 'none', '--replace')
+    assert old.wait(10) == 0
+    entries = json.loads(run(bus, 'ctl', 'history', '-n', '0', '--json').stdout)
+    assert len(entries) == count, len(entries)
+    assert run(bus, 'send', '-p', 'after').stdout.strip() == str(count + 1)   # ids go on from all of them
+
+
 def test_ctl_usage_errors_exit_2_and_unknown_ids_1(bus, daemon):
     daemon('', '--renderer', 'none')
     for argv in (['close'], ['close', '5', '--app', 'x'], ['mode', '--for', '1h'], ['pause', '--for', '10'],

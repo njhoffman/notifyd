@@ -152,6 +152,7 @@ class Server:
         self.control = control
         self.log = log
         self.registrations = []
+        self.pending = []      # calls that came before the manager read its saved history and state
         manager.on_closed = self.emit_closed
         manager.on_action = self.emit_action
         manager.on_reply = self.emit_reply
@@ -245,6 +246,11 @@ class Server:
 
     # -- calls ----------------------------------------------------------
     def on_call(self, connection, sender, path, iface, method, params, invocation):
+        if not self.manager.loaded:
+            # the daemon owns the names but waits for one it replaced to save and go (--replace): ids and
+            # history must come from what that one left, so these are answered once it has loaded
+            self.pending.append((connection, sender, path, iface, method, params, invocation))
+            return
         try:
             result = self.dispatch(iface, method, params, sender)
         except Exception as exc:  # a bad call must not take the daemon down
@@ -252,6 +258,12 @@ class Server:
             invocation.return_dbus_error(f'{CONTROL_IFACE}.Error', str(exc))
             return
         invocation.return_value(result)
+
+    def flush(self):
+        """Answer the calls that waited for the saved history and state."""
+        pending, self.pending = self.pending, []
+        for call in pending:
+            self.on_call(*call)
 
     def dispatch(self, iface, method, params, sender=None):
         m = self.manager
@@ -345,6 +357,16 @@ def parent_pid(pid):
     except (OSError, ValueError):
         pass
     return 0
+
+
+def name_owner(connection, name):
+    """The unique bus name that owns NAME now, or None."""
+    try:
+        return connection.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus',
+                                    'GetNameOwner', GLib.Variant('(s)', (name,)), GLib.VariantType('(s)'),
+                                    Gio.DBusCallFlags.NONE, 1000, None).unpack()[0]
+    except GLib.Error:
+        return None
 
 
 def owner_description(connection, name):

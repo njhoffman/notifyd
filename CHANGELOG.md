@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.55.4] - 2026-12-04
+
+### Fixed
+
+- `notifyd daemon --replace` could lose the replaced daemon's history and state (pause, mode, held
+  notifications): it read them as soon as it owned the bus name, while the old daemon was still
+  writing them on its way out, so with many open notifications nearly all of their history entries
+  were gone. It now waits for the old daemon to exit (at most 3 s) before reading, and answers calls
+  that arrive meanwhile once it has.
+
 ## [0.55.3] - 2026-12-04
 
 ### Fixed

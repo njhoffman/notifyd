@@ -17,7 +17,7 @@ from notifyd.effects import Filter, LockState, Runner, SoundPlayer, XIdle
 from notifyd.history import default_path as history_default_path
 from notifyd.log import EventLog
 from notifyd.manager import GLibScheduler, Manager
-from notifyd.server import BUS_NAME, CONTROL_NAME, Server, owner_description
+from notifyd.server import BUS_NAME, CONTROL_NAME, Server, name_owner, owner_description
 
 # What `notifyd ctl preview` shows: one of each kind a preset has to handle
 SAMPLES = [
@@ -48,6 +48,7 @@ def set_process_name(name='notifyd'):
 # what previews override: shown long enough to look at, never skipped, and no side effects (rule
 # commands, buttons, sounds) or history entries from samples that happen to match the user's rules
 LOCK_POLL = 2   # seconds between screen-lock checks (lock.pause)
+REPLACE_WAIT = 3000   # ms --replace waits at most for the replaced daemon to save and exit
 RELOAD_SETTLE_MS = 300   # quiet time after a config file event before reloading (one reload per save)
 PREVIEW_EXTRA = {'timeout': 15000, 'skip': False, 'run': None, 'filter': None, 'sound': False, 'buttons': [],
                  'history': {'keep': False}}
@@ -137,14 +138,14 @@ class Daemon:
         if self.replace:
             flags |= Gio.BusNameOwnerFlags.REPLACE
 
+        # the bus hands a replaced daemon's name over at once and only then tells it: it saves its history
+        # and state on the way out, so those are read once its connection is gone
+        previous = name_owner(connection, name) if self.replace and name == BUS_NAME else None
+
         def acquired(_conn, owned):
             self.acquired.add(owned)
             if owned == BUS_NAME:
-                # only now: a daemon this one replaced has saved its history and state by the time it lets go
-                self.manager.load_saved()
-                self.manager.start()               # a timed pause that ran out meanwhile shows its held ones now
-                preset = self.manager.config.settings['preset']
-                self.log.info(f'notifyd {__version__} owns {BUS_NAME}; preset {preset}, renderer {self.renderer_name}')
+                self.after_exit(connection, previous, self.started)
 
         def lost(_conn, lost_name):
             if lost_name in self.acquired:
@@ -156,6 +157,46 @@ class Daemon:
                 self.exit_code = 1
             self.loop.quit()
         return Gio.bus_own_name_on_connection(connection, name, flags, acquired, lost)
+
+    def started(self):
+        self.manager.load_saved()
+        self.manager.start()                       # a timed pause that ran out meanwhile shows its held ones now
+        self.server.flush()
+        preset = self.manager.config.settings['preset']
+        self.log.info(f'notifyd {__version__} owns {BUS_NAME}; preset {preset}, renderer {self.renderer_name}')
+
+    def after_exit(self, connection, unique, then):
+        """Call THEN once the bus connection UNIQUE (a replaced daemon) is gone, or REPLACE_WAIT ms on."""
+        if not unique or unique == connection.get_unique_name():
+            then()
+            return
+        state = {}
+
+        def done(*_args):
+            if state.pop('waiting', None) is None:
+                return False
+            connection.signal_unsubscribe(state['subscription'])
+            if state['timer'] is not None:
+                GLib.source_remove(state['timer'])
+            then()
+            return False
+
+        def on_owner_changed(_conn, _sender, _path, _iface, _member, params):
+            if not params.unpack()[2]:                # its new owner is none: it has disconnected
+                done()
+
+        def give_up():
+            state['timer'] = None
+            self.log.warn(f'the replaced daemon ({unique}) has not exited after {REPLACE_WAIT} ms; '
+                          'reading history and state now')
+            return done()
+        state['waiting'] = True
+        state['subscription'] = connection.signal_subscribe(
+            'org.freedesktop.DBus', 'org.freedesktop.DBus', 'NameOwnerChanged', '/org/freedesktop/DBus', unique,
+            Gio.DBusSignalFlags.NONE, on_owner_changed)
+        state['timer'] = GLib.timeout_add(REPLACE_WAIT, give_up)
+        if name_owner(connection, unique) is None:   # gone before the subscription was in place
+            done()
 
     def watch_config(self):
         """Reload when the config file or one of the user's preset files changes, so styles can be

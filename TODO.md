@@ -21,7 +21,7 @@ Reviewed: 2026-12-04
       toplevel and connect its `leave-notify-event` to `on_leave` (the INFERIOR filter and
       `pointer_inside` already drop the leaves that are not real). Test with real pointer motion
       (xdotool), since the synthetic-crossing test in test_gtk_features.py cannot catch it.
-- [ ] **`--replace` still loses the old daemon's last history and state.** (p2) [bug] daemon.py:140-145
+- [x] **`--replace` still loses the old daemon's last history and state.** (p2) [bug] daemon.py:140-145
       loads saved history and state in the `acquired(BUS_NAME)` callback on the belief that the
       old daemon has saved by then; with REPLACE the bus hands the name over at once and only then
       sends the old one NameLost, so its shutdown writes race the new daemon's read.
