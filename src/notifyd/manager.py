@@ -352,7 +352,7 @@ class Manager:
     def _replace_target(self, n):
         """The id N replaces: its replaces_id, the same app and stack tag, its group-by group or an identical
         one (stack-duplicates), open or still in its filter; else 0. The last two and rate-limit pass over a
-        snoozed one: a new message must not vanish into it."""
+        snoozed one (a new message must not vanish into it) and over a critical one when N is not."""
         if n.replaces_id and (n.replaces_id in self.active or n.replaces_id in self.filtering):
             return n.replaces_id
         others = self._open_and_filtering()
@@ -361,7 +361,8 @@ class Manager:
             for nid, other in others:
                 if other.app == n.app and other.stack_tag == tag:
                     return nid
-        others = [(nid, other) for nid, other in others if nid not in self.snoozed]
+        others = [(nid, other) for nid, other in others if nid not in self.snoozed
+                  and not (other.urgency >= 2 and n.urgency < 2)]
         group = n.settings.get('group-by') or []
         if group:
             key = [getattr(n, field) for field in group]

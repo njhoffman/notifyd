@@ -16,6 +16,8 @@ All notable changes to this project are documented here. The format follows
   middle of a character) no longer gets an error instead of its popup, nor stops `lock.pause`.
 - A command started by a button, a click or a rule's `run` is no longer killed after 10 minutes, which
   closed applications opened that way.
+- With `group-by` or `rate-limit`, a critical notification is no longer replaced by a lesser one from
+  the same app: that one gets a card of its own.
 
 ## [0.63.2] - 2026-12-09
 

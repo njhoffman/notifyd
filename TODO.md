@@ -38,7 +38,7 @@ Reviewed: 2026-12-09
 - [x] **Commands started from a popup are killed after 10 minutes.** (p2) [bug] (added 2026-12-09) (done 2026-12-09 20:13) `Runner` (effects.py) kills what
       it started once `communicate(timeout=600)` runs out, so a button, click or `run:` that opens an app (a browser, mpv)
       closes it ten minutes later. Undocumented. Leave it running; stop reading its stderr instead.
-- [~] **A critical notification can be replaced by a lesser one.** (p2) [bug] (added 2026-12-09) Under `group-by` or a flood card, a
+- [x] **A critical notification can be replaced by a lesser one.** (p2) [bug] (added 2026-12-09) (done 2026-12-09 20:14) Under `group-by` or a flood card, a
       low-urgency message from the same app takes the critical one's place and its 8 s timeout. `group-by` keeps no
       history entry either.
       - Reproduced. Proposed: grouping never replaces a critical card with one of lower urgency.

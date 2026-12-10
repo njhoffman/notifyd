@@ -1719,3 +1719,25 @@ def test_a_snoozed_one_that_turns_critical_shows(make_manager):
     m.set_locked(True)
     m.notify('disk', replaces_id=again, summary='full', hints={'urgency': 2})
     assert again in m.held_back and m.snoozed == {}                   # the lock holds critical ones too
+
+
+def test_a_lesser_one_does_not_replace_a_critical_one_by_group(make_manager):
+    m, *_ = make_manager('group-by: [app]\ntimeout: never\n')
+    disk = m.notify('c', summary='disk failing', hints={'urgency': 2})
+    low = m.notify('c', summary='fyi', hints={'urgency': 0})
+    assert low != disk and m.active[disk].summary == 'disk failing'
+    assert m.notify('c', summary='fyi 2') == low                      # the lesser ones still group
+    assert m.notify('c', summary='disk dead', hints={'urgency': 2}) == disk
+    tagged = m.notify('d', summary='full', hints={'urgency': 2, 'x-dunst-stack-tag': 'disk'})
+    assert m.notify('d', summary='ok', hints={'x-dunst-stack-tag': 'disk'}) == tagged   # the sender's own update
+
+
+def test_a_lesser_one_does_not_replace_a_critical_flood_card(make_manager):
+    m, *_ = make_manager('rate-limit: {count: 1, per: 10s}\ntimeout: never\n')
+    m.notify('c', summary='1')
+    flood = m.notify('c', summary='disk failing', hints={'urgency': 2})
+    low = [m.notify('c', summary=f'fyi {i}', hints={'urgency': i % 2}) for i in range(4)]
+    assert set(low) == {low[0]} and low[0] != flood                   # one other card for all of them
+    assert m.active[flood].summary == 'disk failing' and m.active[low[0]].duplicates == 4
+    assert m.notify('c', summary='disk dead', hints={'urgency': 2}) == flood
+    assert len(m.displayed) == 3
