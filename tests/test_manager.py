@@ -1687,3 +1687,35 @@ def test_a_cancelled_timed_pause_stays_cancelled(make_manager):
     m.pause(True)
     scheduler.advance(600 * 1000)
     assert m.paused
+
+
+@pytest.mark.parametrize('config', ['group-by: [app]', 'rate-limit: {count: 1, per: 10s}', 'stack-duplicates: true'])
+def test_a_snoozed_one_does_not_swallow_new_ones(make_manager, config):
+    m, scheduler, *_ = make_manager(config + '\ntimeout: never\n')
+    m.notify('chat', summary='same')
+    snoozed = m.notify('chat', summary='same')                       # with rate-limit: the flood card
+    m.snooze(snoozed, 3600)
+    new = m.notify('chat', summary='same')
+    assert new != snoozed and new in m.displayed and list(m.snoozed) == [snoozed]
+    scheduler.advance(3601 * 1000)
+    assert {new, snoozed} <= set(m.displayed)
+
+
+def test_a_snoozed_one_that_turns_critical_shows(make_manager):
+    m, *_ = make_manager('timeout: never')
+    nid = m.notify('disk', summary='80% full', hints={'x-dunst-stack-tag': 'disk'})
+    m.snooze(nid, 3600)
+    m.notify('disk', summary='90% full', hints={'x-dunst-stack-tag': 'disk'})
+    assert nid in m.snoozed                                           # its own update: still hidden
+    m.pause(True)                                                     # a pause lets critical ones through
+    m.notify('disk', summary='full', hints={'x-dunst-stack-tag': 'disk', 'urgency': 2})
+    assert nid in m.displayed and m.snoozed == {}
+    m.snooze(nid, 3600)                                               # snoozed while critical: it was seen
+    m.notify('disk', summary='still full', hints={'x-dunst-stack-tag': 'disk', 'urgency': 2})
+    assert nid in m.snoozed
+    m.close(nid)
+    again = m.notify('disk', summary='ok')
+    m.snooze(again, 3600)
+    m.set_locked(True)
+    m.notify('disk', replaces_id=again, summary='full', hints={'urgency': 2})
+    assert again in m.held_back and m.snoozed == {}                   # the lock holds critical ones too

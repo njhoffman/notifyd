@@ -16,29 +16,29 @@ Reviewed: 2026-12-09
       timer, and GLib's clock stops while the laptop sleeps: a 22:00-07:00 pause with the lid shut for 8 h ends at 15:00.
       - manager.py `_time_pause`, `_time_mode`, `_park`; `_check_schedule` already avoids it by looking again every minute.
       - Fix: keep the wall-clock end and wake at most a minute ahead, as the schedule does. Read in code, not yet tried.
-- [~] **A snoozed card swallows its app's new messages.** (p1) [bug] (added 2026-12-09) With `group-by`, `stack-duplicates` or
+- [x] **A snoozed card swallows its app's new messages.** (p1) [bug] (added 2026-12-09) (done 2026-12-09 20:13) With `group-by`, `stack-duplicates` or
       `rate-limit`, a new notification joins the snoozed one and stays hidden until it wakes, critical ones too.
       - Reproduced: `group-by: [app]`, snooze for an hour, then a critical one from that app: nothing on screen.
       - `_replace_target` and `_flood_target` (manager.py) should pass over snoozed ids for those three (a `replaces_id` or
         stack tag may still update one), and `_replace` should wake one that turns critical, as it does a held one.
-- [ ] **Config sections of the wrong type pass `check` and lose every notification.** (p2) [bug] (added 2026-12-09) `image: 50`,
+- [~] **Config sections of the wrong type pass `check` and lose every notification.** (p2) [bug] (added 2026-12-09) `image: 50`,
       `icon: 25`, `position: top-right`, an empty `position:`, `fade: 100`, `title: 2`, `body: 3`, `style: red` and
       `style: {classes: {accent: red}}` load without a warning, then each popup fails to draw or `Notify` fails.
       - Also in rules. `normalize` (config.py) skips what is not a mapping; it should be a ConfigError.
       - Same family: `center.brightness` is missing from BOOL_KEYS; `group-by: 5` and `timeout: .inf` raise a traceback, not
         a ConfigError; `snooze-default: never` loads but then every plain snooze fails; a timeout over 49 days overflows
         GLib's timer.
-- [ ] **Misspelled keys inside a section are ignored silently.** (p2) [bug] (added 2026-12-09) `position: {anchr: ...}` or
+- [~] **Misspelled keys inside a section are ignored silently.** (p2) [bug] (added 2026-12-09) `position: {anchr: ...}` or
       `center: {hide_on_leave: false}` gets no warning from `notifyd check`: only top-level and rule keys are checked.
       Warn on keys not in DEFAULTS' sections (`style` stays free-form).
-- [ ] **A process name that is not UTF-8 breaks `Notify` and screen-lock pausing.** (p2) [bug] (added 2026-12-09) The kernel cuts
+- [~] **A process name that is not UTF-8 breaks `Notify` and screen-lock pausing.** (p2) [bug] (added 2026-12-09) The kernel cuts
       names at 15 bytes, which can split a character; `process_name` (server.py) and `locker_running` (effects.py) catch only
       OSError. The sender gets a D-Bus error and its popup never shows; any such process stops the `lock.pause` poll.
       - Reproduced both. Fix: decode with `errors='replace'`.
-- [ ] **Commands started from a popup are killed after 10 minutes.** (p2) [bug] (added 2026-12-09) `Runner` (effects.py) kills what
+- [~] **Commands started from a popup are killed after 10 minutes.** (p2) [bug] (added 2026-12-09) `Runner` (effects.py) kills what
       it started once `communicate(timeout=600)` runs out, so a button, click or `run:` that opens an app (a browser, mpv)
       closes it ten minutes later. Undocumented. Leave it running; stop reading its stderr instead.
-- [ ] **A critical notification can be replaced by a lesser one.** (p2) [bug] (added 2026-12-09) Under `group-by` or a flood card, a
+- [~] **A critical notification can be replaced by a lesser one.** (p2) [bug] (added 2026-12-09) Under `group-by` or a flood card, a
       low-urgency message from the same app takes the critical one's place and its 8 s timeout. `group-by` keeps no
       history entry either.
       - Reproduced. Proposed: grouping never replaces a critical card with one of lower urgency.

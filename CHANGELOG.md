@@ -10,6 +10,8 @@ All notable changes to this project are documented here. The format follows
 
 - A timed pause, a timed mode and a snooze end on time after the machine slept; they ended late by as
   long as it had been asleep.
+- A snoozed notification no longer swallows new ones from its app (with `group-by`, `rate-limit` or
+  repeats of the same message): they show as usual. An update that turns it critical shows at once.
 
 ## [0.63.2] - 2026-12-09
 

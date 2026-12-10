@@ -351,7 +351,8 @@ class Manager:
 
     def _replace_target(self, n):
         """The id N replaces: its replaces_id, the same app and stack tag, its group-by group or an identical
-        one (stack-duplicates), open or still in its filter; else 0."""
+        one (stack-duplicates), open or still in its filter; else 0. The last two and rate-limit pass over a
+        snoozed one: a new message must not vanish into it."""
         if n.replaces_id and (n.replaces_id in self.active or n.replaces_id in self.filtering):
             return n.replaces_id
         others = self._open_and_filtering()
@@ -360,6 +361,7 @@ class Manager:
             for nid, other in others:
                 if other.app == n.app and other.stack_tag == tag:
                     return nid
+        others = [(nid, other) for nid, other in others if nid not in self.snoozed]
         group = n.settings.get('group-by') or []
         if group:
             key = [getattr(n, field) for field in group]
@@ -413,6 +415,9 @@ class Manager:
         # held back or deferred: an update that turns critical shows now, as a new critical one would (the
         # lock holds critical ones too); one still held is saved with its new text
         if n.id in self.snoozed:                  # it stays hidden until its time, with the new text
+            if n.urgency >= 2 and old.urgency < 2:    # unless it turned critical
+                self._unpark(n.id)
+                self._hold_or_place(n)
             self._save_state()
         elif n.id in self.held_back:
             if n.urgency >= 2 and not self.locked:
@@ -1017,12 +1022,16 @@ class Manager:
         n = self.active.get(nid)
         if n is None:
             return
+        self._hold_or_place(n)
+        self._save_state()
+
+    def _hold_or_place(self, n):
+        """N, open but nowhere yet, as a new arrival: held back while paused or locked, else placed."""
         if self.locked or (self.paused and n.urgency < 2):
-            self.held_back.append(nid)
+            self.held_back.append(n.id)
             self.log.emit('queued', n, reason='locked' if self.locked else 'paused')
         else:
             self._place(n)
-        self._save_state()
 
     def _restore_snoozed(self, records):
         """Snoozed ones from the state file: hidden again until their time (new ids, as held ones get)."""
