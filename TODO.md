@@ -12,11 +12,11 @@ Reviewed: 2026-12-09
 
 ## 28. Review of 0.56-0.63: bugs
 
-- [ ] **Timed pauses, modes and snoozes run late after a suspend.** (p1) [bug] (added 2026-12-09) Each is one long GLib
+- [x] **Timed pauses, modes and snoozes run late after a suspend.** (p1) [bug] (added 2026-12-09) (done 2026-12-09 20:13) Each is one long GLib
       timer, and GLib's clock stops while the laptop sleeps: a 22:00-07:00 pause with the lid shut for 8 h ends at 15:00.
       - manager.py `_time_pause`, `_time_mode`, `_park`; `_check_schedule` already avoids it by looking again every minute.
       - Fix: keep the wall-clock end and wake at most a minute ahead, as the schedule does. Read in code, not yet tried.
-- [ ] **A snoozed card swallows its app's new messages.** (p1) [bug] (added 2026-12-09) With `group-by`, `stack-duplicates` or
+- [~] **A snoozed card swallows its app's new messages.** (p1) [bug] (added 2026-12-09) With `group-by`, `stack-duplicates` or
       `rate-limit`, a new notification joins the snoozed one and stays hidden until it wakes, critical ones too.
       - Reproduced: `group-by: [app]`, snooze for an hour, then a critical one from that app: nothing on screen.
       - `_replace_target` and `_flood_target` (manager.py) should pass over snoozed ids for those three (a `replaces_id` or

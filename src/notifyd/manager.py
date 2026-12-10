@@ -45,6 +45,7 @@ SNOOZE_ACTION = 'notifyd-snooze-'   # + seconds: a snooze-buttons button (notify
 REINHIBIT_WAIT = 10_000   # ms after a restart for `ctl inhibit` clients to register again
 MAX_TIMED = 30 * 86400   # s: the longest timed pause or mode (GLib timers end at about 49 days)
 MIN_RESUME_MS = 1000   # a notification left by the pointer stays at least this long
+WALL_CHECK_MS = 60_000   # a wall-clock timer looks at the clock this often (a suspend moves it on)
 IDLE_RECHECK_MS = 2000  # while the user is idle, expiry is asked again this often
 
 
@@ -66,6 +67,33 @@ class GLibScheduler:
         source = self.GLib.main_context_default().find_source_by_id(handle)
         if source and not source.is_destroyed():
             source.destroy()
+
+
+class WallTimer:
+    """Calls FN at UNTIL (wall-clock time). GLib's timers stop while the machine sleeps, so one long timer
+    would fire that much late: this looks at the clock again at least every WALL_CHECK_MS. It also fires
+    once the time there was to wait has run, so a clock set back does not put the end off."""
+
+    def __init__(self, scheduler, until, fn):
+        self.scheduler, self.until, self.fn = scheduler, until, fn
+        self.deadline = scheduler.now() + max(until - time.time(), 0) * 1000
+        self._wait()
+
+    def _wait(self):
+        left = min((self.until - time.time()) * 1000, self.deadline - self.scheduler.now())
+        self.handle = self.scheduler.call_later(min(max(left, 0), WALL_CHECK_MS), self._check)
+
+    def _check(self):
+        self.handle = None
+        if time.time() >= self.until or self.scheduler.now() >= self.deadline:
+            self.fn()
+        else:
+            self._wait()
+
+    def cancel(self):
+        if self.handle is not None:
+            self.scheduler.cancel(self.handle)
+            self.handle = None
 
 
 class NullRenderer:
@@ -125,7 +153,7 @@ class Manager:
         self.schedule_opened = {}   # schedule window key -> when its latest opening started its pause or mode
         self.schedule_timer = None
         self.arrivals = {}          # app -> when its recent new cards came (scheduler ms), for rate-limit
-        self.snoozed = {}           # id -> (timer handle, wall-clock time it shows again): hidden, still open
+        self.snoozed = {}           # id -> (WallTimer, wall-clock time it shows again): hidden, still open
         self.snooze_restore = None  # while load restores snoozed ones: when the one being restored wakes
         self.inhibitors = {}        # cookie -> (reason, owner): ctl inhibit holding notifications back
         self.inhibit_paused = False # the pause is theirs: it ends with the last of them
@@ -924,7 +952,10 @@ class Manager:
     def _cancel_timer_handle(self, name):
         handle = getattr(self, name)
         if handle is not None:
-            self.scheduler.cancel(handle)
+            if isinstance(handle, WallTimer):
+                handle.cancel()
+            else:
+                self.scheduler.cancel(handle)
             setattr(self, name, None)
 
     def _cancel_pause_timer(self):
@@ -932,7 +963,7 @@ class Manager:
         self.pause_until = None
 
     def _time_pause(self, until):
-        self.pause_timer = self.scheduler.call_later(max(until - time.time(), 0) * 1000, self._pause_over)
+        self.pause_timer = WallTimer(self.scheduler, until, self._pause_over)
         self.pause_until = until
 
     def _pause_over(self):
@@ -971,14 +1002,13 @@ class Manager:
         return True
 
     def _park(self, n, until):
-        handle = self.scheduler.call_later(max(until - time.time(), 0) * 1000, lambda: self._wake(n.id))
-        self.snoozed[n.id] = (handle, until)
+        self.snoozed[n.id] = (WallTimer(self.scheduler, until, lambda: self._wake(n.id)), until)
         self._save_state()
 
     def _unpark(self, nid):
         entry = self.snoozed.pop(nid, None)
         if entry is not None:
-            self.scheduler.cancel(entry[0])
+            entry[0].cancel()
 
     def _wake(self, nid):
         """NID's snooze is over: it comes back as a new arrival would (held back while paused)."""
@@ -1050,7 +1080,7 @@ class Manager:
             self.pause(False)
 
     def _time_mode(self, until, after):
-        self.mode_timer = self.scheduler.call_later(max(until - time.time(), 0) * 1000, self._mode_over)
+        self.mode_timer = WallTimer(self.scheduler, until, self._mode_over)
         self.mode_until, self.mode_after = until, after
 
     def _mode_over(self):

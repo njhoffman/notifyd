@@ -1651,3 +1651,39 @@ def test_rate_limit_in_a_rule_and_its_checks():
                 'rate-limit: {count: 2, per: 0}', 'rate-limit: {count: true, per: 1s}'):
         with pytest.raises(ConfigError, match='rate-limit'):
             load_config(text=bad)
+
+
+def test_timed_pause_mode_and_snooze_end_on_time_after_a_suspend(make_manager, monkeypatch):
+    """GLib's timers stand still while the machine sleeps; the wall clock does not."""
+    m, scheduler, *_ = make_manager()
+    asleep = [0.0]
+    real = time.time
+    monkeypatch.setattr('notifyd.manager.time.time', lambda: real() + asleep[0] + scheduler.time / 1000)
+    nid = m.notify('a', summary='one')
+    m.snooze(nid, 3600)
+    m.set_mode('focus', 2 * 3600)
+    m.pause(True, 9 * 3600)
+    asleep[0] = 3 * 3600                                             # 3 hours with the lid shut
+    scheduler.advance(60 * 1000)
+    assert m.snoozed == {} and nid in m.held_back and m.mode == 'normal' and m.paused
+    asleep[0] = 9 * 3600
+    scheduler.advance(60 * 1000)
+    assert not m.paused and nid in m.displayed
+
+
+def test_a_clock_set_back_does_not_put_off_the_end_of_a_pause(make_manager, monkeypatch):
+    m, scheduler, *_ = make_manager()
+    m.pause(True, 600)
+    real = time.time
+    monkeypatch.setattr('notifyd.manager.time.time', lambda: real() - 86400)
+    scheduler.advance(601 * 1000)
+    assert not m.paused
+
+
+def test_a_cancelled_timed_pause_stays_cancelled(make_manager):
+    m, scheduler, *_ = make_manager()
+    m.pause(True, 600)
+    scheduler.advance(300 * 1000)                                    # its timer has been set again by now
+    m.pause(True)
+    scheduler.advance(600 * 1000)
+    assert m.paused

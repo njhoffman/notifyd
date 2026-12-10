@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A timed pause, a timed mode and a snooze end on time after the machine slept; they ended late by as
+  long as it had been asleep.
+
 ## [0.63.2] - 2026-12-09
 
 ### Fixed
