@@ -26,6 +26,7 @@ notifyd = ["presets/*.yaml"]
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+markers = ["xdist_group(name): in a parallel run, tests that share a process (and its fixtures)"]
 # PyGObject's own deprecations (its asyncio loop policy, GLib.unix_signal_add_full in its overrides),
 # raised whenever a test runs the main loop; filtered so a warning from notifyd itself stands out
 filterwarnings = [

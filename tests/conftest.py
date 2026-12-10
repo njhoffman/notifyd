@@ -11,6 +11,7 @@ import pytest
 
 os.environ.setdefault('GIO_USE_VFS', 'local')   # no gvfs daemon for file monitors in tests
 
+from fakes import FakeScheduler, RecordingRenderer
 from notifyd.config import load_config
 from notifyd.log import EventLog
 from notifyd.manager import Manager
@@ -19,53 +20,36 @@ from notifyd.manager import Manager
 # name, so one on the real cache would delete the user's
 os.environ['XDG_CACHE_HOME'] = tempfile.mkdtemp(prefix='notifyd-tests-cache.')
 atexit.register(shutil.rmtree, os.environ['XDG_CACHE_HOME'], ignore_errors=True)
+# and has no fonts, icons or themes of the user's: with thousands of fonts, the first popup of each process
+# takes seconds to draw
+os.environ['XDG_DATA_HOME'] = os.path.join(os.environ['XDG_CACHE_HOME'], 'data')
 
 
-class FakeScheduler:
-    """Timers on a clock the test moves with advance(ms)."""
-
-    def __init__(self):
-        self.time = 0
-        self.timers = {}
-        self.next = 1
-
-    def now(self):
-        return self.time
-
-    def call_later(self, ms, fn):
-        handle = self.next
-        self.next += 1
-        self.timers[handle] = (self.time + ms, fn)
-        return handle
-
-    def cancel(self, handle):
-        self.timers.pop(handle, None)
-
-    def advance(self, ms):
-        end = self.time + ms
-        while True:
-            due = [(when, handle) for handle, (when, _fn) in self.timers.items() if when <= end]
-            if not due:
-                break
-            when, handle = min(due)
-            self.time = when
-            _when, fn = self.timers.pop(handle)
-            fn()
-        self.time = end
+# the files whose tests take seconds: they start first, so a parallel run (just test) does not end on them
+SLOW_FILES = ('test_demo', 'test_daemon', 'test_preview', 'test_center', 'test_gtk_features')
 
 
-class RecordingRenderer:
-    def __init__(self):
-        self.calls = []
+def pytest_collection_modifyitems(items):
+    items.sort(key=lambda item: item.path.stem not in SLOW_FILES)
 
-    def show(self, n):
-        self.calls.append(('show', n.id))
 
-    def update(self, n):
-        self.calls.append(('update', n.id))
+_counted = []
 
-    def close(self, nid):
-        self.calls.append(('close', nid))
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_xdist_node_collection_finished(node, ids):
+    """Under pytest-xdist: say how many tests there are the way a plain run does (test-progress reads it)."""
+    if not _counted:
+        _counted.append(True)
+        terminal = node.config.pluginmanager.get_plugin('terminalreporter')
+        terminal.write_line(f'collected {len(ids)} items')
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_runtest_logreport(report):
+    """And print each result as a plain run does: not `[gw3] [ 5%] PASSED name`, but `name PASSED`."""
+    if hasattr(report, 'node'):
+        del report.node
 
 
 @contextlib.contextmanager

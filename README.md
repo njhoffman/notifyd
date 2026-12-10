@@ -69,6 +69,6 @@ display); `just demo --step` waits for Enter between sections, `--section NAME` 
 
 ## Development
 
-`just test` (pytest; the daemon tests start their own D-Bus and Xvfb), `just lint` (ruff),
+`just test` (pytest, in parallel after `just test-setup`; the daemon tests start their own D-Bus and Xvfb), `just lint` (ruff),
 `just run` (the daemon from the checkout). `docs/research.md` surveys other daemons,
 `docs/design.md` has the architecture, `TODO.md` the open work.

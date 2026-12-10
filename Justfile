@@ -3,13 +3,23 @@ default:
 
 # run the test suite (pytest; the daemon tests start a private D-Bus and Xvfb), through test-progress
 # when it is installed (per-test progress, kept runs; TEST_PROGRESS_NOTIFY=1 adds a notification
-# with a progress bar), else pytest alone
+# with a progress bar), else pytest alone; on all cores once `just test-setup` has been run
 test *ARGS:
     #!/usr/bin/env sh
-    if command -v test-progress >/dev/null 2>&1; then
-        exec test-progress run -- python3 -m pytest -v {{ ARGS }}
+    python=python3
+    if [ -x .venv/bin/python ] && .venv/bin/python -c 'import xdist' 2>/dev/null; then
+        python=.venv/bin/python
+        set -- -n auto --dist loadgroup
     fi
-    exec python3 -m pytest -q {{ ARGS }}
+    if command -v test-progress >/dev/null 2>&1; then
+        exec test-progress run -- "$python" -m pytest -v "$@" {{ ARGS }}
+    fi
+    exec "$python" -m pytest -q "$@" {{ ARGS }}
+
+# a .venv with pytest-xdist (and the system's PyGObject), so `just test` runs the tests in parallel
+test-setup:
+    python3 -m venv --system-site-packages .venv
+    .venv/bin/python -m pip install --quiet 'pytest-xdist>=3.6'
 
 # lint with ruff
 lint:

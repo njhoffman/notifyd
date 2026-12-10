@@ -443,7 +443,7 @@ from notifyd.log import EventLog
 from notifyd.manager import Manager
 from notifyd.render.gtk import GtkRenderer
 sys.path.insert(0, sys.argv[2])
-from conftest import FakeScheduler
+from fakes import FakeScheduler
 
 stream = io.StringIO()
 log = EventLog(stream=stream, color='never')
@@ -835,7 +835,7 @@ from notifyd.manager import Manager
 from notifyd.render.gtk import GtkRenderer
 from gi.repository import Gtk
 sys.path.insert(0, sys.argv[2])
-from conftest import FakeScheduler
+from fakes import FakeScheduler
 
 log = EventLog(stream=io.StringIO(), color='never')
 manager = Manager(load_config(text='position: {follow: none}\nimage: {size: 60}'), log, FakeScheduler())
@@ -1011,7 +1011,7 @@ def test_ctl_snooze_hides_and_brings_back_the_same_id(bus, daemon):
     daemon('', '--renderer', 'none')
     reply = gdbus(bus, 'Notify', 'mail', '0', '', 'Ann', 'lunch?', "['open', 'Open']", '{}', '0')
     nid = int(re.search(r'uint32 (\d+)', reply.stdout).group(1))
-    run(bus, 'ctl', 'snooze', str(nid), '1s')
+    run(bus, 'ctl', 'snooze', str(nid), '3s')
     listed = json.loads(run(bus, 'ctl', 'list', '--json').stdout)
     assert [(e['id'], e['state']) for e in listed] == [(nid, 'snoozed')] and listed[0]['snoozed_until']
     assert wait_until(lambda: json.loads(run(bus, 'ctl', 'list', '--json').stdout)[0]['state'] == 'shown')

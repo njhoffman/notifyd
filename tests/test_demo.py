@@ -4,12 +4,14 @@ import json
 import os
 import shutil
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 DEMO = ROOT / 'tools' / 'demo.sh'
+PARTS = 3      # daemons the tour's sections are shared out among
 
 needs_bus = pytest.mark.skipif(not shutil.which('dbus-run-session'), reason='needs dbus-run-session')
 
@@ -29,11 +31,22 @@ def events(path):
 @pytest.fixture(scope='module')
 def tour(tmp_path_factory):
     tmp_path = tmp_path_factory.mktemp('demo')
-    log = tmp_path / 'events.json'
-    result = run_demo(tmp_path, '--fast', '--renderer', 'none', '--log', str(log))
-    return result, events(log) if log.exists() else [], tmp_path
+    names = run_demo(tmp_path, '--list').stdout.split()
+
+    def part(i):      # some sections, on a daemon of their own: one tour of them all is the slowest test by far
+        path = tmp_path / str(i)
+        path.mkdir()
+        result = run_demo(path, '--fast', '--renderer', 'none', '--log', str(path / 'events.json'),
+                          '--section', ','.join(names[i::PARTS]))
+        return result, events(path / 'events.json') if (path / 'events.json').exists() else []
+    with ThreadPoolExecutor(PARTS) as pool:
+        results, logs = zip(*pool.map(part, range(PARTS)), strict=True)
+    result = subprocess.CompletedProcess(results[0].args, max(r.returncode for r in results),
+                                         ''.join(r.stdout for r in results), ''.join(r.stderr for r in results))
+    return result, [event for log in logs for event in log], tmp_path
 
 
+@pytest.mark.xdist_group('tour')
 @needs_bus
 def test_the_tour_runs_every_section(tour):
     result, log, tmp_path = tour
@@ -41,9 +54,9 @@ def test_the_tour_runs_every_section(tour):
     for title in ('Fields', 'Urgency', 'Markup', 'Pictures', 'Progress', 'Actions', 'Replacing', 'Stacking',
                   'Styles', 'Rules', 'Presets', 'notification center'):
         assert title in result.stdout
-    assert result.stdout.rstrip().endswith('done')
+    assert result.stdout.count('\ndone') == PARTS
     assert 'gvfs' not in result.stderr and "can't be made" not in result.stderr
-    assert list(tmp_path.glob('notifyd-*')) == []                # its temporary directories are removed
+    assert list(tmp_path.glob('*/notifyd-*')) == []              # its temporary directories are removed
     shown = {e['n']['summary']: e['n'] for e in log if e['event'] in ('shown', 'replaced')}
     assert {'Just a summary', 'Night Drive', 'Downloading', 'Lunch at noon?', 'Backup'} <= set(shown)
     assert shown['Night Drive']['title_end'].endswith('★★★★☆') and shown['Night Drive']['image'].startswith('file://')
@@ -51,6 +64,7 @@ def test_the_tour_runs_every_section(tour):
         ['low', 'normal', 'critical']
 
 
+@pytest.mark.xdist_group('tour')
 @needs_bus
 def test_the_tour_fires_every_rule(tour):
     result, log, _ = tour
@@ -63,6 +77,7 @@ def test_the_tour_fires_every_rule(tour):
     assert 'run.log: Hooked (hook)' in result.stdout
 
 
+@pytest.mark.xdist_group('tour')
 @needs_bus
 def test_the_tour_replaces_stacks_and_acts(tour):
     result, log, _ = tour

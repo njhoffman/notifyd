@@ -125,6 +125,7 @@ class Manager:
         self.active = {}        # id -> Notification: shown, waiting or held back by pause
         self.displayed = []     # ids on screen, newest first
         self.waiting = []       # ids for which there was no room, oldest first
+        self.filling = True     # False while several are closed at once (_close_each)
         self.held_back = []     # ids that arrived while paused, oldest first
         self.deferred = []      # ids waiting for a fullscreen window to go (fullscreen: delay), oldest first
         self.fullscreen_check = None
@@ -463,6 +464,8 @@ class Manager:
     def _fill_waiting(self):
         """Show what waits, oldest first, as far as its stack has room; in each stack one that does not fit
         stops the ones after it (they keep their order), while other stacks go on."""
+        if not self.filling:
+            return
         blocked = set()
         for nid in list(self.waiting):
             n = self.active.get(nid)
@@ -632,17 +635,27 @@ class Manager:
             raise ValueError(str(exc)) from exc
         ids = [nid for nid, n in self._open_and_filtering()
                if all(matcher(_normalize_actual(get(n))) is not None for get, matcher in matchers)]
-        for nid in ids:
-            self.close(nid, reason, pending_too=True)
+        self._close_each(ids, reason)
         return len(ids)
 
     def close_all(self, reason=DISMISSED):
         # a replacement still in its filter goes with the one it replaces (same id), one not open yet too
         ids = list(self.displayed) + list(self.waiting) + list(self.deferred)
         ids += [nid for nid in self.filtering if nid not in self.active]
-        for nid in ids:
-            self.close(nid, reason, pending_too=True)
+        self._close_each(ids, reason)
         return len(ids)
+
+    def _close_each(self, ids, reason):
+        """Close IDS; what waits for room gets it once they are all closed, or one closed here would put the
+        next on screen only for that to be closed too."""
+        self.filling = False
+        try:
+            for nid in ids:
+                self.close(nid, reason, pending_too=True)
+        finally:
+            self.filling = True
+        self._fill_waiting()
+        self._waiting_changed()
 
     def invoke(self, nid, key):
         """Invoke action KEY of NID; False (nothing signalled, nothing closed) when it does not offer it."""

@@ -215,6 +215,18 @@ def test_reload_swaps_config_for_new_notifications(make_manager):
     assert m.history.maxlen == 3
 
 
+def test_closing_several_shows_no_waiting_one_that_closes_too(make_manager):
+    manager, _, renderer, _, closed, _ = make_manager('max-visible: 1')
+    for i, app in enumerate(('a', 'a', 'a', 'b')):
+        manager.notify(app, summary=f'x{i}')
+    assert manager.close_matching({'app': 'a'}) == 3
+    assert [call for call in renderer.calls if call[0] == 'show'] == [('show', 1), ('show', 4)]   # not 2 and 3
+    assert manager.displayed == [4] and manager.waiting == []
+    manager.notify('b', summary='y')
+    manager.close_all()
+    assert ('show', 5) not in renderer.calls and len(closed) == 5 and not manager.active
+
+
 def test_close_all_counts(make_manager):
     m, *_ = make_manager('max-visible: 1')
     for index in range(3):
@@ -1141,7 +1153,7 @@ def test_a_one_time_code_gets_a_copy_button(make_manager):
 def test_a_timed_pause_that_ran_out_waits_for_the_daemon_to_be_wired(tmp_path):
     import io
 
-    from conftest import FakeScheduler, RecordingRenderer
+    from fakes import FakeScheduler, RecordingRenderer
     from notifyd.log import EventLog
     from notifyd.manager import Manager
     state = tmp_path / 'state.json'
@@ -1755,7 +1767,7 @@ def crashing(tmp_path):
     def start(text='', history=True):
         import io
 
-        from conftest import FakeScheduler, RecordingRenderer
+        from fakes import FakeScheduler, RecordingRenderer
         from notifyd.log import EventLog
         from notifyd.manager import Manager
         m = Manager(load_config(text=text), EventLog(stream=io.StringIO(), color='never'), FakeScheduler(),
@@ -1810,7 +1822,7 @@ def test_a_critical_one_shows_again_after_one_crash_only(crashing):
             pass
     import io
 
-    from conftest import FakeScheduler
+    from fakes import FakeScheduler
     from notifyd.log import EventLog
     from notifyd.manager import Manager
     state = crashing.file.with_name('state.json')
@@ -1938,7 +1950,7 @@ def test_ids_go_on_after_the_history_is_cleared(make_manager, tmp_path):
 def test_history_entries_drop_pictures_that_are_gone(tmp_path):
     import io
 
-    from conftest import FakeScheduler, RecordingRenderer
+    from fakes import FakeScheduler, RecordingRenderer
     from notifyd.log import EventLog
     from notifyd.manager import Manager
     thumbs = tmp_path / 'thumbs'

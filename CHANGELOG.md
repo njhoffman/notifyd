@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.66.1] - 2026-12-09
+
+### Changed
+
+- The tests run in parallel: `just test-setup` once, then `just test`.
+
+### Fixed
+
+- Closing all notifications, or several by app, no longer puts waiting ones on screen for a moment first.
+- Stopping with hundreds of notifications open is much faster. `--replace` could give up on the old
+  daemon before it had saved, and lose or repeat entries in the history.
+
 ## [0.66.0] - 2026-12-09
 
 ### Added

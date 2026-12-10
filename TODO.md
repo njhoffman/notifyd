@@ -10,23 +10,6 @@ center after popups + history) are under Completed.
 
 Reviewed: 2026-12-09
 
-## 30. Tests, startup and upkeep
-
-- [x] **Run the tests on GitHub.** (p2) [test] (added 2026-12-09) (done 2026-12-09 20:46) There is no CI: a workflow running ruff and pytest (Xvfb,
-      dbus, PyGObject) on push would also catch what depends on this desktop's environment, as the deleted thumbnails did.
-- [ ] **The test suite takes 2.5 to 5 minutes.** (p3) [perf] (added 2026-12-09) It runs one test at a time and most
-      start several `notifyd` processes (0.5 to 1 s each on a busy laptop). 0.66.0 asks for readiness over D-Bus; still
-      4:23 under load 14. Next: pytest-xdist (displays and buses are private now), and fewer `notifyd ctl` runs.
-- [x] **Test displays are picked by process id.** (p3) [test] (added 2026-12-09) (done 2026-12-09 20:46) Six places use `:60-:98` from `os.getpid() % 9`
-      and `wait_for_xvfb` accepts a stale socket, so two runs (or one after a crash) can collide. Use `Xvfb -displayfd`.
-- [x] **notifyd fails twice at login before X is ready.** (p3) [bug] (added 2026-12-09) (done 2026-12-09 20:40) The unit started at 19:22:08 with no DISPLAY,
-      failed, and came up at 19:22:15 on its third try; popups sent before that are lost. Find what starts it early, or
-      wait for the display instead of exiting.
-- [x] **History entries keep naming deleted thumbnails.** (p3) [chore] (added 2026-12-09) (done 2026-12-09 20:32) 76 point at files the test suite removed;
-      each logs a warning when the center draws it. Drop the key at load when its file is gone.
-- [x] **`ctl inhibit` uses a deprecated GLib call.** (p3) [chore] (added 2026-12-09) (done 2026-12-09 20:32) `GLib.unix_signal_add` (cli.py); daemon.py
-      already picks `GLibUnix.signal_add` when it is there.
-
 ## Completed
 
 ### 1. Decisions (completed 2026-11-10)
@@ -922,3 +905,20 @@ Found in a review on 2026-11-26 of the code and of dunst, deadd, mako, swaync an
 - [x] **Sharper pictures in the center and history.** (p3) [feature] (added 2026-12-09) (done 2026-12-09 20:40) Thumbnails are saved at 64 px but drawn at
       `image.size` (75, doubled on HiDPI), and small picture files are scaled up while image data is not. Save at the drawn
       size and never enlarge.
+
+### 30. Tests, startup and upkeep (completed 2026-12-09)
+
+- [x] **Run the tests on GitHub.** (p2) [test] (added 2026-12-09) (done 2026-12-09 20:46) There is no CI: a workflow running ruff and pytest (Xvfb,
+      dbus, PyGObject) on push would also catch what depends on this desktop's environment, as the deleted thumbnails did.
+- [x] **The test suite takes 2.5 to 5 minutes.** (p3) [perf] (added 2026-12-09) (done 2026-12-09 21:35) It runs one test at a time and most
+      start several `notifyd` processes (0.5 to 1 s each on a busy laptop). 0.66.0 asks for readiness over D-Bus; still
+      4:23 under load 14. Next: pytest-xdist (displays and buses are private now), and fewer `notifyd ctl` runs.
+- [x] **Test displays are picked by process id.** (p3) [test] (added 2026-12-09) (done 2026-12-09 20:46) Six places use `:60-:98` from `os.getpid() % 9`
+      and `wait_for_xvfb` accepts a stale socket, so two runs (or one after a crash) can collide. Use `Xvfb -displayfd`.
+- [x] **notifyd fails twice at login before X is ready.** (p3) [bug] (added 2026-12-09) (done 2026-12-09 20:40) The unit started at 19:22:08 with no DISPLAY,
+      failed, and came up at 19:22:15 on its third try; popups sent before that are lost. Find what starts it early, or
+      wait for the display instead of exiting.
+- [x] **History entries keep naming deleted thumbnails.** (p3) [chore] (added 2026-12-09) (done 2026-12-09 20:32) 76 point at files the test suite removed;
+      each logs a warning when the center draws it. Drop the key at load when its file is gone.
+- [x] **`ctl inhibit` uses a deprecated GLib call.** (p3) [chore] (added 2026-12-09) (done 2026-12-09 20:32) `GLib.unix_signal_add` (cli.py); daemon.py
+      already picks `GLibUnix.signal_add` when it is there.

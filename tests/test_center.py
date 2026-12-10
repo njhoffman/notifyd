@@ -136,7 +136,7 @@ from notifyd.manager import Manager
 from notifyd.render.gtk import GtkRenderer       # pins GTK 3 before Gtk is imported here
 from gi.repository import Gdk, GLib, Gtk, Pango
 sys.path.insert(0, sys.argv[2])
-from conftest import FakeScheduler
+from fakes import FakeScheduler
 
 def widgets(root, kind):
     found = [root] if isinstance(root, kind) else []
@@ -387,7 +387,7 @@ from notifyd.manager import Manager
 from notifyd.render.gtk import GtkRenderer       # pins GTK 3 before Gtk is imported here
 from gi.repository import Gdk, GLib, Gtk
 sys.path.insert(0, sys.argv[2])
-from conftest import FakeScheduler
+from fakes import FakeScheduler
 
 def widgets(root, kind):
     found = [root] if isinstance(root, kind) else []

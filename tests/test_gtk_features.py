@@ -21,7 +21,7 @@ PRELUDE = r"""
 import io, sys
 sys.path.insert(0, sys.argv[1])
 sys.path.insert(0, sys.argv[2])
-from conftest import FakeScheduler
+from fakes import FakeScheduler
 from notifyd.config import load_config
 from notifyd.log import EventLog
 from notifyd.manager import Manager
