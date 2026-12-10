@@ -395,7 +395,7 @@ class Server:
 
 def process_name(pid):
     try:
-        with open(f'/proc/{pid}/comm') as comm:
+        with open(f'/proc/{pid}/comm', errors='replace') as comm:   # cut to 15 bytes, perhaps mid-character
             return comm.read().strip()
     except OSError:
         return ''
@@ -403,7 +403,7 @@ def process_name(pid):
 
 def parent_pid(pid):
     try:
-        with open(f'/proc/{pid}/status') as status:
+        with open(f'/proc/{pid}/status', errors='replace') as status:
             for line in status:
                 if line.startswith('PPid:'):
                     return int(line.split()[1])
@@ -431,7 +431,7 @@ def owner_description(connection, name):
     except GLib.Error:
         return None
     try:
-        with open(f'/proc/{pid}/comm') as comm:
+        with open(f'/proc/{pid}/comm', errors='replace') as comm:
             return f'{comm.read().strip()} (pid {pid})'
     except OSError:
         return f'pid {pid}'

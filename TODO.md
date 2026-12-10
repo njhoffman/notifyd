@@ -31,7 +31,7 @@ Reviewed: 2026-12-09
 - [~] **Misspelled keys inside a section are ignored silently.** (p2) [bug] (added 2026-12-09) `position: {anchr: ...}` or
       `center: {hide_on_leave: false}` gets no warning from `notifyd check`: only top-level and rule keys are checked.
       Warn on keys not in DEFAULTS' sections (`style` stays free-form).
-- [~] **A process name that is not UTF-8 breaks `Notify` and screen-lock pausing.** (p2) [bug] (added 2026-12-09) The kernel cuts
+- [x] **A process name that is not UTF-8 breaks `Notify` and screen-lock pausing.** (p2) [bug] (added 2026-12-09) (done 2026-12-09 20:13) The kernel cuts
       names at 15 bytes, which can split a character; `process_name` (server.py) and `locker_running` (effects.py) catch only
       OSError. The sender gets a D-Bus error and its popup never shows; any such process stops the `lock.pause` poll.
       - Reproduced both. Fix: decode with `errors='replace'`.

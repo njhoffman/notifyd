@@ -255,7 +255,7 @@ class LockState:
             return False
         for pid in entries:
             try:
-                if (self.proc / pid / 'comm').read_text().strip() in self.processes:
+                if (self.proc / pid / 'comm').read_text(errors='replace').strip() in self.processes:
                     return True
             except OSError:
                 continue

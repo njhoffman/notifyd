@@ -12,6 +12,8 @@ All notable changes to this project are documented here. The format follows
   long as it had been asleep.
 - A snoozed notification no longer swallows new ones from its app (with `group-by`, `rate-limit` or
   repeats of the same message): they show as usual. An update that turns it critical shows at once.
+- A sender whose process name is not plain text (the kernel cuts names at 15 bytes, perhaps in the
+  middle of a character) no longer gets an error instead of its popup, nor stops `lock.pause`.
 
 ## [0.63.2] - 2026-12-09
 

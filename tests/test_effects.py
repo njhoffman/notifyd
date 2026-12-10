@@ -123,6 +123,27 @@ def test_lock_state_finds_a_locker_process(tmp_path):
     long_name = fake_proc(tmp_path / 'b', ['betterlockscree'])         # comm is cut to 15 characters
     assert LockState(proc=long_name)() is True
     assert LockState(proc=tmp_path / 'missing')() is False
+    cut = fake_proc(tmp_path / 'c', ['x', 'i3lock'])                   # a name cut in the middle of a character
+    (cut / '100' / 'comm').write_bytes(b'caf\xc3\n')
+    assert LockState(proc=cut)() is True
+
+
+def test_process_names_that_are_not_utf8():
+    from notifyd.server import owner_description, parent_pid, process_name
+    code = ('import ctypes, sys; ctypes.CDLL(None).prctl(15, b"caf\\xc3", 0, 0, 0); print(flush=True); '
+            'sys.stdin.read()')
+    with subprocess.Popen([sys.executable, '-c', code], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
+        proc.stdout.readline()
+        assert process_name(proc.pid) == 'caf\ufffd' and parent_pid(proc.pid) == os.getpid()
+
+        class Connection:
+            def call_sync(self, *_args):
+                class Reply:
+                    def unpack(self):
+                        return (proc.pid,)
+                return Reply()
+        assert owner_description(Connection(), 'x') == f'caf\ufffd (pid {proc.pid})'
+        proc.stdin.close()
 
 
 def test_lock_state_reads_logind_without_waiting(tmp_path):
