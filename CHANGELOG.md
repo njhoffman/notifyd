@@ -14,6 +14,8 @@ All notable changes to this project are documented here. The format follows
   repeats of the same message): they show as usual. An update that turns it critical shows at once.
 - A sender whose process name is not plain text (the kernel cuts names at 15 bytes, perhaps in the
   middle of a character) no longer gets an error instead of its popup, nor stops `lock.pause`.
+- A command started by a button, a click or a rule's `run` is no longer killed after 10 minutes, which
+  closed applications opened that way.
 
 ## [0.63.2] - 2026-12-09
 

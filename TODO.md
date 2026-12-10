@@ -35,7 +35,7 @@ Reviewed: 2026-12-09
       names at 15 bytes, which can split a character; `process_name` (server.py) and `locker_running` (effects.py) catch only
       OSError. The sender gets a D-Bus error and its popup never shows; any such process stops the `lock.pause` poll.
       - Reproduced both. Fix: decode with `errors='replace'`.
-- [~] **Commands started from a popup are killed after 10 minutes.** (p2) [bug] (added 2026-12-09) `Runner` (effects.py) kills what
+- [x] **Commands started from a popup are killed after 10 minutes.** (p2) [bug] (added 2026-12-09) (done 2026-12-09 20:13) `Runner` (effects.py) kills what
       it started once `communicate(timeout=600)` runs out, so a button, click or `run:` that opens an app (a browser, mpv)
       closes it ten minutes later. Undocumented. Leave it running; stop reading its stderr instead.
 - [~] **A critical notification can be replaced by a lesser one.** (p2) [bug] (added 2026-12-09) Under `group-by` or a flood card, a

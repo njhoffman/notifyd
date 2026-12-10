@@ -190,6 +190,30 @@ def test_runner_adds_the_event_environment(tmp_path):
     assert out.read_text() == 'action reply'
 
 
+def test_runner_leaves_a_command_running_and_logs_the_end_of_its_stderr(monkeypatch):
+    def no_limit(*_args, timeout=None, **_kwargs):
+        raise AssertionError('a command must not be given a time limit')
+    monkeypatch.setattr(subprocess.Popen, 'communicate', no_limit)
+    stream = io.StringIO()
+    run = Runner(EventLog(stream=stream, color='never'))
+    proc = run('cat >/dev/null; i=0; while [ $i -lt 3000 ]; do echo "line number $i of a long complaint" >&2; '
+               'i=$((i+1)); done; exit 3', sample())     # more than a pipe holds
+    proc.wait(10)
+    end = time.monotonic() + 5
+    while 'exited' not in stream.getvalue() and time.monotonic() < end:
+        time.sleep(0.02)
+    assert 'exited 3: line number 2999 of a long complaint' in stream.getvalue()
+    unread = run('exec <&-; exit 0', sample())            # one that closes its stdin
+    unread.wait(5)
+    left = run('sleep 30 & exit 4', sample())             # one that leaves a child holding its stderr
+    left.wait(5)
+    end = time.monotonic() + 5
+    while 'exited 4' not in stream.getvalue() and time.monotonic() < end:
+        time.sleep(0.02)
+    os.killpg(left.pid, 9)
+    assert 'exited 4' in stream.getvalue()
+
+
 def run_filter(command, timeout_ms=2000):
     from gi.repository import GLib
 

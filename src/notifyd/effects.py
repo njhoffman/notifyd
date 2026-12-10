@@ -31,6 +31,9 @@ def notification_env(n):
     }
 
 
+STDERR_KEPT = 4096   # bytes of what a command wrote to stderr kept for the log line when it fails
+
+
 class Runner:
     """Runs shell commands without waiting: the notification as NOTIFYD_* variables and as JSON on stdin."""
 
@@ -48,14 +51,26 @@ class Runner:
                 self.log.warn(f'{what} {command!r}: {exc.strerror}')
             return None
 
+        # however long it runs (a button may open an application): only the end of what it complains is kept
+        errors = bytearray()
+
+        def drain():
+            while chunk := proc.stderr.read1(4096):
+                errors.extend(chunk)
+                del errors[:-STDERR_KEPT]
+
         def reap():
+            reader = threading.Thread(target=drain, daemon=True)
+            reader.start()
             try:
-                _out, err = proc.communicate(data, timeout=600)
-            except (subprocess.TimeoutExpired, OSError):
-                proc.kill()
-                return
+                proc.stdin.write(data)
+                proc.stdin.close()
+            except OSError:                      # it does not read its stdin
+                pass
+            proc.wait()
+            reader.join(timeout=1)               # what it left running may hold the pipe: not waited for
             if proc.returncode and self.log:
-                tail = err.decode(errors='replace').strip().splitlines()[-1:] if err else []
+                tail = bytes(errors).decode(errors='replace').strip().splitlines()[-1:]
                 self.log.warn(f'{what} {command!r} exited {proc.returncode}' + (f': {tail[0]}' if tail else ''))
         threading.Thread(target=reap, daemon=True).start()
         return proc
