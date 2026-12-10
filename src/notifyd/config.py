@@ -69,6 +69,11 @@ DEFAULTS = {
 }
 
 TOP_LEVEL = set(DEFAULTS)
+SECTIONS = {key: set(value) for key, value in DEFAULTS.items() if isinstance(value, dict)}   # their known keys
+# the parts of a style that are mappings themselves
+STYLE_PARTS = ('title', 'title-end', 'body', 'appname', 'time', 'count', 'low', 'normal', 'critical', 'progress',
+               'timeout-bar', 'button', 'classes')
+MAX_DURATION = 49 * 86400_000    # ms: GLib's timers count to about 49.7 days
 DURATION_KEYS = ('timeout', 'timeout-critical', 'idle-threshold', 'filter-timeout', 'copy-code-clear',
                  'snooze-default')
 GROUP_FIELDS = ('app', 'summary', 'category', 'urgency')
@@ -104,6 +109,12 @@ def deep_merge(base, over):
 _DURATION = re.compile(r'^\s*(\d+(?:\.\d+)?)\s*(ms|s|m|h)?\s*$')
 
 
+def _whole_ms(value, key):
+    if not value <= MAX_DURATION:                # also what is not a number
+        raise ConfigError(f'{key}: a duration is at most {MAX_DURATION // 86400_000} days')
+    return int(value)
+
+
 def parse_duration(value, key='timeout'):
     """Milliseconds from 8000, '8s', '1500ms', '2m', '1h', 'never' (0) or 0."""
     if isinstance(value, bool):
@@ -111,14 +122,14 @@ def parse_duration(value, key='timeout'):
     if isinstance(value, (int, float)):
         if value < 0:
             raise ConfigError(f'{key}: a duration cannot be negative ({value})')
-        return int(value)
+        return _whole_ms(value, key)
     if isinstance(value, str):
         if value.strip() == 'never':
             return 0
         found = _DURATION.match(value)
         if found:
             number, unit = float(found.group(1)), found.group(2) or 'ms'
-            return int(number * {'ms': 1, 's': 1000, 'm': 60000, 'h': 3600000}[unit])
+            return _whole_ms(number * {'ms': 1, 's': 1000, 'm': 60000, 'h': 3600000}[unit], key)
     raise ConfigError(f'{key}: expected a duration such as 8s, 1500ms or never, got {value!r}')
 
 
@@ -174,14 +185,53 @@ def _check_position(settings, where):
         position['monitor'] = monitor.strip()
 
 
+def drop_empty_sections(settings):
+    """SETTINGS without its empty sections (a `center:` whose lines are all commented out): the defaults."""
+    return {key: value for key, value in settings.items() if not (value is None and key in SECTIONS)}
+
+
+def _check_sections(settings, where):
+    """Each section is a mapping; returns a warning for each key in one that nothing reads."""
+    warnings = []
+    for section, known in SECTIONS.items():
+        if section not in settings:
+            continue
+        value = settings[section]
+        if not isinstance(value, dict):
+            raise ConfigError(f'{where}: {section}: expected a mapping ({section}: {{...}}), got {value!r}')
+        if section == 'style':
+            check_style(value, f'{where}: style')
+        elif section != 'click':                 # an unknown click button is an error of its own
+            warnings += [f'{where}: unknown key {f"{section}.{key}"!r} (ignored)'
+                         for key in value if key not in known]
+    for path in (('icon', 'name'), ('image', 'path'), ('center', 'toggle-key'), ('log', 'file')):
+        _present, value = _get_path(settings, path)
+        if value is not None and not isinstance(value, str):
+            raise ConfigError(f'{where}: {".".join(path)}: expected text, got {value!r}')
+    return warnings
+
+
+def check_style(style, where):
+    """The parts of a style (a config's, a rule's or a preset's) that are mappings."""
+    for part in STYLE_PARTS:
+        if style.get(part) is not None and not isinstance(style[part], dict):
+            raise ConfigError(f'{where}.{part}: expected a mapping, got {style[part]!r}')
+    for name, attributes in (style.get('classes') or {}).items():
+        if not isinstance(attributes, dict):
+            raise ConfigError(f'{where}.classes.{name}: expected a mapping of text attributes '
+                              f'such as {{foreground: red}}, got {attributes!r}')
+
+
 def normalize(settings, where='config'):
     """Parse durations and check value shapes in place; returns the list of warnings."""
-    warnings = []
+    warnings = _check_sections(settings, where)
     _check_position(settings, where)
     _check_numbers(settings, where)
     for key in DURATION_KEYS:
         if key in settings:
             settings[key] = parse_duration(settings[key], f'{where}: {key}')
+    if 'snooze-default' in settings and not 1000 <= settings['snooze-default'] <= 30 * 86400_000:
+        raise ConfigError(f'{where}: snooze-default: from 1s to 30 days')
     if 'hide' in settings:
         hide = settings['hide']
         if isinstance(hide, str):
@@ -200,8 +250,7 @@ def normalize(settings, where='config'):
     if 'group-by' in settings:
         group = settings['group-by'] or []
         group = [group] if isinstance(group, str) else group
-        unknown = [f for f in group if f not in GROUP_FIELDS]
-        if not isinstance(group, list) or unknown:
+        if not isinstance(group, list) or any(f not in GROUP_FIELDS for f in group):
             raise ConfigError(f'{where}: group-by: expected a list of {", ".join(GROUP_FIELDS)}')
         settings['group-by'] = group
     if settings.get('rate-limit') not in (None, False):
@@ -303,7 +352,8 @@ def normalize(settings, where='config'):
 # settings that must be true or false (a string such as "no" would count as true)
 BOOL_KEYS = (('stack-duplicates',), ('indicate-waiting',), ('skip',), ('copy-code',), ('history', 'keep'),
              ('history', 'persist'), ('center', 'hide-on-leave'), ('center', 'mpris'), ('center', 'volume'),
-             ('center', 'modes'), ('center', 'keyboard'), ('center', 'remote-art'), ('center', 'group'))
+             ('center', 'brightness'), ('center', 'modes'), ('center', 'keyboard'), ('center', 'remote-art'),
+             ('center', 'group'))
 # settings with a fixed set of values (anything else silently did nothing)
 CHOICE_KEYS = {('center', 'side'): ('left', 'right'), ('log', 'level'): ('debug', 'info', 'warn', 'error'),
                ('log', 'format'): ('pretty', 'json'), ('log', 'color'): ('auto', 'always', 'never')}
@@ -387,7 +437,7 @@ def load_config(path=None, text=None):
     if not isinstance(user, dict):
         raise ConfigError(f'{path or "config"}: expected a mapping at the top level')
     warnings = [f'unknown key {key!r} (ignored)' for key in user if key not in TOP_LEVEL]
-    user = {k: v for k, v in user.items() if k in TOP_LEVEL}
+    user = drop_empty_sections({k: v for k, v in user.items() if k in TOP_LEVEL})
     settings = deep_merge(DEFAULTS, user)
     warnings += normalize(settings)
     rules = settings.get('rules') or []
@@ -436,6 +486,7 @@ def load_preset(name):
                 raise ConfigError(f'preset {name}: {path}: {getattr(exc, "strerror", None) or exc}') from exc
             if not isinstance(data, dict) or not isinstance(data.get('style', {}), dict):
                 raise ConfigError(f'preset {name}: expected a mapping with a style mapping')
+            check_style(data.get('style') or {}, f'preset {name}: style')
             preset = {'name': name, 'description': data.get('description', ''), 'style': data.get('style') or {}}
             _preset_cache[path] = (mtime, preset)
             return preset

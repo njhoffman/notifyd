@@ -21,14 +21,14 @@ Reviewed: 2026-12-09
       - Reproduced: `group-by: [app]`, snooze for an hour, then a critical one from that app: nothing on screen.
       - `_replace_target` and `_flood_target` (manager.py) should pass over snoozed ids for those three (a `replaces_id` or
         stack tag may still update one), and `_replace` should wake one that turns critical, as it does a held one.
-- [~] **Config sections of the wrong type pass `check` and lose every notification.** (p2) [bug] (added 2026-12-09) `image: 50`,
+- [x] **Config sections of the wrong type pass `check` and lose every notification.** (p2) [bug] (added 2026-12-09) (done 2026-12-09 20:15) `image: 50`,
       `icon: 25`, `position: top-right`, an empty `position:`, `fade: 100`, `title: 2`, `body: 3`, `style: red` and
       `style: {classes: {accent: red}}` load without a warning, then each popup fails to draw or `Notify` fails.
       - Also in rules. `normalize` (config.py) skips what is not a mapping; it should be a ConfigError.
       - Same family: `center.brightness` is missing from BOOL_KEYS; `group-by: 5` and `timeout: .inf` raise a traceback, not
         a ConfigError; `snooze-default: never` loads but then every plain snooze fails; a timeout over 49 days overflows
         GLib's timer.
-- [~] **Misspelled keys inside a section are ignored silently.** (p2) [bug] (added 2026-12-09) `position: {anchr: ...}` or
+- [x] **Misspelled keys inside a section are ignored silently.** (p2) [bug] (added 2026-12-09) (done 2026-12-09 20:15) `position: {anchr: ...}` or
       `center: {hide_on_leave: false}` gets no warning from `notifyd check`: only top-level and rule keys are checked.
       Warn on keys not in DEFAULTS' sections (`style` stays free-form).
 - [x] **A process name that is not UTF-8 breaks `Notify` and screen-lock pausing.** (p2) [bug] (added 2026-12-09) (done 2026-12-09 20:13) The kernel cuts

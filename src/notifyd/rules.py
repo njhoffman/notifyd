@@ -16,7 +16,7 @@ import math
 import re
 from dataclasses import dataclass, field
 
-from notifyd.config import TOP_LEVEL, ConfigError, deep_merge, normalize
+from notifyd.config import TOP_LEVEL, ConfigError, deep_merge, drop_empty_sections, normalize
 from notifyd.model import URGENCY_NAMES
 
 MATCH_FIELDS = {
@@ -111,7 +111,7 @@ def compile_rule(raw, index):
     where = f'rules[{index}]'
     if not isinstance(raw, dict):
         raise ConfigError(f'{where}: expected a mapping')
-    raw = dict(raw)
+    raw = drop_empty_sections(dict(raw))
     name = str(raw.pop('name', '') or '')
     enabled = raw.pop('enabled', True)
     if not isinstance(enabled, bool):

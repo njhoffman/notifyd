@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.64.0] - 2026-12-09
+
 ### Fixed
 
 - A timed pause, a timed mode and a snooze end on time after the machine slept; they ended late by as
@@ -18,6 +20,11 @@ All notable changes to this project are documented here. The format follows
   closed applications opened that way.
 - With `group-by` or `rate-limit`, a critical notification is no longer replaced by a lesser one from
   the same app: that one gets a card of its own.
+- Config mistakes that used to load and then lose every popup are errors `notifyd check` names: a
+  section that is not a mapping (`image: 50`, `position: top-right`, `style: {classes: {accent: red}}`),
+  `group-by: 5`, `snooze-default: never`, and a duration that is endless or over 49 days. An empty
+  section (`position:`) means its defaults.
+- `notifyd check` warns of an unknown key inside a section, such as `position: {anchr: top-left}`.
 
 ## [0.63.2] - 2026-12-09
 

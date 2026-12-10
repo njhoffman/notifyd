@@ -241,3 +241,49 @@ def test_good_shapes_still_load():
     config = load_config(text='max-visible: 3\nposition: {margin: [30, 5.5]}\nclick: {middle: "exec: true"}\n'
                               'center: {side: left, cards: 10}\nlog: {level: warn}\n')
     assert config.settings['max-visible'] == 3 and config.settings['click']['middle'] == 'exec: true'
+
+
+@pytest.mark.parametrize('text', [
+    'position: top-right', 'image: 50', 'icon: 25', 'center: false', 'fade: 100', 'lock: true', 'log: debug',
+    'style: red', 'title: 2', 'body: 3', 'style: {title: 5}', 'style: {classes: {accent: red}}',
+    'style: {progress: 4}', 'icon: {name: 5}', 'image: {path: [a]}', 'center: {toggle-key: 5}',
+    'center: {brightness: "no"}', 'group-by: 5', 'group-by: [[app]]', 'timeout: .inf', 'timeout: .nan',
+    'timeout: 2000h', 'timeout: ' + '9' * 400 + 'h', 'snooze-default: never', 'snooze-default: 800h',
+    'rules: [{match: {app: a}, image: 40}]', 'rules: [{match: {app: a}, position: top-left}]',
+    'rules: [{match: {app: a}, style: {classes: {accent: red}}}]',
+])
+def test_values_that_would_lose_popups_are_errors(text):
+    with pytest.raises(ConfigError):
+        load_config(text=text)
+
+
+@pytest.mark.parametrize('section', sorted(k for k, v in DEFAULTS.items() if isinstance(v, dict)))
+def test_an_empty_section_is_its_defaults(section):
+    assert load_config(text=f'{section}:\n').settings[section] == load_config(text='').settings[section]
+
+
+def test_an_empty_section_in_a_rule_changes_nothing():
+    rule, = load_config(text='rules:\n  - match: {app: a}\n    image:\n    position:\n    width: 300\n').rules
+    assert rule.modify == {'width': 300}
+
+
+def test_unknown_keys_in_a_section_are_warned_of():
+    config = load_config(text='position: {anchr: top-left}\ncenter: {hide_on_leave: false}\n'
+                              'style: {anything: 1}\nrules: [{match: {app: a}, icon: {sise: 4}}]\n')
+    assert config.warnings == ["config: unknown key 'position.anchr' (ignored)",
+                               "config: unknown key 'center.hide_on_leave' (ignored)",
+                               "rules[0]: unknown key 'icon.sise' (ignored)"]
+
+
+def test_a_preset_with_a_broken_style_is_an_error(tmp_path, monkeypatch):
+    monkeypatch.setenv('XDG_CONFIG_HOME', str(tmp_path))
+    presets = tmp_path / 'notifyd' / 'presets'
+    presets.mkdir(parents=True)
+    (presets / 'mine.yaml').write_text('style: {classes: {accent: red}}\n')
+    with pytest.raises(ConfigError, match=r'preset mine: style\.classes\.accent'):
+        load_config(text='preset: mine')
+
+
+@pytest.mark.parametrize('name', preset_names())
+def test_every_preset_loads(name):
+    assert load_preset(name)['style']
