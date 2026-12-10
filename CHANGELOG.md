@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.63.2] - 2026-12-09
+
+### Fixed
+
+- Running the test suite (or `tools/compare.sh` or `tools/gallery.sh`) no longer deletes the saved
+  thumbnails in `~/.cache/notifyd/thumbs`, which the notification center and history show.
+
 ## [0.63.1] - 2026-12-09
 
 ### Fixed

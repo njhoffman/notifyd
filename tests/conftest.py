@@ -1,5 +1,8 @@
+import atexit
 import io
 import os
+import shutil
+import tempfile
 import time
 
 import pytest
@@ -9,6 +12,11 @@ os.environ.setdefault('GIO_USE_VFS', 'local')   # no gvfs daemon for file monito
 from notifyd.config import load_config
 from notifyd.log import EventLog
 from notifyd.manager import Manager
+
+# every test, and every process one starts, caches here: a daemon prunes the thumbnails its history does not
+# name, so one on the real cache would delete the user's
+os.environ['XDG_CACHE_HOME'] = tempfile.mkdtemp(prefix='notifyd-tests-cache.')
+atexit.register(shutil.rmtree, os.environ['XDG_CACHE_HOME'], ignore_errors=True)
 
 
 class FakeScheduler:

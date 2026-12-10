@@ -16,7 +16,7 @@ for daemon in notifyd dunst deadd; do
   command -v "$bin" >/dev/null || { echo "skip $daemon (not installed)" >&2; continue; }
   n=$((n + 1))
   dbus-run-session -- bash -c "
-    export DISPLAY=:$n GIO_USE_VFS=local XDG_STATE_HOME=$work/$daemon XDG_CONFIG_HOME=$work/$daemon-config
+    export DISPLAY=:$n GIO_USE_VFS=local XDG_STATE_HOME=$work/$daemon XDG_CONFIG_HOME=$work/$daemon-config XDG_CACHE_HOME=$work/$daemon-cache
     Xvfb :$n -screen 0 1280x720x24 >/dev/null 2>&1 & x=\$!
     sleep 0.7
     ${cmd[$daemon]} >/dev/null 2>&1 & d=\$!

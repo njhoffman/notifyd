@@ -831,3 +831,13 @@ Found in a review on 2026-11-26 of the code and of dunst, deadd, mako, swaync an
       - Proposed: redraw a picture in the card's text color, keeping its alpha, when it has transparency, its visible
         pixels are all one gray, and that gray has too little contrast with the card. Color and opaque pictures stay
         as they are. Cover the center's thumbnails too, which load as a path (`image-path`).
+
+### 27. Test isolation (completed 2026-12-09)
+
+- [x] **The test suite deletes the user's saved thumbnails.** (p1) [bug] (added 2026-12-09) (done 2026-12-09 19:37) `tests/test_daemon.py`'s bus environment
+      sets `XDG_STATE_HOME` and `XDG_CONFIG_HOME` but not `XDG_CACHE_HOME`, so its daemons use the real
+      `~/.cache/notifyd/thumbs` and prune every thumbnail their empty history does not name.
+      - Seen 2026-12-09 19:16: a full run emptied the directory; center cards and history lost their phone icons.
+      - `tools/compare.sh` and `tools/gallery.sh` have the same gap; `tools/with-daemon.sh` sets it.
+      - Fix: set `XDG_CACHE_HOME` in all three, and point it at a temporary directory for the whole suite in
+        `tests/conftest.py`, so a new test cannot miss it. Test: a thumbnail outside survives a private daemon.

@@ -9,7 +9,7 @@ n=50
 for preset in $("$root/bin/notifyd" presets --names); do
   n=$((n + 1))
   dbus-run-session -- bash -c "
-    export DISPLAY=:$n GIO_USE_VFS=local XDG_STATE_HOME=$work/state XDG_CONFIG_HOME=$work/config
+    export DISPLAY=:$n GIO_USE_VFS=local XDG_STATE_HOME=$work/state XDG_CONFIG_HOME=$work/config XDG_CACHE_HOME=$work/cache
     Xvfb :$n -screen 0 1280x720x24 >/dev/null 2>&1 & x=\$!
     sleep 0.7
     printf 'preset: $preset\nposition: {follow: none}\nfade: {out: 0}\n' > $work/$preset.yaml

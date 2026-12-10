@@ -29,7 +29,7 @@ def bus(tmp_path):
     address = proc.stdout.readline().strip()
     env = {**os.environ, 'DBUS_SESSION_BUS_ADDRESS': address, 'GIO_USE_VFS': 'local',
            'XDG_RUNTIME_DIR': str(tmp_path), 'XDG_CONFIG_HOME': str(tmp_path / 'config'), 'NO_COLOR': '1',
-           'XDG_STATE_HOME': str(tmp_path / 'state')}
+           'XDG_STATE_HOME': str(tmp_path / 'state'), 'XDG_CACHE_HOME': str(tmp_path / 'cache')}
     env.pop('DISPLAY', None)
     yield env
     proc.terminate()
@@ -82,6 +82,30 @@ def gdbus(env, method, *args):
                            '--object-path', '/org/freedesktop/Notifications', '--method',
                            f'org.freedesktop.Notifications.{method}', *args],
                           env=env, capture_output=True, text=True, timeout=10)
+
+
+def test_daemons_under_test_leave_the_users_thumbnails_alone(bus, daemon, tmp_path):
+    """A daemon prunes the thumbnails its history does not name: none here may be on the user's cache."""
+    thumb = tmp_path / 'home' / '.cache' / 'notifyd' / 'thumbs' / '1-2-3.png'
+    thumb.parent.mkdir(parents=True)
+    thumb.write_bytes(b'kept')
+    assert Path(bus['XDG_CACHE_HOME']).is_relative_to(tmp_path)
+    env = {**bus, 'HOME': str(tmp_path / 'home')}
+    daemon('', '--renderer', 'none', env=env)
+    nid = run(env, 'send', '-p', 'hi').stdout.strip()
+    run(env, 'ctl', 'close', nid)                 # into the history, which prunes
+    assert thumb.exists()
+
+
+def test_the_suites_own_environment_has_a_private_cache():
+    assert not Path(os.environ['XDG_CACHE_HOME']).is_relative_to(Path.home())
+
+
+@pytest.mark.parametrize('script', sorted(p.name for p in (ROOT / 'tools').glob('*.sh')))
+def test_tools_with_a_private_state_have_a_private_cache(script):
+    for line in (ROOT / 'tools' / script).read_text().splitlines():
+        if 'XDG_STATE_HOME=' in line:
+            assert 'XDG_CACHE_HOME=' in line
 
 
 def test_server_information_and_capabilities(bus, daemon):
