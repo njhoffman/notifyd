@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.66.0] - 2026-12-09
+
 ### Added
 
 - `ctl bar --format` takes `{snoozed}` and `{inhibit}`, and `--follow` updates when a notification is
@@ -20,6 +22,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- Tests run on GitHub for each push; they pick their own X displays and ask the daemon over D-Bus.
 - In the center, Clear and `C` during a search clear only what matches it.
 - Picture files are no longer drawn larger than they are, and history thumbnails are saved at twice
   `image.size` rather than 64 px, so they stay sharp.

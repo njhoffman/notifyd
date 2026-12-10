@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import wait_for_xvfb
+from conftest import xvfb
 from notifyd import __version__
 from notifyd.config import load_config
 
@@ -52,6 +52,27 @@ def wait_until(predicate, timeout=10):
     return False
 
 
+_connections = {}
+
+
+def status(env):
+    """The daemon's status on ENV's bus, or None when none answers: asked from here, since each `notifyd ctl`
+    is a whole Python to start."""
+    from gi.repository import Gio, GLib
+
+    from notifyd.server import CONTROL_IFACE, CONTROL_NAME, OBJECT_PATH
+    address = env['DBUS_SESSION_BUS_ADDRESS']
+    try:
+        if address not in _connections:
+            flags = Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION
+            _connections[address] = Gio.DBusConnection.new_for_address_sync(address, flags, None, None)
+        reply = _connections[address].call_sync(CONTROL_NAME, OBJECT_PATH, CONTROL_IFACE, 'Status', None,
+                                                GLib.VariantType('(s)'), Gio.DBusCallFlags.NO_AUTO_START, 5000, None)
+    except GLib.Error:
+        return None
+    return json.loads(reply.unpack()[0])
+
+
 @pytest.fixture
 def daemon(bus, tmp_path):
     def start(config='', *extra, env=None):
@@ -62,7 +83,7 @@ def daemon(bus, tmp_path):
         proc = subprocess.Popen([*NOTIFYD, 'daemon', '-c', str(path), '--log-format', 'json', *extra],
                                 env=env, stdout=log, stderr=log)
         started.append(proc)
-        ready = wait_until(lambda: proc.poll() is not None or run(env, 'ctl', 'status', check=False).returncode == 0)
+        ready = wait_until(lambda: proc.poll() is not None or status(env) is not None)
         assert ready and proc.poll() is None, (tmp_path / 'daemon.log').read_text()
         return proc
     started = []
@@ -396,14 +417,9 @@ def test_ctl_without_notifyd(bus):
 
 @pytest.mark.skipif(not shutil.which('Xvfb'), reason='needs Xvfb')
 def test_gtk_renderer_under_xvfb(bus, daemon, tmp_path):
-    display = f':{90 + os.getpid() % 9}'
     # tall enough for all the previews at once: what does not fit waits (and `send -A` would wait on it)
-    xvfb = subprocess.Popen(['Xvfb', display, '-screen', '0', '1280x4000x24'], stdout=subprocess.DEVNULL,
-                            stderr=subprocess.DEVNULL)
-    try:
+    with xvfb('1280x4000x24') as display:
         env = {**bus, 'DISPLAY': display}
-        assert wait_until(lambda: subprocess.run(['xdpyinfo', '-display', display], capture_output=True)
-                          .returncode == 0 if shutil.which('xdpyinfo') else time.sleep(1) or True)
         daemon('', env=env)
         run(env, 'ctl', 'preview', 'deadd')
         run(env, 'ctl', 'preview', 'card')
@@ -417,9 +433,6 @@ def test_gtk_renderer_under_xvfb(bus, daemon, tmp_path):
             tree = subprocess.run(['xwininfo', '-root', '-tree', '-display', display], capture_output=True,
                                   text=True).stdout
             assert '"notifyd": ("notifyd" "Notifyd")' in tree
-    finally:
-        xvfb.terminate()
-        xvfb.wait(5)
 
 
 RENDERER_SCRIPT = r"""
@@ -725,20 +738,13 @@ print('ok', x1, y1)
 
 @pytest.mark.skipif(not shutil.which('Xvfb'), reason='needs Xvfb')
 def test_renderer_relayout_on_monitor_change_and_duplicate_badge():
-    display = f':{80 + os.getpid() % 9}'
-    xvfb = subprocess.Popen(['Xvfb', display, '-screen', '0', '1280x720x24'], stdout=subprocess.DEVNULL,
-                            stderr=subprocess.DEVNULL)
-    try:
-        wait_for_xvfb(display)
+    with xvfb() as display:
         result = subprocess.run([sys.executable, '-c', RENDERER_SCRIPT, str(ROOT / 'src'), str(ROOT / 'tests')],
                                 env={**os.environ, 'DISPLAY': display, 'GIO_USE_VFS': 'local'},
                                 capture_output=True, text=True, timeout=30, check=False)
         assert result.returncode == 0, result.stderr
         _ok, x, y = result.stdout.split()
         assert (int(x), int(y)) == (1280 - 5 - 350, 30)    # newest at top-right: margin [30, 5], width 350
-    finally:
-        xvfb.terminate()
-        xvfb.wait(5)
 
 
 def test_mpris_now_playing_and_commands(bus):
@@ -854,19 +860,12 @@ print('ok')
 
 @pytest.mark.skipif(not shutil.which('Xvfb'), reason='needs Xvfb')
 def test_pictures_are_sharp_at_scale_2():
-    display = f':{60 + os.getpid() % 9}'
-    xvfb = subprocess.Popen(['Xvfb', display, '-screen', '0', '1280x720x24'], stdout=subprocess.DEVNULL,
-                            stderr=subprocess.DEVNULL)
-    try:
-        wait_for_xvfb(display)
+    with xvfb() as display:
         result = subprocess.run([sys.executable, '-c', HIDPI_SCRIPT, str(ROOT / 'src'), str(ROOT / 'tests')],
                                 env={**os.environ, 'DISPLAY': display, 'GDK_SCALE': '2', 'GIO_USE_VFS': 'local'},
                                 capture_output=True, text=True, timeout=30, check=False)
         assert result.returncode == 0, result.stderr
         assert result.stdout.strip() == 'ok'
-    finally:
-        xvfb.terminate()
-        xvfb.wait(5)
 
 
 def test_players_follow_the_bus_without_blocking(bus):

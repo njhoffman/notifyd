@@ -8,7 +8,7 @@ import time
 
 import pytest
 
-from conftest import wait_for_xvfb
+from conftest import xvfb
 from notifyd.effects import Runner, SoundPlayer, XIdle, notification_env, sound_for
 from notifyd.log import EventLog
 from notifyd.model import Notification
@@ -90,19 +90,13 @@ def test_xidle_without_display(monkeypatch):
 
 @pytest.mark.skipif(not shutil.which('Xvfb'), reason='needs Xvfb')
 def test_xidle_under_xvfb():
-    display = f':{70 + os.getpid() % 9}'
-    xvfb = subprocess.Popen(['Xvfb', display], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    try:
-        wait_for_xvfb(display)
+    with xvfb() as display:
         code = 'from notifyd.effects import XIdle; import time; i = XIdle(); a = i(); time.sleep(0.3); print(a, i())'
         result = subprocess.run([sys.executable, '-c', code], env={**os.environ, 'DISPLAY': display,
                                 'PYTHONPATH': os.path.join(os.path.dirname(__file__), '..', 'src')},
                                 capture_output=True, text=True, timeout=10, check=False)
         first, second = map(int, result.stdout.split())
         assert second >= first + 200
-    finally:
-        xvfb.terminate()
-        xvfb.wait(5)
 
 
 def fake_proc(tmp_path, comms):

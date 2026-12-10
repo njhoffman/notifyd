@@ -1,9 +1,11 @@
 import atexit
+import contextlib
 import io
 import os
+import select
 import shutil
+import subprocess
 import tempfile
-import time
 
 import pytest
 
@@ -66,15 +68,23 @@ class RecordingRenderer:
         self.calls.append(('close', nid))
 
 
-def wait_for_xvfb(display, timeout=10):
-    """Wait until the Xvfb on DISPLAY (':71') listens on its socket: a fixed sleep is too short when the
-    machine is busy, and GTK then cannot open the display."""
-    socket = f'/tmp/.X11-unix/X{display.lstrip(":")}'
-    end = time.monotonic() + timeout
-    while not os.path.exists(socket) and time.monotonic() < end:
-        time.sleep(0.05)
-    time.sleep(0.1)                               # listening a moment after the socket appears
-    assert os.path.exists(socket), f'Xvfb {display} did not start'
+@contextlib.contextmanager
+def xvfb(screen='1280x720x24'):
+    """An Xvfb of its own with one SCREEN; its display (':5'). It picks a free one itself and says so once
+    it listens: a number of our choosing could be another run's, or one a crashed run left behind."""
+    read, write = os.pipe()
+    proc = subprocess.Popen(['Xvfb', '-displayfd', str(write), '-screen', '0', screen], pass_fds=(write,),
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    os.close(write)
+    try:
+        with os.fdopen(read) as answer:
+            ready = select.select([answer], [], [], 20)[0]
+            number = answer.readline().strip() if ready else ''
+        assert number, 'Xvfb did not start'
+        yield f':{number}'
+    finally:
+        proc.terminate()
+        proc.wait(5)
 
 
 @pytest.fixture

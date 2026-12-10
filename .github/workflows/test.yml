@@ -1,0 +1,33 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Packages
+        # GTK's Python bindings come from the distribution, so its Python runs the tests too
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            python3-gi python3-gi-cairo python3-yaml python3-pytest gir1.2-gtk-3.0 librsvg2-common \
+            adwaita-icon-theme hicolor-icon-theme fonts-dejavu-core \
+            xvfb x11-utils dbus dbus-daemon libglib2.0-bin groff man-db zsh fish jq
+          pipx install ruff==0.17.1
+      - name: Lint
+        run: ruff check src tests tools bin/notifyd bin/notifyd-send
+      - name: Tests
+        run: /usr/bin/python3 -m pytest -v

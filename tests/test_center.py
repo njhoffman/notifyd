@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import wait_for_xvfb
+from conftest import xvfb
 from notifyd.config import load_config
 from notifyd.rules import known_modes
 
@@ -344,15 +344,8 @@ assert not widgets(center.window, Gtk.ComboBoxText)
 def center_display():
     if not shutil.which('Xvfb'):
         pytest.skip('needs Xvfb')
-    display = f':{90 + os.getpid() % 9}'
-    xvfb = subprocess.Popen(['Xvfb', display, '-screen', '0', '1280x720x24'], stdout=subprocess.DEVNULL,
-                            stderr=subprocess.DEVNULL)
-    try:
-        wait_for_xvfb(display)
+    with xvfb() as display:
         yield display
-    finally:
-        xvfb.terminate()
-        xvfb.wait(5)
 
 
 def run_center(display, pactl, part):
@@ -776,11 +769,7 @@ print('ok')
 
 @pytest.mark.skipif(not shutil.which('Xvfb'), reason='needs Xvfb')
 def test_center_keyboard(pactl):
-    display = f':{70 + os.getpid() % 9}'
-    xvfb = subprocess.Popen(['Xvfb', display, '-screen', '0', '1280x720x24'], stdout=subprocess.DEVNULL,
-                            stderr=subprocess.DEVNULL)
-    try:
-        wait_for_xvfb(display)
+    with xvfb() as display:
         result = subprocess.run([sys.executable, '-c', KEYS_SCRIPT, str(ROOT / 'src'), str(ROOT / 'tests')],
                                 env={**os.environ, 'DISPLAY': display, 'GIO_USE_VFS': 'local',
                                      'DBUS_SESSION_BUS_ADDRESS': 'disabled:'},
@@ -789,6 +778,3 @@ def test_center_keyboard(pactl):
         assert result.stdout.strip() == 'ok'
         changes = [line for line in log_lines(pactl) if line.startswith('set-')]
         assert changes == ['set-sink-volume @DEFAULT_SINK@ 70%'], changes   # debounced: the last step
-    finally:
-        xvfb.terminate()
-        xvfb.wait(5)

@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import wait_for_xvfb
+from conftest import xvfb
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -47,13 +47,8 @@ def widgets(widget, kind=Gtk.Widget):
 
 @pytest.fixture(scope='module')
 def display():
-    name = f':{70 + os.getpid() % 9}'
-    xvfb = subprocess.Popen(['Xvfb', name, '-screen', '0', '1280x1024x24'], stdout=subprocess.DEVNULL,
-                            stderr=subprocess.DEVNULL)
-    wait_for_xvfb(name)
-    yield name
-    xvfb.terminate()
-    xvfb.wait(5)
+    with xvfb('1280x1024x24') as name:
+        yield name
 
 
 def run_gtk(display, script):

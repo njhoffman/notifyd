@@ -10,79 +10,14 @@ center after popups + history) are under Completed.
 
 Reviewed: 2026-12-09
 
-## 28. Review of 0.56-0.63: bugs
-
-- [x] **Timed pauses, modes and snoozes run late after a suspend.** (p1) [bug] (added 2026-12-09) (done 2026-12-09 20:13) Each is one long GLib
-      timer, and GLib's clock stops while the laptop sleeps: a 22:00-07:00 pause with the lid shut for 8 h ends at 15:00.
-      - manager.py `_time_pause`, `_time_mode`, `_park`; `_check_schedule` already avoids it by looking again every minute.
-      - Fix: keep the wall-clock end and wake at most a minute ahead, as the schedule does. Read in code, not yet tried.
-- [x] **A snoozed card swallows its app's new messages.** (p1) [bug] (added 2026-12-09) (done 2026-12-09 20:13) With `group-by`, `stack-duplicates` or
-      `rate-limit`, a new notification joins the snoozed one and stays hidden until it wakes, critical ones too.
-      - Reproduced: `group-by: [app]`, snooze for an hour, then a critical one from that app: nothing on screen.
-      - `_replace_target` and `_flood_target` (manager.py) should pass over snoozed ids for those three (a `replaces_id` or
-        stack tag may still update one), and `_replace` should wake one that turns critical, as it does a held one.
-- [x] **Config sections of the wrong type pass `check` and lose every notification.** (p2) [bug] (added 2026-12-09) (done 2026-12-09 20:15) `image: 50`,
-      `icon: 25`, `position: top-right`, an empty `position:`, `fade: 100`, `title: 2`, `body: 3`, `style: red` and
-      `style: {classes: {accent: red}}` load without a warning, then each popup fails to draw or `Notify` fails.
-      - Also in rules. `normalize` (config.py) skips what is not a mapping; it should be a ConfigError.
-      - Same family: `center.brightness` is missing from BOOL_KEYS; `group-by: 5` and `timeout: .inf` raise a traceback, not
-        a ConfigError; `snooze-default: never` loads but then every plain snooze fails; a timeout over 49 days overflows
-        GLib's timer.
-- [x] **Misspelled keys inside a section are ignored silently.** (p2) [bug] (added 2026-12-09) (done 2026-12-09 20:15) `position: {anchr: ...}` or
-      `center: {hide_on_leave: false}` gets no warning from `notifyd check`: only top-level and rule keys are checked.
-      Warn on keys not in DEFAULTS' sections (`style` stays free-form).
-- [x] **A process name that is not UTF-8 breaks `Notify` and screen-lock pausing.** (p2) [bug] (added 2026-12-09) (done 2026-12-09 20:13) The kernel cuts
-      names at 15 bytes, which can split a character; `process_name` (server.py) and `locker_running` (effects.py) catch only
-      OSError. The sender gets a D-Bus error and its popup never shows; any such process stops the `lock.pause` poll.
-      - Reproduced both. Fix: decode with `errors='replace'`.
-- [x] **Commands started from a popup are killed after 10 minutes.** (p2) [bug] (added 2026-12-09) (done 2026-12-09 20:13) `Runner` (effects.py) kills what
-      it started once `communicate(timeout=600)` runs out, so a button, click or `run:` that opens an app (a browser, mpv)
-      closes it ten minutes later. Undocumented. Leave it running; stop reading its stderr instead.
-- [x] **A critical notification can be replaced by a lesser one.** (p2) [bug] (added 2026-12-09) (done 2026-12-09 20:14) Under `group-by` or a flood card, a
-      low-urgency message from the same app takes the critical one's place and its 8 s timeout. `group-by` keeps no
-      history entry either.
-      - Reproduced. Proposed: grouping never replaces a critical card with one of lower urgency.
-- [x] **Notifications open at a crash are lost.** (p2) [bug] (added 2026-12-09) (done 2026-12-09 20:24) Only held and snoozed ones are in state.json; one on
-      screen or waiting reaches the history when it closes, so a crash or power cut loses it, critical ones too.
-      - Proposed: save the open ones as they arrive and add them to the history (critical: show again) at the next start.
-- [x] **A pause by hand during `ctl inhibit` ends after a restart.** (p3) [bug] (added 2026-12-09) (done 2026-12-09 20:32) `pause()` clears
-      `inhibit_paused` but returns before `_save_state` when already paused, so the restarted daemon resumes after 10 s.
-- [x] **Held-back notifications are collapsed by `rate-limit` at a restart.** (p3) [bug] (added 2026-12-09) (done 2026-12-09 20:32) Restoring sends them all
-      through `notify` at once: six held a minute apart came back as three. Skip the limit for restored and popped ones.
-- [x] **A rule's rewrite is applied twice to restored notifications.** (p3) [bug] (added 2026-12-09) (done 2026-12-09 20:32) A held, snoozed or
-      crash-restored one is saved as rewritten, then goes through the rules again: `'{summary} (on {app})'` gives
-      "x (on a) (on a)". Reproduced. Save the text as it was sent (`n.sent`), unless a filter changed it.
-- [x] **Notification ids start over after clearing the history and restarting.** (p3) [bug] (added 2026-12-09) (done 2026-12-09 20:32) `next_id` comes from
-      the history alone, so a script's saved id (`--replace-name`, `-r`) can replace another app's popup. Keep it in state.json.
-- [x] **`ctl history -n -1` gives a traceback.** (p3) [bug] (added 2026-12-09) (done 2026-12-09 20:32) `-n` takes any integer (cli.py); reject negatives
-      with exit 2, as ids do.
-- [x] **The center's group × and Clear reach more or less than they show.** (p3) [bug] (added 2026-12-09) (done 2026-12-09 20:32) By app, × and the count
-      cover only the entries loaded so far (`center.cards`); during a search, Clear and `C` still wipe everything.
-- [x] **`ctl bar` misses snoozes and inhibitors.** (p3) [bug] (added 2026-12-09) (done 2026-12-09 20:32) BAR_EVENTS lacks `snoozed`, so `{shown}` is stale
-      until the next event; there is no field for either.
-
-## 29. Features and suggestions
-
-- [x] **Tell when the running daemon is older than the code.** (p2) [feature] (added 2026-12-09) (done 2026-12-09 20:40) After an update without a restart,
-      `ctl status` should say "daemon 0.63.1, installed 0.63.2"; a new `ctl` command fails with a bare D-Bus error today.
-- [x] **End a snooze early.** (p3) [feature] (added 2026-12-09) (done 2026-12-09 20:40) `ctl unsnooze [ID]`, and `z` on a snoozed card in the center; now it
-      can only be snoozed again or closed. The card's "until" also needs a date past 24 hours.
-- [x] **Explain why a notification looks as it does.** (p3) [feature] (added 2026-12-09) (done 2026-12-09 20:40) `notifyd rules --id ID` for one from the
-      history, flags for the match fields it lacks (mode, process, category, icon, stack tag), and rules turned off with
-      `ctl rule` taken into account.
-- [x] **Undo for Clear and forget.** (p3) [feature] (added 2026-12-09) (done 2026-12-09 20:40) One `C` wipes the history and its thumbnails at once, with no
-      way back. Keep the last cleared set until the next clear: `u` in the center, `ctl forget --undo`.
-- [x] **Sharper pictures in the center and history.** (p3) [feature] (added 2026-12-09) (done 2026-12-09 20:40) Thumbnails are saved at 64 px but drawn at
-      `image.size` (75, doubled on HiDPI), and small picture files are scaled up while image data is not. Save at the drawn
-      size and never enlarge.
-
 ## 30. Tests, startup and upkeep
 
-- [~] **Run the tests on GitHub.** (p2) [test] (added 2026-12-09) There is no CI: a workflow running ruff and pytest (Xvfb,
+- [x] **Run the tests on GitHub.** (p2) [test] (added 2026-12-09) (done 2026-12-09 20:46) There is no CI: a workflow running ruff and pytest (Xvfb,
       dbus, PyGObject) on push would also catch what depends on this desktop's environment, as the deleted thumbnails did.
-- [~] **The test suite takes 2.5 to 5 minutes.** (p3) [perf] (added 2026-12-09) `test_daemon.py` polls by starting a whole
-      `notifyd ctl status` every 50 ms (several cores busy at once); the demo tour takes 19 s. Ask over D-Bus in the test process.
-- [~] **Test displays are picked by process id.** (p3) [test] (added 2026-12-09) Six places use `:60-:98` from `os.getpid() % 9`
+- [ ] **The test suite takes 2.5 to 5 minutes.** (p3) [perf] (added 2026-12-09) It runs one test at a time and most
+      start several `notifyd` processes (0.5 to 1 s each on a busy laptop). 0.66.0 asks for readiness over D-Bus; still
+      4:23 under load 14. Next: pytest-xdist (displays and buses are private now), and fewer `notifyd ctl` runs.
+- [x] **Test displays are picked by process id.** (p3) [test] (added 2026-12-09) (done 2026-12-09 20:46) Six places use `:60-:98` from `os.getpid() % 9`
       and `wait_for_xvfb` accepts a stale socket, so two runs (or one after a crash) can collide. Use `Xvfb -displayfd`.
 - [x] **notifyd fails twice at login before X is ready.** (p3) [bug] (added 2026-12-09) (done 2026-12-09 20:40) The unit started at 19:22:08 with no DISPLAY,
       failed, and came up at 19:22:15 on its third try; popups sent before that are lost. Find what starts it early, or
@@ -921,3 +856,69 @@ Found in a review on 2026-11-26 of the code and of dunst, deadd, mako, swaync an
       - `tools/compare.sh` and `tools/gallery.sh` have the same gap; `tools/with-daemon.sh` sets it.
       - Fix: set `XDG_CACHE_HOME` in all three, and point it at a temporary directory for the whole suite in
         `tests/conftest.py`, so a new test cannot miss it. Test: a thumbnail outside survives a private daemon.
+
+### 28. Review of 0.56-0.63: bugs (completed 2026-12-09)
+
+- [x] **Timed pauses, modes and snoozes run late after a suspend.** (p1) [bug] (added 2026-12-09) (done 2026-12-09 20:13) Each is one long GLib
+      timer, and GLib's clock stops while the laptop sleeps: a 22:00-07:00 pause with the lid shut for 8 h ends at 15:00.
+      - manager.py `_time_pause`, `_time_mode`, `_park`; `_check_schedule` already avoids it by looking again every minute.
+      - Fix: keep the wall-clock end and wake at most a minute ahead, as the schedule does. Read in code, not yet tried.
+- [x] **A snoozed card swallows its app's new messages.** (p1) [bug] (added 2026-12-09) (done 2026-12-09 20:13) With `group-by`, `stack-duplicates` or
+      `rate-limit`, a new notification joins the snoozed one and stays hidden until it wakes, critical ones too.
+      - Reproduced: `group-by: [app]`, snooze for an hour, then a critical one from that app: nothing on screen.
+      - `_replace_target` and `_flood_target` (manager.py) should pass over snoozed ids for those three (a `replaces_id` or
+        stack tag may still update one), and `_replace` should wake one that turns critical, as it does a held one.
+- [x] **Config sections of the wrong type pass `check` and lose every notification.** (p2) [bug] (added 2026-12-09) (done 2026-12-09 20:15) `image: 50`,
+      `icon: 25`, `position: top-right`, an empty `position:`, `fade: 100`, `title: 2`, `body: 3`, `style: red` and
+      `style: {classes: {accent: red}}` load without a warning, then each popup fails to draw or `Notify` fails.
+      - Also in rules. `normalize` (config.py) skips what is not a mapping; it should be a ConfigError.
+      - Same family: `center.brightness` is missing from BOOL_KEYS; `group-by: 5` and `timeout: .inf` raise a traceback, not
+        a ConfigError; `snooze-default: never` loads but then every plain snooze fails; a timeout over 49 days overflows
+        GLib's timer.
+- [x] **Misspelled keys inside a section are ignored silently.** (p2) [bug] (added 2026-12-09) (done 2026-12-09 20:15) `position: {anchr: ...}` or
+      `center: {hide_on_leave: false}` gets no warning from `notifyd check`: only top-level and rule keys are checked.
+      Warn on keys not in DEFAULTS' sections (`style` stays free-form).
+- [x] **A process name that is not UTF-8 breaks `Notify` and screen-lock pausing.** (p2) [bug] (added 2026-12-09) (done 2026-12-09 20:13) The kernel cuts
+      names at 15 bytes, which can split a character; `process_name` (server.py) and `locker_running` (effects.py) catch only
+      OSError. The sender gets a D-Bus error and its popup never shows; any such process stops the `lock.pause` poll.
+      - Reproduced both. Fix: decode with `errors='replace'`.
+- [x] **Commands started from a popup are killed after 10 minutes.** (p2) [bug] (added 2026-12-09) (done 2026-12-09 20:13) `Runner` (effects.py) kills what
+      it started once `communicate(timeout=600)` runs out, so a button, click or `run:` that opens an app (a browser, mpv)
+      closes it ten minutes later. Undocumented. Leave it running; stop reading its stderr instead.
+- [x] **A critical notification can be replaced by a lesser one.** (p2) [bug] (added 2026-12-09) (done 2026-12-09 20:14) Under `group-by` or a flood card, a
+      low-urgency message from the same app takes the critical one's place and its 8 s timeout. `group-by` keeps no
+      history entry either.
+      - Reproduced. Proposed: grouping never replaces a critical card with one of lower urgency.
+- [x] **Notifications open at a crash are lost.** (p2) [bug] (added 2026-12-09) (done 2026-12-09 20:24) Only held and snoozed ones are in state.json; one on
+      screen or waiting reaches the history when it closes, so a crash or power cut loses it, critical ones too.
+      - Proposed: save the open ones as they arrive and add them to the history (critical: show again) at the next start.
+- [x] **A pause by hand during `ctl inhibit` ends after a restart.** (p3) [bug] (added 2026-12-09) (done 2026-12-09 20:32) `pause()` clears
+      `inhibit_paused` but returns before `_save_state` when already paused, so the restarted daemon resumes after 10 s.
+- [x] **Held-back notifications are collapsed by `rate-limit` at a restart.** (p3) [bug] (added 2026-12-09) (done 2026-12-09 20:32) Restoring sends them all
+      through `notify` at once: six held a minute apart came back as three. Skip the limit for restored and popped ones.
+- [x] **A rule's rewrite is applied twice to restored notifications.** (p3) [bug] (added 2026-12-09) (done 2026-12-09 20:32) A held, snoozed or
+      crash-restored one is saved as rewritten, then goes through the rules again: `'{summary} (on {app})'` gives
+      "x (on a) (on a)". Reproduced. Save the text as it was sent (`n.sent`), unless a filter changed it.
+- [x] **Notification ids start over after clearing the history and restarting.** (p3) [bug] (added 2026-12-09) (done 2026-12-09 20:32) `next_id` comes from
+      the history alone, so a script's saved id (`--replace-name`, `-r`) can replace another app's popup. Keep it in state.json.
+- [x] **`ctl history -n -1` gives a traceback.** (p3) [bug] (added 2026-12-09) (done 2026-12-09 20:32) `-n` takes any integer (cli.py); reject negatives
+      with exit 2, as ids do.
+- [x] **The center's group × and Clear reach more or less than they show.** (p3) [bug] (added 2026-12-09) (done 2026-12-09 20:32) By app, × and the count
+      cover only the entries loaded so far (`center.cards`); during a search, Clear and `C` still wipe everything.
+- [x] **`ctl bar` misses snoozes and inhibitors.** (p3) [bug] (added 2026-12-09) (done 2026-12-09 20:32) BAR_EVENTS lacks `snoozed`, so `{shown}` is stale
+      until the next event; there is no field for either.
+
+### 29. Features and suggestions (completed 2026-12-09)
+
+- [x] **Tell when the running daemon is older than the code.** (p2) [feature] (added 2026-12-09) (done 2026-12-09 20:40) After an update without a restart,
+      `ctl status` should say "daemon 0.63.1, installed 0.63.2"; a new `ctl` command fails with a bare D-Bus error today.
+- [x] **End a snooze early.** (p3) [feature] (added 2026-12-09) (done 2026-12-09 20:40) `ctl unsnooze [ID]`, and `z` on a snoozed card in the center; now it
+      can only be snoozed again or closed. The card's "until" also needs a date past 24 hours.
+- [x] **Explain why a notification looks as it does.** (p3) [feature] (added 2026-12-09) (done 2026-12-09 20:40) `notifyd rules --id ID` for one from the
+      history, flags for the match fields it lacks (mode, process, category, icon, stack tag), and rules turned off with
+      `ctl rule` taken into account.
+- [x] **Undo for Clear and forget.** (p3) [feature] (added 2026-12-09) (done 2026-12-09 20:40) One `C` wipes the history and its thumbnails at once, with no
+      way back. Keep the last cleared set until the next clear: `u` in the center, `ctl forget --undo`.
+- [x] **Sharper pictures in the center and history.** (p3) [feature] (added 2026-12-09) (done 2026-12-09 20:40) Thumbnails are saved at 64 px but drawn at
+      `image.size` (75, doubled on HiDPI), and small picture files are scaled up while image data is not. Save at the drawn
+      size and never enlarge.
