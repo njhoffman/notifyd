@@ -55,6 +55,61 @@ def pixbuf_from_image_data(data):
                                            bits, width, height, rowstride)
 
 
+GLYPH_SPREAD = 24          # how far apart a one-gray picture's channels may be (0..255)
+GLYPH_MIN_CONTRAST = 2.0   # against the card; below this (WCAG ratio, 1..21) a glyph is hard to make out
+
+
+def _luminance(color):
+    """The WCAG relative luminance (0..1) of an (r, g, b) of 0..255."""
+    linear = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in (v / 255 for v in color)]
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+
+def contrast(one, other):
+    """The WCAG contrast ratio (1..21) of two (r, g, b) colors."""
+    low, high = sorted((_luminance(one), _luminance(other)))
+    return (high + 0.05) / (low + 0.05)
+
+
+def glyph_color(pixbuf):
+    """The (r, g, b) of a one-gray glyph, as Android's notification icons are: a picture with see-through
+    parts whose visible pixels (at least half opaque) are all about one gray. None for anything else."""
+    if not pixbuf.get_has_alpha():
+        return None
+    width, stride, pixels = pixbuf.get_width(), pixbuf.get_rowstride(), pixbuf.get_pixels()
+    low, high, see_through = 255, 0, False
+    for y in range(pixbuf.get_height()):
+        row = pixels[y * stride:y * stride + width * 4]
+        for r, g, b, alpha in zip(row[0::4], row[1::4], row[2::4], row[3::4], strict=True):
+            if alpha < 128:
+                see_through = True
+                continue
+            low, high = min(low, r, g, b), max(high, r, g, b)
+            if high - low > GLYPH_SPREAD:
+                return None
+    if not see_through or low > high:            # opaque all over, or nothing visible
+        return None
+    return ((low + high) // 2,) * 3
+
+
+def visible_glyph(pixbuf, background, foreground):
+    """PIXBUF, or, when it is a one-gray glyph that would vanish on BACKGROUND, the same shape in
+    FOREGROUND (both (r, g, b)). Left alone when FOREGROUND would be no easier to see."""
+    color = glyph_color(pixbuf)
+    if color is None:
+        return pixbuf
+    ratio = contrast(color, background)
+    if ratio >= GLYPH_MIN_CONTRAST or contrast(foreground, background) <= ratio:
+        return pixbuf
+    width, height, stride = pixbuf.get_width(), pixbuf.get_height(), pixbuf.get_rowstride()
+    pixels = pixbuf.get_pixels()
+    out = bytearray(bytes((*foreground, 0)) * (width * height))
+    for y in range(height):
+        out[y * width * 4 + 3:(y + 1) * width * 4:4] = pixels[y * stride + 3:y * stride + width * 4:4]
+    return GdkPixbuf.Pixbuf.new_from_bytes(GLib.Bytes.new(bytes(out)), GdkPixbuf.Colorspace.RGB, True, 8,
+                                           width, height, width * 4)
+
+
 def save_thumbnail(hints, directory, name):
     """Save the first image-data among HINTS as DIRECTORY/NAME.png (at most THUMB_SIZE px, 0600); its path,
     or None when there is none or it is malformed."""

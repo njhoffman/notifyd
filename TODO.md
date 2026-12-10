@@ -820,3 +820,14 @@ Found in a review on 2026-11-26 of the code and of dunst, deadd, mako, swaync an
 - [x] **Brightness slider in the center.** (p3) [feature] (done 2026-12-04 23:54) Beside the volume row, as swaync's
       backlight widget, behind `center.brightness: true` when brightnessctl or
       /sys/class/backlight is present. Follows volume.py. Size S.
+
+### 26. Images from phone notifications (completed 2026-12-09)
+
+- [x] **A black monochrome picture vanishes on a dark card.** (p2) [bug] (added 2026-12-09) (done 2026-12-09 19:18) Android's one-color icons, as
+      KDE Connect forwards them, are drawn unchanged, so a black one is invisible on the near-black background.
+      - Seen with Weather (#2100), Tinder (#2062) and Calendar (#2064) on 2026-12-09: every visible pixel of their
+        thumbnails is `rgb(0, 0, 0)`, over `rgba(0, 0, 0, 0.85)`. White ones (Chime) would vanish on a light card.
+      - `render/gtk.py`: `load_pixbuf` recolors only theme icons named `*-symbolic`; `image_from_data` never does.
+      - Proposed: redraw a picture in the card's text color, keeping its alpha, when it has transparency, its visible
+        pixels are all one gray, and that gray has too little contrast with the card. Color and opaque pictures stay
+        as they are. Cover the center's thumbnails too, which load as a path (`image-path`).

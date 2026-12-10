@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.63.1] - 2026-12-09
+
+### Fixed
+
+- One-color icons no longer vanish into the card: a black icon on a dark card (Android's Weather,
+  Tinder or Calendar through KDE Connect), or a white one on a light card, is drawn in the text color,
+  in popups and the center. Color icons and photos are unchanged.
+
 ## [0.63.0] - 2026-12-05
 
 ### Added

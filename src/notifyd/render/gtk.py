@@ -35,6 +35,7 @@ from notifyd.images import (  # noqa: E402, F401
     desktop_icon,
     image_data_problem,
     pixbuf_from_image_data,
+    visible_glyph,
 )
 from notifyd.markup import action_link, cap_lines, markup_error, plain_text, prepare, safe_link, split_action_links  # noqa: E402
 from notifyd.model import REPLY_ACTION, TITLE_END_HINT  # noqa: E402
@@ -670,6 +671,8 @@ class GtkRenderer:
                 icon_source = None
             if picture is None and isinstance(n.hints.get('icon_data'), tuple):
                 picture = self.image_from_data(n, 'icon_data', image_size)
+            if picture is not None:
+                picture = self.visible_picture(n, picture, style)
 
         header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         header.get_style_context().add_class('header')
@@ -927,6 +930,18 @@ class GtkRenderer:
     def text_color(n, style):
         """The card's text color for N: its urgency's foreground, else the style's."""
         return (style.get(n.urgency_name) or {}).get('foreground') or style.get('foreground')
+
+    @classmethod
+    def visible_picture(cls, n, pixbuf, style):
+        """PIXBUF for N's card; a black (or white) one-color glyph that the card's background would hide is
+        redrawn in its text color. As it is when the style does not say both colors."""
+        background = rgba((style.get(n.urgency_name) or {}).get('background') or style.get('background'))
+        foreground = rgba(cls.text_color(n, style))
+        if background is None or foreground is None or background.alpha < 0.5:
+            return pixbuf                        # mostly what is behind the card: no telling what shows
+        colors = (tuple(round(c * 255) for c in (color.red, color.green, color.blue))
+                  for color in (background, foreground))
+        return visible_glyph(pixbuf, *colors)
 
     # -- placement ------------------------------------------------------
     def monitor_geometry(self, position=None):

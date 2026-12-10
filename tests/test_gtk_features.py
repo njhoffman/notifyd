@@ -524,3 +524,35 @@ def test_a_popup_opened_under_a_resting_pointer_keeps_its_clock(display):
         manager.close(nid)
         assert nid not in renderer.entered
     """)
+
+
+def test_black_glyph_is_drawn_in_the_text_color(display):
+    """A black icon from a phone (KDE Connect) shows on a dark popup, and on its closed card in the center."""
+    run_gtk(display, r"""
+        import tempfile
+        from pathlib import Path
+        manager, renderer = setup('position: {follow: none}\n'
+                                  'style: {background: "rgba(0, 0, 0, 0.85)", foreground: "#aaccff",\n'
+                                  '        critical: {background: "rgba(255, 255, 255, 0.9)", foreground: "#222222"},\n'
+                                  '        low: {background: transparent}}')
+        black = (4, 2, 16, True, 8, 4, bytes(4) + bytes((0, 0, 0, 255)) * 7)
+
+        def first_visible(hints):
+            nid = manager.notify('KDE Connect', summary='Weather', hints={'image-data': black, **hints})
+            return drawn(renderer.windows[nid])
+
+        def drawn(widget):
+            pixbuf = next(w.get_pixbuf() for w in widgets(widget, Gtk.Image)
+                          if w.get_style_context().has_class('image'))
+            return tuple(pixbuf.get_pixels()[-4:])      # the last pixel: visible at any scale
+
+        assert first_visible({}) == (0xaa, 0xcc, 0xff, 255)
+        assert first_visible({'urgency': 2}) == (0, 0, 0, 255), 'easy to see on the white critical card'
+        assert first_visible({'urgency': 0}) == (0, 0, 0, 255), 'no telling what is behind a clear card'
+
+        with tempfile.TemporaryDirectory() as tmp:      # the center's closed cards load a saved thumbnail
+            from notifyd.images import save_thumbnail
+            thumb = save_thumbnail({'image-data': black}, Path(tmp) / 'thumbs', 'x')
+            nid = manager.notify('KDE Connect', summary='Weather', hints={'image-path': str(thumb)})
+            assert drawn(renderer.windows[nid]) == (0xaa, 0xcc, 0xff, 255)
+    """)
