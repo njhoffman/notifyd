@@ -312,6 +312,7 @@ def test_the_volume_row_appears_when_pactl_answers_while_hidden(display):
         manager, renderer = setup('position: {follow: none}\\ncenter: {keyboard: false}')
         center = renderer.center
         center.request_volume = lambda: None       # no pactl here: answers are fed by hand
+        center.volume_wanted = lambda: True
         center.toggle('show')
         center.toggle('hide')
         center.on_volume_level({'volume': 55, 'muted': False})   # the answer lands while it is hidden

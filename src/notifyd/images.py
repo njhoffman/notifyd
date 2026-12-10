@@ -8,9 +8,10 @@ gi.require_version('GdkPixbuf', '2.0')
 from gi.repository import GdkPixbuf, Gio, GLib  # noqa: E402
 
 try:                                     # PyGObject 3.56 deprecates Gio.DesktopAppInfo; older GLib lacks GioUnix
+    gi.require_version('GioUnix', '2.0')
     from gi.repository import GioUnix
     DesktopAppInfo = GioUnix.DesktopAppInfo
-except ImportError:
+except (ImportError, ValueError, AttributeError):
     DesktopAppInfo = Gio.DesktopAppInfo
 
 from notifyd.files import private_dir  # noqa: E402

@@ -43,13 +43,15 @@ def test_the_desktop_icon_cache_is_capped(monkeypatch):
 
 
 def test_an_art_prune_racing_another_keeps_the_download(tmp_path, monkeypatch):
+    import errno
+
     from notifyd import art
     for i in range(5):
         (tmp_path / f'f{i}').write_bytes(b'x')
     real_stat = type(tmp_path).stat
     def flaky_stat(self, *a, **k):                 # another prune deleted it meanwhile
         if self.name == 'f2':
-            raise FileNotFoundError(self)
+            raise FileNotFoundError(errno.ENOENT, 'gone', str(self))
         return real_stat(self, *a, **k)
     monkeypatch.setattr(type(tmp_path), 'stat', flaky_stat)
     monkeypatch.setattr(art, 'KEEP', 2)

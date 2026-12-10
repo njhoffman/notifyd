@@ -39,6 +39,7 @@ All notable changes to this project are documented here. The format follows
 - `ctl history -n -1` is an error message, not a traceback.
 - With the history grouped by app, a group's count and × cover all of it, not only the cards loaded.
 - The center no longer warns about pictures of history entries that were deleted.
+- notifyd starts on Ubuntu 24.04, whose GLib bindings lack a call it used.
 - At login, notifyd started by a notification before X is up waits for it instead of failing.
 - `ctl inhibit` no longer uses a deprecated GLib call.
 

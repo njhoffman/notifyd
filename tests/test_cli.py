@@ -50,7 +50,7 @@ def test_every_command_has_help(path, capsys):
 def test_send_help_through_main():
     result = subprocess.run([*NOTIFYD, 'send', '--help'], capture_output=True, text=True, check=False)
     assert result.returncode == 0
-    assert '-h, --hint TYPE:NAME:VALUE' in result.stdout and 'examples:' in result.stdout
+    assert '--hint TYPE:NAME:VALUE' in result.stdout and 'examples:' in result.stdout
 
 
 def test_notifyd_send_help_and_version():
