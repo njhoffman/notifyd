@@ -303,8 +303,10 @@ chooses one in
 .BR fzf (1)
 and shows it again.
 .TP
-.BR forget " \fIid\fR | \fB\-\-all\fR"
-Remove a notification from the history, or clear it.
+.BR forget " \fIid\fR | \fB\-\-all\fR | \fB\-\-undo\fR"
+Remove a notification from the history, or clear it;
+.B \-\-undo
+puts back what was last removed (until notifyd restarts).
 .TP
 .BR center " [\fBtoggle\fR|\fBshow\fR|\fBhide\fR]"
 The notification center: a full\-height panel with a do\-not\-disturb toggle, a mode picker
@@ -324,13 +326,16 @@ acts like a left click,
 closes or forgets one,
 .B z
 snoozes an open one for
-.BR snooze\-default ,
+.B snooze\-default
+(or ends its snooze),
 .B /
 searches the cards (summary, body or app, the whole history; Enter keeps the filter for
 .BR j / k ,
 Esc clears it),
 .B C
 clears,
+.B u
+puts back what was last cleared or forgotten,
 .B e
 shows the whole body of the selected card,
 .B i
@@ -415,6 +420,9 @@ Hide an open notification and show it again after
 .BR snooze\-default ,
 10m), as itself: it stays open, so its sender's actions still work. Snoozed ones are kept across a
 restart (with new ids, as held\-back ones are). Snoozing it again moves its time.
+.TP
+.BR unsnooze " [\fIid\fR]"
+End a snooze now (without an id, every one): it shows again.
 .TP
 .BR inhibit " [\fB\-\-reason\fR \fItext\fR] \fB\-\-\fR \fIcommand\fR ..."
 Run
@@ -567,8 +575,23 @@ Show which rules match a notification and what it would get:
 .BI \-\-timeout " duration"
 (what the sender asks for) and
 .BI \-\-hint " name\fB=\fIvalue"
-(repeatable), plus
-.BR \-c / \-\-config .
+(repeatable), and the other fields rules match:
+.BR \-\-mode ,
+.BR \-\-category ,
+.BR \-\-icon ,
+.BR \-\-stack\-tag ,
+.BR \-\-desktop\-entry ,
+.BR \-\-process ,
+.B \-\-parent
+and
+.BR \-\-fullscreen .
+.BI \-\-id " id"
+takes them all from a notification of the running daemon, open or in its history. The daemon's mode
+and
+.B ctl rule
+switches count, unless
+.BR \-c / \-\-config
+names a config file.
 .SS completion
 Print a completion script for
 .BR zsh ,

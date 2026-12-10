@@ -85,16 +85,21 @@ def rgba(color):
     return value if isinstance(color, str) and value.parse(color) else None
 
 
-def load_pixbuf(source, size, color=None):
+def load_pixbuf(source, size, color=None, enlarge=None):
     """A pixbuf at most SIZE px from a file path/URI or an icon name; None when neither works. A
     `*-symbolic` icon is drawn in COLOR (a Gdk.RGBA: the card's text color), so a dark glyph does
     not vanish on a dark card; a name the theme lacks falls back to a shorter one
-    (audio-volume-high-foo -> audio-volume-high)."""
+    (audio-volume-high-foo -> audio-volume-high). With ENLARGE a picture file is at most that many times
+    its own size (a vector one any)."""
     if not source or size <= 0:
         return None
     path = file_path(source)
     try:
         if path:
+            if enlarge is not None:
+                kind, width, height = GdkPixbuf.Pixbuf.get_file_info(path)
+                if kind is not None and not kind.is_scalable():
+                    size = min(size, max(width, height, 1) * enlarge)
             return GdkPixbuf.Pixbuf.new_from_file_at_scale(path, size, size, True)
         info = Gtk.IconTheme.get_default().lookup_icon(
             source, size, Gtk.IconLookupFlags.FORCE_SIZE | Gtk.IconLookupFlags.GENERIC_FALLBACK)
@@ -659,15 +664,17 @@ class GtkRenderer:
         picture = None
         if 'image' not in hide:
             if image_settings.get('path'):
-                picture = self.picture(n, image_settings['path'], image_size, 'image (image.path setting)')
+                picture = self.picture(n, image_settings['path'], image_size, 'image (image.path setting)',
+                                       enlarge=scale)
             for hint in IMAGE_HINTS:
                 if picture is None and isinstance(n.hints.get(hint), tuple):
                     picture = self.image_from_data(n, hint, image_size)
             for hint in IMAGE_PATH_HINTS:
                 if picture is None and n.hints.get(hint):
-                    picture = self.picture(n, str(n.hints[hint]), image_size, f'image ({hint} hint)')
+                    picture = self.picture(n, str(n.hints[hint]), image_size, f'image ({hint} hint)',
+                                           enlarge=scale)
             if picture is None and file_path(icon_source):
-                picture = load_pixbuf(icon_source, image_size, rgba(self.text_color(n, style)))
+                picture = load_pixbuf(icon_source, image_size, rgba(self.text_color(n, style)), enlarge=scale)
                 icon_source = None
             if picture is None and isinstance(n.hints.get('icon_data'), tuple):
                 picture = self.image_from_data(n, 'icon_data', image_size)
@@ -819,10 +826,10 @@ class GtkRenderer:
         return self.center.reply_to(nid)
 
 
-    def picture(self, n, source, size, what, color=None):
+    def picture(self, n, source, size, what, color=None, enlarge=None):
         """load_pixbuf(SOURCE), with a warning (once per source per run) when SOURCE was given and does not
         load. WHAT says where it came from: 'image (image-path hint)', 'app icon', ..."""
-        pixbuf = load_pixbuf(source, size, color)
+        pixbuf = load_pixbuf(source, size, color, enlarge)
         if pixbuf is None and source and size > 0 and source not in self.missing_seen:
             self.missing_seen.add(source)
             reason = why_missing(source, Gtk.IconTheme.get_default(), current_theme_name()) or 'could not be drawn'

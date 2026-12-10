@@ -638,6 +638,18 @@ plain = sorted(n for n in theme.list_icons(None) if '-' in n and not n.endswith(
 if plain:
     assert load_pixbuf(plain[0] + '-nosuchvariant', 24) is not None
 assert load_pixbuf('zzz-no-such-icon', 24) is None
+import tempfile
+from gi.repository import GdkPixbuf
+small = tempfile.mkdtemp() + '/small.png'
+GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, False, 8, 20, 10).savev(small, 'png', [], [])
+assert load_pixbuf(small, 75).get_width() == 75                # an icon fills its place
+assert load_pixbuf(small, 75, enlarge=1).get_width() == 20     # a picture is not blown up
+assert load_pixbuf(small, 150, enlarge=2).get_width() == 40    # but as large as it is at scale 2
+assert load_pixbuf(small, 10, enlarge=1).get_width() == 10
+vector = small[:-3] + 'svg'
+open(vector, 'w').write('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10">'
+                        '<rect width="9" height="9"/></svg>')
+assert load_pixbuf(vector, 75, enlarge=1).get_width() == 75
 
 # hovering a popup whose body max-lines cut shows all of it, and it shrinks back on leave
 manager.close_all()
@@ -1168,3 +1180,63 @@ def test_a_crash_keeps_what_was_open(bus, daemon, tmp_path):
     proc.terminate()                              # a clean stop
     proc.wait(5)
     assert not saved.exists()
+
+
+def test_ctl_unsnooze_forget_undo_and_an_older_daemon(bus, daemon):
+    daemon('timeout: never', '--renderer', 'none')
+    nid = run(bus, 'send', '-p', 'one').stdout.strip()
+    run(bus, 'ctl', 'snooze', nid, '1h')
+    assert run(bus, 'ctl', 'unsnooze', nid).stdout == '1\n'
+    assert run(bus, 'ctl', 'unsnooze', nid, check=False).returncode == 1
+    assert run(bus, 'ctl', 'unsnooze').stdout == '0\n'
+    run(bus, 'ctl', 'close', nid)
+    run(bus, 'ctl', 'forget', nid)
+    assert run(bus, 'ctl', 'forget', '--undo').stdout == '1 back\n'
+    assert [e['id'] for e in json.loads(run(bus, 'ctl', 'history', '--json').stdout)] == [int(nid)]
+    assert run(bus, 'ctl', 'forget', '--undo', '--all', check=False).returncode == 2
+    status = run(bus, 'ctl', 'status')
+    assert status.stderr == ''                                        # the same version: nothing to say
+    code = ('import sys; sys.path.insert(0, sys.argv[1]); from notifyd.cli import control_call; '
+            'control_call("NotYetThere")')
+    older = subprocess.run([sys.executable, '-c', code, str(ROOT / 'src')], env=bus, capture_output=True, text=True,
+                           timeout=10, check=False)
+    assert older.returncode == 1 and 'has no NotYetThere: it is older' in older.stderr
+
+
+def test_rules_explains_one_that_came(bus, daemon, tmp_path):
+    config = tmp_path / 'config' / 'notifyd' / 'config.yaml'
+    config.parent.mkdir(parents=True)
+    text = ('rules:\n- {name: mails, match: {app: mail}, timeout: 3s}\n'
+            '- {name: busy, match: {mode: focus}, width: 500}\n- {name: ims, match: {category: im}, width: 400}\n')
+    config.write_text(text)
+    daemon(text, '--renderer', 'none')
+    nid = run(bus, 'send', '-p', '-a', 'mail', '-c', 'im', 'hi').stdout.strip()
+    out = run(bus, 'rules', '--id', nid).stdout
+    assert 'arrived: mails, ims' in out and 'matched: mails, ims' in out and 'timeout: 3s' in out
+    run(bus, 'ctl', 'rule', 'mails', 'off')
+    run(bus, 'ctl', 'close', nid)
+    out = run(bus, 'rules', '--id', nid).stdout                        # from the history; the rule is off now
+    assert 'matched: ims' in out and 'off: mails' in out
+    run(bus, 'ctl', 'mode', 'focus')
+    assert 'matched: busy' in run(bus, 'rules', '--app', 'x').stdout   # the daemon's mode
+    assert 'matched: mails' in run(bus, 'rules', '-c', str(config), '--app', 'mail').stdout   # only the file
+    assert 'matched: busy' in run(bus, 'rules', '-c', str(config), '--mode', 'focus').stdout
+    assert run(bus, 'rules', '--id', '99999', check=False).returncode == 1
+
+
+def test_waiting_for_the_display_at_login(monkeypatch):
+    from notifyd.daemon import wait_for_display
+    monkeypatch.delenv('DISPLAY', raising=False)
+    monkeypatch.setenv('XAUTHORITY', 'old')
+    now = [0.0]
+
+    def sleep(seconds):
+        now[0] += seconds
+    assert wait_for_display(lambda: {}, sleep, lambda: now[0]) is False and 20 <= now[0] < 21
+    now[0] = 0.0
+    found = {'DISPLAY': ':5', 'XAUTHORITY': '/x', 'OTHER': '1'}
+    assert wait_for_display(lambda: found if now[0] >= 3 else {}, sleep, lambda: now[0]) is True
+    assert now[0] == 3 and (os.environ['DISPLAY'], os.environ['XAUTHORITY']) == (':5', '/x')
+    assert 'OTHER' not in os.environ
+    monkeypatch.setenv('DISPLAY', ':0')
+    assert wait_for_display(lambda: pytest.fail('asked')) is True

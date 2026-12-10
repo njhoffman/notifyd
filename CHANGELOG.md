@@ -10,10 +10,20 @@ All notable changes to this project are documented here. The format follows
 
 - `ctl bar --format` takes `{snoozed}` and `{inhibit}`, and `--follow` updates when a notification is
   snoozed, waits for room or cannot be drawn.
+- `ctl unsnooze [ID]`, and `z` on a snoozed card in the center, end a snooze early.
+- `u` in the center, and `ctl forget --undo`, put back what was last cleared or forgotten (until
+  notifyd restarts).
+- `notifyd rules --id ID` explains one that came, open or in the history; `--mode`, `--process`,
+  `--parent`, `--category`, `--icon`, `--stack-tag`, `--desktop-entry` and `--fullscreen` set the other
+  fields rules match on. It follows the running daemon's mode and `ctl rule` switches (not with `-c`).
+- `ctl status` says when the running daemon is another version than the one installed.
 
 ### Changed
 
 - In the center, Clear and `C` during a search clear only what matches it.
+- Picture files are no longer drawn larger than they are, and history thumbnails are saved at twice
+  `image.size` rather than 64 px, so they stay sharp.
+- A snooze ending on another day shows that day in the center.
 
 ### Fixed
 
@@ -26,6 +36,7 @@ All notable changes to this project are documented here. The format follows
 - `ctl history -n -1` is an error message, not a traceback.
 - With the history grouped by app, a group's count and × cover all of it, not only the cards loaded.
 - The center no longer warns about pictures of history entries that were deleted.
+- At login, notifyd started by a notification before X is up waits for it instead of failing.
 - `ctl inhibit` no longer uses a deprecated GLib call.
 
 ## [0.65.0] - 2026-12-09

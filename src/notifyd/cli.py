@@ -3,18 +3,18 @@
     notifyd daemon [-c CONFIG] [--renderer gtk|none] [--replace] [--log-format pretty|json] [--color ...]
     notifyd send SUMMARY [BODY] [notify-send flags]
     notifyd ctl status | list | history [-n N] [--json|--pick] | pop [ID]
-              | forget ID|--all | center [toggle|show|hide] | close [ID] [--app X ...]
+              | forget ID|--all|--undo | center [toggle|show|hide] | close [ID] [--app X ...]
               | action [ID [KEY]] [--pick|--menu CMD] | reply ID TEXT | close-all
               | pause|toggle [--for DUR] | resume | mode [NAME] [--for DUR]
               | rule [NAME [on|off|toggle]] [--names] | inhibit [--reason TEXT] -- COMMAND ...
-              | snooze ID [DURATION]
+              | snooze ID [DURATION] | unsnooze [ID]
               | bar [--follow] [--format FMT] [--idle TEXT] [--offline TEXT] | reload | preset NAME
               | preview [PRESET] | watch [--json]
     notifyd presets [--pick | --names]
     notifyd icons [PATTERN] [--context NAME | --contexts] [--theme NAME] [--names | --pick] [--preview [--size PX]]
     notifyd import deadd [--yml PATH] [--css PATH] | dunst [--rc PATH]  [-o OUT] [--force]
     notifyd check [-c CONFIG]
-    notifyd rules [-c CONFIG] [--app A] [--summary S] [--body B] [--urgency U] [--hint NAME=VALUE]
+    notifyd rules [-c CONFIG] [--id ID] [--app A] [--summary S] [--body B] [--urgency U] [--hint NAME=VALUE]
     notifyd completion zsh|bash|fish
     notifyd help [COMMAND...] | version
 """
@@ -92,8 +92,19 @@ def control_call(method, params=None, reply='(s)'):
         if 'ServiceUnknown' in (exc.message or '') or 'was not provided' in (exc.message or ''):
             owner = owner_description(connection, 'org.freedesktop.Notifications')
             raise SystemExit(f'notifyd is not running (notifications go to {owner or "no daemon"})') from exc
+        if exc.matches(Gio.dbus_error_quark(), Gio.DBusError.UNKNOWN_METHOD):
+            raise SystemExit(f'notifyd ctl: the running daemon has no {method}: it is older than this notifyd '
+                             f'({__version__}); restart it') from exc
         raise SystemExit(f'notifyd ctl: {exc.message}') from exc
     return result.unpack()[0]
+
+
+def older_daemon(status):
+    """A line when the daemon with STATUS runs another version than the one installed, else ''."""
+    version = status.get('version')
+    if version == __version__:
+        return ''
+    return f'notifyd: the running daemon is {version}, installed is {__version__}: restart it to update'
 
 
 def ctl(args):
@@ -105,6 +116,9 @@ def ctl(args):
         width = max(map(len, status))
         for key, value in status.items():
             print(f'{key:<{width}}  {value}')
+        note = older_daemon(status)
+        if note:
+            print(note, file=sys.stderr)
     elif command == 'history':
         entries = json.loads(control_call('History', GLib.Variant('(u)', (args.n,))))
         if args.pick:
@@ -142,8 +156,13 @@ def ctl(args):
         visible = control_call('Center', GLib.Variant('(s)', (args.what,)), '(b)')
         print('shown' if visible else 'hidden')
     elif command == 'forget':
+        if args.undo:
+            if args.all or args.id is not None:
+                usage_error('notifyd ctl forget --undo: no ID or --all with it')
+            print(f'{control_call("Unforget", reply="(u)")} back')
+            return 0
         if args.id is None and not args.all:
-            usage_error('notifyd ctl forget: give an ID or --all')
+            usage_error('notifyd ctl forget: give an ID, --all or --undo')
         removed = control_call('Forget', GLib.Variant('(u)', (0 if args.all else args.id,)), '(u)')
         if not removed and not args.all:          # as pop, close and action do for an unknown id
             raise SystemExit(f'no notification {args.id} in history')
@@ -173,6 +192,11 @@ def ctl(args):
             usage_error('notifyd ctl snooze: from 1s to 30 days')
         if not control_call('Snooze', GLib.Variant('(uu)', (args.id, ms // 1000)), '(b)'):
             raise SystemExit(f'no notification {args.id} open')
+    elif command == 'unsnooze':
+        count = control_call('Unsnooze', GLib.Variant('(u)', (args.id or 0,)), '(u)')
+        if not count and args.id:
+            raise SystemExit(f'notification {args.id} is not snoozed')
+        print(count)
     elif command == 'rule':
         rules = json.loads(control_call('Rules'))
         if args.names:
@@ -706,19 +730,64 @@ def check(args):
     return 1 if warnings else 0
 
 
+def history_entry(nid):
+    """Notification NID of the running daemon: an open one, else the last closed one with that id."""
+    _Gio, GLib = gio()
+    for entry in json.loads(control_call('List')):
+        if entry['id'] == nid:
+            return entry
+    for entry in reversed(json.loads(control_call('History', GLib.Variant('(u)', (0,))))):
+        if entry['id'] == nid:
+            return entry
+    raise SystemExit(f'no notification {nid} open or in the history')
+
+
+def running_rules():
+    """The running daemon's status and its rules (name -> on); both empty when none runs (none is started)."""
+    Gio, GLib = gio()
+    from notifyd.server import CONTROL_IFACE, CONTROL_NAME, OBJECT_PATH
+    try:
+        status, rules = (json.loads(session_bus().call_sync(
+            CONTROL_NAME, OBJECT_PATH, CONTROL_IFACE, method, None, GLib.VariantType('(s)'),
+            Gio.DBusCallFlags.NO_AUTO_START, 2000, None).unpack()[0]) for method in ('Status', 'Rules'))
+    except (GLib.Error, SystemExit):
+        return {}, {}
+    return status, {entry['name']: entry['on'] for entry in rules}
+
+
 def rules_command(args):
     from notifyd.config import format_duration
-    from notifyd.model import URGENCY_NAMES, Notification
+    from notifyd.model import TAG_HINTS, URGENCY_NAMES, Notification
     from notifyd.rules import resolve
     config = load_or_exit(args.config)
-    hints = {'urgency': URGENCY_NAMES.index(args.urgency)}
+    entry = history_entry(args.id) if args.id else {}
+    sender = dict(entry.get('sender') or {})
+    hints = {'urgency': URGENCY_NAMES.index(args.urgency or entry.get('urgency') or 'normal')}
+    for hint, value in (('category', args.category or entry.get('category')),
+                        ('desktop-entry', args.desktop_entry or sender.get('desktop_entry')),
+                        (TAG_HINTS[0], args.stack_tag or entry.get('stack_tag'))):
+        if value:
+            hints[hint] = value
+    for field in ('process', 'parent'):
+        if getattr(args, field):
+            sender[field] = getattr(args, field)
     for text in args.hint:
         name, _, value = text.partition('=')
         hints[name] = value
-    n = Notification(app=args.app, summary=args.summary, body=args.body, hints=hints,
-                     requested_timeout=args.timeout)
-    resolve(config, n)
+    # with -c the question is about that file; else about the daemon, where ctl rule and mode may differ
+    status, switched = ({}, {}) if args.config else running_rules()
+    n = Notification(app=args.app or entry.get('app', ''), summary=args.summary or entry.get('summary', ''),
+                     body=args.body or entry.get('body', ''), app_icon=args.icon or entry.get('app_icon', ''),
+                     hints=hints, requested_timeout=args.timeout, sender=sender, fullscreen=args.fullscreen,
+                     mode=args.mode or entry.get('mode') or status.get('mode') or 'normal')
+    resolve(config, n, enabled=lambda rule: switched.get(rule.name, rule.enabled))
+    if entry:
+        print(f'arrived: {", ".join(entry.get("rules") or []) or "no rules"} (matched then; its text is as they '
+              'rewrote it)')
     print(f'matched: {", ".join(n.rules) or "no rules"}')
+    off = [rule.name for rule in config.rules if not switched.get(rule.name, rule.enabled)]
+    if off:
+        print(f'off: {", ".join(off)}')
     print(f'timeout: {format_duration(n.timeout)}')
     print(f'app: {n.app}  summary: {n.summary}  urgency: {n.urgency_name}')
     shown = {k: n.settings[k] for k in ('preset', 'width', 'icon', 'image', 'hide', 'class', 'skip', 'markup', 'style')
@@ -793,6 +862,7 @@ def build_parser():
     forget = add_command(commands, 'forget', 'remove a notification from history, or all of it')
     forget.add_argument('id', type=EXISTING_ID, nargs='?', help='its id in notifyd ctl history')
     forget.add_argument('--all', action='store_true', help='clear the whole history')
+    forget.add_argument('--undo', action='store_true', help='put back what was last forgotten (until notifyd restarts)')
     center = add_command(commands, 'center', 'show or hide the notification center (SIGUSR1 toggles it too)')
     center.add_argument('what', nargs='?', choices=('toggle', 'show', 'hide'), default='toggle',
                         help='default: toggle')
@@ -839,6 +909,8 @@ def build_parser():
                          '(its actions still work)')
     snooze.add_argument('id', type=EXISTING_ID, help='notification id').complete = 'ids'
     snooze.add_argument('duration', nargs='?', help='for how long, e.g. 10m or 1h (default: snooze-default)')
+    unsnooze = add_command(commands, 'unsnooze', 'show a snoozed notification now (without an id: every one)')
+    unsnooze.add_argument('id', type=EXISTING_ID, nargs='?', help='notification id').complete = 'ids'
     inhibit_parser = add_command(commands, 'inhibit', 'run a command and hold notifications back (as pause) '
                                  'until it exits; a plain resume ends it early')
     inhibit_parser.add_argument('--reason', help='shown in status and the log (default: the command name)')
@@ -909,7 +981,16 @@ def build_parser():
     rules.add_argument('--app', default='', help='app name')
     rules.add_argument('--summary', default='', help='summary (title)')
     rules.add_argument('--body', default='', help='body')
-    rules.add_argument('--urgency', choices=('low', 'normal', 'critical'), default='normal', help='urgency')
+    rules.add_argument('--id', type=EXISTING_ID, help='take one from the running daemon, open or in its history')
+    rules.add_argument('--urgency', choices=('low', 'normal', 'critical'), help='urgency (default: normal)')
+    rules.add_argument('--mode', help='the mode (default: the running daemon\'s)')
+    rules.add_argument('--category', help='category')
+    rules.add_argument('--icon', help='app icon')
+    rules.add_argument('--stack-tag', help='stack tag')
+    rules.add_argument('--desktop-entry', help='desktop entry')
+    rules.add_argument('--process', help='the sending process\'s name')
+    rules.add_argument('--parent', help='its parent\'s name')
+    rules.add_argument('--fullscreen', action='store_true', help='as if a window were fullscreen')
     rules.add_argument('--timeout', type=sender_timeout, default=-1, metavar='DURATION',
                        help='the timeout the sender asks for (8s, 1500ms, never; default: none)')
     rules.add_argument('--hint', action='append', default=[], metavar='NAME=VALUE', help='a hint (repeatable)')

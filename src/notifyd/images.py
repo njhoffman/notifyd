@@ -16,7 +16,7 @@ except ImportError:
 from notifyd.files import private_dir  # noqa: E402
 
 IMAGE_HINTS = ('image-data', 'image_data', 'icon_data')
-THUMB_SIZE = 64
+THUMB_SIZE, MAX_THUMB_SIZE = 64, 512
 
 MAX_IMAGE_SIDE = 4096
 
@@ -110,8 +110,8 @@ def visible_glyph(pixbuf, background, foreground):
                                            width, height, width * 4)
 
 
-def save_thumbnail(hints, directory, name):
-    """Save the first image-data among HINTS as DIRECTORY/NAME.png (at most THUMB_SIZE px, 0600); its path,
+def save_thumbnail(hints, directory, name, size=THUMB_SIZE):
+    """Save the first image-data among HINTS as DIRECTORY/NAME.png (at most SIZE px, 0600); its path,
     or None when there is none or it is malformed."""
     for hint in IMAGE_HINTS:
         data = hints.get(hint)
@@ -120,8 +120,8 @@ def save_thumbnail(hints, directory, name):
         try:
             pixbuf = pixbuf_from_image_data(data)
             width, height = pixbuf.get_width(), pixbuf.get_height()
-            if max(width, height) > THUMB_SIZE:
-                factor = THUMB_SIZE / max(width, height)
+            if max(width, height) > size:
+                factor = size / max(width, height)
                 pixbuf = pixbuf.scale_simple(max(int(width * factor), 1), max(int(height * factor), 1),
                                              GdkPixbuf.InterpType.BILINEAR)
             private_dir(directory)

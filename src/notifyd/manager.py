@@ -15,7 +15,7 @@ from notifyd.config import ConfigError
 from notifyd.effects import sound_for
 from notifyd.files import write_private
 from notifyd.history import History, valid_entry
-from notifyd.images import prune_thumbnails, save_thumbnail
+from notifyd.images import MAX_THUMB_SIZE, THUMB_SIZE, prune_thumbnails, save_thumbnail
 from notifyd.markup import markup_error, one_time_code, plain_text
 from notifyd.model import (
     CLOSED,
@@ -166,6 +166,7 @@ class Manager:
         self.inhibit_paused = False # the pause is theirs: it ends with the last of them
         self.inhibit_cookies = itertools.count(1)
         self.inhibit_wait = None    # after a restart: resume unless an inhibitor registers again
+        self.forgotten = []         # the history entries forgotten last, for unforget()
         self.saved_timers = None
         self.loaded = False
         if load_saved:
@@ -1053,6 +1054,14 @@ class Manager:
         self._hold_or_place(n)
         self._save_state()
 
+    def unsnooze(self, nid=None):
+        """End NID's snooze (None: every one) now; how many ended."""
+        ids = [i for i in self.snoozed if nid is None or i == nid]
+        for i in ids:
+            self.snoozed[i][0].cancel()
+            self._wake(i)
+        return len(ids)
+
     def _hold_or_place(self, n):
         """N, open but nowhere yet, as a new arrival: held back while paused or locked, else placed."""
         if self.locked or (self.paused and n.urgency < 2):
@@ -1261,12 +1270,24 @@ class Manager:
 
     def forget(self, nid=None, entry=None):
         """Remove ENTRY (or a list of them), else NID's entries, else all of the history; how many entries went."""
+        before = list(self.history)
         removed = self.history.remove(nid, entry)
         if removed:
+            left = {id(e) for e in self.history}
+            self.forgotten = [e for e in before if id(e) not in left]
             self.log.emit('history', message=f'forgot {removed}')
             self._prune_thumbnails()
             self._save_state()                    # next_id: the history no longer tells it
         return removed
+
+    def unforget(self):
+        """Put back what was last forgotten (since the start; once); how many entries came back."""
+        entries, self.forgotten = self.forgotten, []
+        restored = self.history.restore(entries)
+        if restored:
+            self.log.emit('history', message=f'{restored} back')
+        self._prune_thumbnails()
+        return restored
 
     def entry_hints(self, entry):
         """The hints a history entry brings back: urgency, category, the title end, its picture and
@@ -1411,7 +1432,9 @@ class Manager:
             # named by id, time and a sequence number: ids repeat when a sender reuses a replaces_id, and two
             # closes can fall in one millisecond
             name = f'{n.id}-{int(entry["closed_at"] * 1000)}-{next(self.thumb_seq)}'
-            thumb = save_thumbnail(n.hints, self.thumbs_path, name)
+            # as it is drawn, twice over for a HiDPI screen
+            size = 2 * int((n.settings.get('image') or {}).get('size') or 0)
+            thumb = save_thumbnail(n.hints, self.thumbs_path, name, min(max(size, THUMB_SIZE), MAX_THUMB_SIZE))
             if thumb:
                 entry['thumb'] = str(thumb)
         self.history.append(entry)
@@ -1421,7 +1444,8 @@ class Manager:
         """Thumbnails go with their history entries; one a popped entry's image points at stays."""
         if not (self.thumbs_path and self.thumbs_path.is_dir()):
             return
-        keep = {Path(str(entry.get(key))).name for entry in self.history for key in ('thumb', 'image')
+        keep = {Path(str(entry.get(key))).name for entry in [*self.history, *self.forgotten]
+                for key in ('thumb', 'image')
                 if entry.get(key) and Path(str(entry[key])).parent == self.thumbs_path}
         prune_thumbnails(self.thumbs_path, keep)
 

@@ -1,6 +1,8 @@
 """`notifyd daemon`: wires config, log, manager, renderer and the D-Bus server into a main loop."""
 
+import os
 import signal
+import time
 from pathlib import Path
 
 from gi.repository import Gio, GLib
@@ -42,11 +44,40 @@ def set_process_name(name='notifyd'):
 
 # what previews override: shown long enough to look at, never skipped, and no side effects (rule
 # commands, buttons, sounds) or history entries from samples that happen to match the user's rules
+DISPLAY_WAIT, DISPLAY_POLL = 20, 0.25   # s: for X at login, less than a sender waits for its Notify (25)
 LOCK_POLL = 2   # seconds between screen-lock checks (lock.pause)
 REPLACE_WAIT = 3000   # ms --replace waits at most for the replaced daemon to save and exit
 RELOAD_SETTLE_MS = 300   # quiet time after a config file event before reloading (one reload per save)
 PREVIEW_EXTRA = {'timeout': 15000, 'skip': False, 'run': None, 'filter': None, 'sound': False, 'buttons': [],
                  'history': {'keep': False}}
+
+
+def user_environment():
+    """The systemd user manager's environment as a dict ({} when it cannot be asked)."""
+    try:
+        reply = Gio.bus_get_sync(Gio.BusType.SESSION, None).call_sync(
+            'org.freedesktop.systemd1', '/org/freedesktop/systemd1', 'org.freedesktop.DBus.Properties', 'Get',
+            GLib.Variant('(ss)', ('org.freedesktop.systemd1.Manager', 'Environment')), GLib.VariantType('(v)'),
+            Gio.DBusCallFlags.NO_AUTO_START, 1000, None)
+    except GLib.Error:
+        return {}
+    return dict(line.split('=', 1) for line in reply.unpack()[0] if '=' in line)
+
+
+def wait_for_display(environment=user_environment, sleep=time.sleep, clock=time.monotonic):
+    """At login something may ask for notifications before X is up: systemd then starts notifyd without a
+    DISPLAY. Wait for the X session to tell the user manager its own, rather than fail (the bus keeps the
+    notification until notifyd answers). True when there is one."""
+    end = clock() + DISPLAY_WAIT
+    while not os.environ.get('DISPLAY'):
+        found = environment()
+        if found.get('DISPLAY'):
+            os.environ.update({key: found[key] for key in ('DISPLAY', 'XAUTHORITY') if found.get(key)})
+            return True
+        if clock() >= end:
+            return False
+        sleep(DISPLAY_POLL)
+    return True
 
 
 class Daemon:
@@ -245,6 +276,10 @@ class Daemon:
         for warning in config.warnings:
             self.log.warn(warning)
         history_path = history_default_path() if config.settings['history'].get('persist') else None
+        if self.renderer_name == 'gtk' and not os.environ.get('DISPLAY') \
+                and os.environ.get('SYSTEMD_EXEC_PID') == str(os.getpid()):      # systemd itself started it
+            self.log.info('no X display yet; waiting for the session')
+            wait_for_display()
         idle = XIdle() if self.renderer_name == 'gtk' else None
         self.manager = Manager(config, self.log, GLibScheduler(), history_path=history_path,
                                state_path=history_default_path().with_name('state.json'),

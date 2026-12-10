@@ -339,3 +339,9 @@ def test_ctl_history_n_must_be_a_count(count, capsys):
     with pytest.raises(SystemExit) as exit_info:
         build_parser().parse_args(['ctl', 'history', '-n', count])
     assert exit_info.value.code == 2 and 'argument -n' in capsys.readouterr().err
+
+
+def test_an_older_running_daemon_is_named():
+    from notifyd.cli import older_daemon
+    assert older_daemon({'version': __version__}) == ''
+    assert '0.1.0' in older_daemon({'version': '0.1.0'}) and __version__ in older_daemon({'version': '0.1.0'})

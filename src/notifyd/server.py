@@ -78,6 +78,7 @@ INTROSPECTION = f'''
       <arg direction="in" type="u" name="id"/>
       <arg direction="out" type="u" name="removed"/>
     </method>
+    <method name="Unforget"><arg direction="out" type="u" name="restored"/></method>
     <method name="Pop">
       <arg direction="in" type="u" name="id"/>
       <arg direction="out" type="u" name="new_id"/>
@@ -101,6 +102,10 @@ INTROSPECTION = f'''
       <arg direction="in" type="u" name="id"/>
       <arg direction="in" type="u" name="seconds"/>
       <arg direction="out" type="b" name="snoozed"/>
+    </method>
+    <method name="Unsnooze">
+      <arg direction="in" type="u" name="id"/>
+      <arg direction="out" type="u" name="count"/>
     </method>
     <method name="Inhibit">
       <arg direction="in" type="s" name="reason"/>
@@ -348,6 +353,8 @@ class Server:
             if method == 'Forget':
                 nid = params.unpack()[0]
                 return GLib.Variant('(u)', (m.forget(nid or None),))
+            if method == 'Unforget':
+                return GLib.Variant('(u)', (m.unforget(),))
             if method == 'Pop':
                 return GLib.Variant('(u)', (m.pop(params.unpack()[0]),))
             if method == 'Rules':
@@ -355,6 +362,8 @@ class Server:
             if method == 'Snooze':
                 nid, seconds = params.unpack()
                 return GLib.Variant('(b)', (m.snooze(nid, seconds),))
+            if method == 'Unsnooze':
+                return GLib.Variant('(u)', (m.unsnooze(params.unpack()[0] or None),))
             if method == 'Inhibit':
                 cookie = m.inhibit(params.unpack()[0], owner=sender)
                 self.watch_inhibitor(sender)

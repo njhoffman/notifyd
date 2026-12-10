@@ -558,7 +558,7 @@ POP_RULES = 'rules:\n- match: {process: musicman}\n  run: notify-hook\n  sound: 
 
 def test_history_keeps_icon_image_markup_and_a_thumbnail(make_manager, tmp_path):
     thumbs = tmp_path / 'thumbs'
-    m, *_ = make_manager(POP_RULES, thumbs_path=thumbs)
+    m, *_ = make_manager(POP_RULES + 'image: {size: 32}\n', thumbs_path=thumbs)
     sender = {'process': 'musicman', 'parent': 'bash', 'desktop_entry': 'musicman'}
     a = m.notify('Spotify', summary='<b>Song</b>', app_icon='spotify', hints={'image-data': image_data()},
                  sender=sender)
@@ -570,7 +570,7 @@ def test_history_keeps_icon_image_markup_and_a_thumbnail(make_manager, tmp_path)
     assert Path(first['thumb']).parent == thumbs and Path(first['thumb']).name.startswith(f'{a}-')
     from gi.repository import GdkPixbuf
     pixbuf = GdkPixbuf.Pixbuf.new_from_file(first['thumb'])
-    assert (pixbuf.get_width(), pixbuf.get_height()) == (64, 32)          # at most 64 px, aspect kept
+    assert (pixbuf.get_width(), pixbuf.get_height()) == (64, 32)          # twice image.size, aspect kept
     assert oct(Path(first['thumb']).stat().st_mode & 0o777) == '0o600'
     assert second['image'] == '/tmp/avatar.png' and 'thumb' not in second and 'markup' not in second
 
@@ -618,6 +618,10 @@ def test_thumbnails_go_with_their_history_entries(make_manager, tmp_path):
     assert m.history.entries[-1]['image'] == kept[ids[1]]
     assert Path(kept[ids[1]]).exists()                # kept: the popped entry still shows it
     m.forget()
+    assert Path(kept[ids[1]]).exists()                # as long as it can be undone
+    m.close(m.notify('a', summary='x'))
+    m.forget()
+    m.close(m.notify('a', summary='y'))
     assert list(thumbs.iterdir()) == []
 
 
@@ -798,7 +802,9 @@ def test_repeated_ids_keep_separate_entries_and_thumbnails(make_manager, tmp_pat
     assert one['id'] == two['id'] and one['thumb'] != two['thumb'] and len(list(thumbs.iterdir())) == 2
     assert m.active[m.pop(entry=one)].summary == 'one'          # the entry asked for, not the newest
     assert m.forget(entry=one) == 1 and [e['summary'] for e in m.history][:1] == ['two']
-    assert len(list(thumbs.iterdir())) == 1
+    assert m.forget(entry=two) == 1
+    m.close(m.notify('a', summary='x'))
+    assert len(list(thumbs.iterdir())) == 1                     # two's, which can be undone
 
 
 def test_reload_restyles_open_notifications_but_keeps_their_clock(make_manager):
@@ -1953,3 +1959,52 @@ def test_forget_takes_a_list_of_entries(make_manager):
         m.close(m.notify('a', summary=str(i)))
     assert m.forget(entry=[m.history[0], m.history[2]]) == 2
     assert [e['summary'] for e in m.history] == ['1', '3'] and m.forget(entry=[]) == 0
+
+
+def test_unsnooze_ends_a_snooze_early(make_manager):
+    m, scheduler, *_ = make_manager('timeout: never')
+    ids = [m.notify('a', summary=str(i)) for i in range(3)]
+    for nid in ids:
+        m.snooze(nid, 3600)
+    assert m.unsnooze(999) == 0 and m.unsnooze(ids[0]) == 1 and m.displayed == [ids[0]]
+    assert m.unsnooze(ids[0]) == 0                                    # it is not snoozed any more
+    m.pause(True)
+    assert m.unsnooze() == 2 and m.held_back == ids[1:]               # as a new one: held back
+    m.pause(False)
+    m.close(ids[0])
+    scheduler.advance(3601 * 1000)                                    # nothing left to fire
+    assert sorted(m.displayed) == ids[1:] and m.snoozed == {}
+
+
+def test_unforget_puts_back_what_was_last_forgotten(crashing):
+    m = crashing()
+    for i in range(4):
+        m.close(m.notify('a', summary=str(i)))
+    texts = lambda: [e['summary'] for e in m.history]                 # noqa: E731
+    m.forget(entry=m.history[1])
+    assert texts() == ['0', '2', '3'] and m.unforget() == 1 and texts() == ['0', '1', '2', '3']
+    assert m.unforget() == 0
+    m.forget()
+    m.forget(999)                                                     # takes nothing: the last set stays
+    m.close(m.notify('a', summary='new'))
+    assert m.unforget() == 4 and texts() == ['0', '1', '2', '3', 'new']
+    assert [e['summary'] for e in crashing().history] == ['0', '1', '2', '3', 'new']   # in the file too
+
+
+def test_unforget_keeps_the_thumbnails_and_the_history_size(make_manager, tmp_path):
+    thumbs = tmp_path / 'thumbs'
+    m, *_ = make_manager('history: {size: 2}\nimage: {size: 50}', thumbs_path=thumbs)
+    pixels = (200, 200, 600, False, 8, 3, bytes(200 * 600))
+    m.close(m.notify('a', summary='pic', hints={'image-data': pixels}))
+    thumb = Path(m.history[0]['thumb'])
+    import struct
+    assert struct.unpack('>II', thumb.read_bytes()[16:24]) == (100, 100)   # twice as large as drawn
+    m.forget()
+    m.close(m.notify('a', summary='two'))
+    assert thumb.exists()                                             # undo may want it
+    assert m.unforget() == 1 and thumb.exists()
+    m.forget()
+    m.close(m.notify('a', summary='three'))
+    m.forget()                                                        # the next set: that one is gone for good
+    m.close(m.notify('a', summary='four'))
+    assert not thumb.exists()

@@ -50,12 +50,13 @@ BINDINGS = [
     (('G', 'End'), 'G / end', 'last card', ('move_to', -1)),
     (('Return', 'KP_Enter'), 'enter', 'act on the card (shows a closed one again)', ('activate',)),
     (('d', 'Delete'), 'd / delete', 'close it, or forget it from history', ('remove',)),
-    (('z',), 'z', 'snooze an open card (snooze-default, 10m)', ('snooze_selected',)),
+    (('z',), 'z', 'snooze an open card (snooze-default, 10m), or end its snooze', ('snooze_selected',)),
     (('slash',), '/', 'search the cards (enter keeps the filter, esc clears it)', ('start_search',)),
     (('e',), 'e', 'whole body of the card, or three lines', ('toggle_expand',)),
     (('i',), 'i', 'details of the card: app, icon, sender, rules, times', ('show_details',)),
     (('a',), 'a', 'history by app, or one list', ('toggle_grouping',)),
     (('C',), 'C', 'clear everything', ('clear',)),
+    (('u',), 'u', 'put back what was last cleared or forgotten', ('undo',)),
     (('r',), 'r', 'type a reply (a card that takes one; enter sends, esc leaves it)', ('reply_selected',)),
     (('p',), 'p', 'do not disturb on or off', ('toggle_pause',)),
     (('m',), 'm', 'next mode', ('next_mode',)),
@@ -771,7 +772,9 @@ class Center:
         context.add_class(n.urgency_name)
         box.pack_start(card, False, False, 0)
         if entry.get('snoozed_until'):
-            until = time.strftime('%H:%M', time.localtime(entry['snoozed_until']))
+            until = time.localtime(entry['snoozed_until'])
+            today = until[:3] == time.localtime()[:3]
+            until = time.strftime('%H:%M' if today else '%a %d %b %H:%M', until)
             box.pack_start(self.renderer.label(f'snoozed until {until}', 'center-snoozed', wrap=False),
                            False, False, 0)
         events = Gtk.EventBox()
@@ -992,7 +995,7 @@ class Center:
         if index is None:
             return
         _box, entry, opened = self.cards[index]
-        if opened:
+        if opened and not self.manager.unsnooze(entry['id']):
             self.manager.snooze(entry['id'])
 
     def remove(self):
@@ -1122,6 +1125,9 @@ class Center:
 
     def forget(self, entry):
         self.manager.forget(entry=entry)
+
+    def undo(self):
+        self.manager.unforget()
 
     def clear(self):
         """Close what is open and forget the history; while searching, only what matches."""

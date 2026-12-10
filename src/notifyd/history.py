@@ -91,6 +91,23 @@ class History:
                 self._warn(f'history {self.path}: {exc.strerror}')
         return removed
 
+    def restore(self, entries):
+        """Put removed ENTRIES back among the others, by when they closed; how many fit in the size."""
+        if not entries:
+            return 0
+        def closed(entry):
+            when = entry.get('closed_at')
+            return when if isinstance(when, (int, float)) else 0
+        merged = deque(sorted([*self.entries, *entries], key=closed), maxlen=self.entries.maxlen)
+        restored = len(merged) - len(self.entries)
+        self.entries = merged
+        if self.path:
+            try:
+                self.rewrite()
+            except OSError as exc:
+                self._warn(f'history {self.path}: {exc.strerror}')
+        return restored
+
     def resize(self, size):
         if size != self.entries.maxlen:
             self.entries = deque(self.entries, maxlen=size)

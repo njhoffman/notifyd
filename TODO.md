@@ -63,28 +63,28 @@ Reviewed: 2026-12-09
 
 ## 29. Features and suggestions
 
-- [ ] **Tell when the running daemon is older than the code.** (p2) [feature] (added 2026-12-09) After an update without a restart,
+- [x] **Tell when the running daemon is older than the code.** (p2) [feature] (added 2026-12-09) (done 2026-12-09 20:40) After an update without a restart,
       `ctl status` should say "daemon 0.63.1, installed 0.63.2"; a new `ctl` command fails with a bare D-Bus error today.
-- [ ] **End a snooze early.** (p3) [feature] (added 2026-12-09) `ctl unsnooze [ID]`, and `z` on a snoozed card in the center; now it
+- [x] **End a snooze early.** (p3) [feature] (added 2026-12-09) (done 2026-12-09 20:40) `ctl unsnooze [ID]`, and `z` on a snoozed card in the center; now it
       can only be snoozed again or closed. The card's "until" also needs a date past 24 hours.
-- [ ] **Explain why a notification looks as it does.** (p3) [feature] (added 2026-12-09) `notifyd rules --id ID` for one from the
+- [x] **Explain why a notification looks as it does.** (p3) [feature] (added 2026-12-09) (done 2026-12-09 20:40) `notifyd rules --id ID` for one from the
       history, flags for the match fields it lacks (mode, process, category, icon, stack tag), and rules turned off with
       `ctl rule` taken into account.
-- [ ] **Undo for Clear and forget.** (p3) [feature] (added 2026-12-09) One `C` wipes the history and its thumbnails at once, with no
+- [x] **Undo for Clear and forget.** (p3) [feature] (added 2026-12-09) (done 2026-12-09 20:40) One `C` wipes the history and its thumbnails at once, with no
       way back. Keep the last cleared set until the next clear: `u` in the center, `ctl forget --undo`.
-- [ ] **Sharper pictures in the center and history.** (p3) [feature] (added 2026-12-09) Thumbnails are saved at 64 px but drawn at
+- [x] **Sharper pictures in the center and history.** (p3) [feature] (added 2026-12-09) (done 2026-12-09 20:40) Thumbnails are saved at 64 px but drawn at
       `image.size` (75, doubled on HiDPI), and small picture files are scaled up while image data is not. Save at the drawn
       size and never enlarge.
 
 ## 30. Tests, startup and upkeep
 
-- [ ] **Run the tests on GitHub.** (p2) [test] (added 2026-12-09) There is no CI: a workflow running ruff and pytest (Xvfb,
+- [~] **Run the tests on GitHub.** (p2) [test] (added 2026-12-09) There is no CI: a workflow running ruff and pytest (Xvfb,
       dbus, PyGObject) on push would also catch what depends on this desktop's environment, as the deleted thumbnails did.
-- [ ] **The test suite takes 2.5 to 5 minutes.** (p3) [perf] (added 2026-12-09) `test_daemon.py` polls by starting a whole
+- [~] **The test suite takes 2.5 to 5 minutes.** (p3) [perf] (added 2026-12-09) `test_daemon.py` polls by starting a whole
       `notifyd ctl status` every 50 ms (several cores busy at once); the demo tour takes 19 s. Ask over D-Bus in the test process.
-- [ ] **Test displays are picked by process id.** (p3) [test] (added 2026-12-09) Six places use `:60-:98` from `os.getpid() % 9`
+- [~] **Test displays are picked by process id.** (p3) [test] (added 2026-12-09) Six places use `:60-:98` from `os.getpid() % 9`
       and `wait_for_xvfb` accepts a stale socket, so two runs (or one after a crash) can collide. Use `Xvfb -displayfd`.
-- [ ] **notifyd fails twice at login before X is ready.** (p3) [bug] (added 2026-12-09) The unit started at 19:22:08 with no DISPLAY,
+- [x] **notifyd fails twice at login before X is ready.** (p3) [bug] (added 2026-12-09) (done 2026-12-09 20:40) The unit started at 19:22:08 with no DISPLAY,
       failed, and came up at 19:22:15 on its third try; popups sent before that are lost. Find what starts it early, or
       wait for the display instead of exiting.
 - [x] **History entries keep naming deleted thumbnails.** (p3) [chore] (added 2026-12-09) (done 2026-12-09 20:32) 76 point at files the test suite removed;

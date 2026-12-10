@@ -657,8 +657,22 @@ manager.close(manager.notify('mail', summary='findme closed'))
 center.start_search()
 center.search_entry.set_text('findme')
 spin(50)
+manager.snooze(keep, 3600)
+center.end_search()
+center.start_search()
+center.search_entry.set_text('keep')
+assert wait_for(lambda: [c[1]['id'] for c in center.cards] == [keep])
+center.move_to(0)
+center.snooze_selected()                                          # z on a snoozed one ends it
+assert keep in manager.active and keep not in manager.snoozed
+center.search_entry.set_text('findme')
+spin(50)
 center.clear()
 assert match not in manager.active and keep in manager.active
+assert [e['summary'] for e in manager.history] == ['c1']
+center.undo()
+assert [e['summary'] for e in manager.history] == ['c1', 'findme closed', 'findme open']
+center.clear()
 assert [e['summary'] for e in manager.history] == ['c1']
 center.end_search()
 manager.close(keep)
