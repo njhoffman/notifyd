@@ -21,4 +21,5 @@ UINT32_MAX = 2 ** 32 - 1
 NOTIFICATION_ID = bounded_int(0, UINT32_MAX, 'an id')
 # an existing notification's id (0 is never one; Forget(0) clears all history)
 EXISTING_ID = bounded_int(1, UINT32_MAX, 'an id')
+COUNT = bounded_int(0, UINT32_MAX, 'a number')
 EXPIRE_MS = bounded_int(-1, 2 ** 31 - 1, 'the time in ms (-1: the server decides)')

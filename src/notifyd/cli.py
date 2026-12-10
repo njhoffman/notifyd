@@ -32,7 +32,7 @@ import time
 from pathlib import Path
 
 from notifyd import __version__
-from notifyd.argtypes import EXISTING_ID
+from notifyd.argtypes import COUNT, EXISTING_ID
 
 
 def gio():
@@ -294,6 +294,7 @@ def inhibit(args):
         if held['cookie'] is not None:
             call('Uninhibit', GLib.Variant('(u)', (held['cookie'],)), '(b)')
         raise SystemExit(f'notifyd ctl inhibit: {command[0]}: {exc.strerror}') from exc
+    from notifyd.unixsignal import signal_add
     loop = GLib.MainLoop()
     status = {'code': 1}
 
@@ -306,9 +307,9 @@ def inhibit(args):
         return GLib.SOURCE_CONTINUE
     GLib.child_watch_add(GLib.PRIORITY_DEFAULT, child.pid, exited)
     # a terminal's ctrl-c reaches the child itself (same process group): wait for it to end
-    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, lambda: GLib.SOURCE_CONTINUE)
+    signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, lambda: GLib.SOURCE_CONTINUE)
     for signum in (signal.SIGTERM, signal.SIGHUP):
-        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signum, forward, signum)
+        signal_add(GLib.PRIORITY_DEFAULT, signum, forward, signum)
     loop.run()
     child.returncode = status['code']          # reaped by GLib: Popen must not wait for it again
     if held['cookie'] is not None:
@@ -366,22 +367,24 @@ def pick_action(entries, nid=None, menu=None):
 
 
 BAR_EVENTS = {'paused', 'resumed', 'locked', 'unlocked', 'mode', 'queued', 'shown', 'reload', 'expired', 'missed',
-              'dismissed', 'closed'}
-BAR_FIELDS = ('paused', 'mode', 'held', 'shown', 'missed')
+              'dismissed', 'closed', 'undefined', 'waiting', 'snoozed', 'inhibit'}
+BAR_FIELDS = ('paused', 'mode', 'held', 'shown', 'missed', 'snoozed', 'inhibit')
 
 
 def bar_line(status, fmt, idle_text):
-    """The status bar text: FMT with {mode} {held} {shown} {paused} {missed}, or IDLE_TEXT when nothing is
-    special (missed and shown ones count only when FMT shows them)."""
+    """The status bar text: FMT with {mode} {held} {shown} {paused} {missed} {snoozed} {inhibit}, or IDLE_TEXT
+    when nothing is special (missed, shown and snoozed ones and inhibitors count only when FMT shows them)."""
     fields = bar_fields(fmt)
     missed = status.get('missed') if 'missed' in fields else 0
     shown = status.get('displayed') if 'shown' in fields else 0
     if (not status.get('paused') and status.get('mode') == 'normal' and not status.get('held_back')
-            and not missed and not shown):
+            and not missed and not shown and not (status.get('snoozed') and 'snoozed' in fields)
+            and not (status.get('inhibited_by') and 'inhibit' in fields)):
         return idle_text
     values = dict(mode='' if status.get('mode') == 'normal' else status.get('mode'),
                   held=status.get('held_back') or '', shown=status.get('displayed', 0),
-                  paused='dnd' if status.get('paused') else '', missed=status.get('missed') or '')
+                  paused='dnd' if status.get('paused') else '', missed=status.get('missed') or '',
+                  snoozed=status.get('snoozed') or '', inhibit=', '.join(status.get('inhibited_by') or ()))
     try:
         text = fmt.format(**values)
     except (ValueError, TypeError):               # a spec such as {held:02d} on an empty field: plain then
@@ -781,7 +784,7 @@ def build_parser():
     commands = control.add_subparsers(dest='command', required=True, metavar='COMMAND', title='commands')
     add_command(commands, 'status', 'show paused state, counts, preset and config')
     history = add_command(commands, 'history', 'show closed notifications, oldest first')
-    history.add_argument('-n', type=int, default=20, metavar='N', help='the last N (0: all; default: 20)')
+    history.add_argument('-n', type=COUNT, default=20, metavar='N', help='the last N (0: all; default: 20)')
     history.add_argument('--json', action='store_true', help='as JSON')
     history.add_argument('--pick', action='store_true', help='choose one in fzf and show it again')
     listing = add_command(commands, 'list', 'show open notifications: on screen, waiting, held back')
@@ -855,8 +858,9 @@ def build_parser():
                                     '  click-right = notifyd ctl center')
     bar_parser.add_argument('--follow', action='store_true', help='print a new line whenever it changes')
     bar_parser.add_argument('--format', default='{paused} {mode} {held}', metavar='FMT',
-                            help='with {paused} {mode} {held} {shown} {missed} (missed: expired unclicked since '
-                                 'the center was last opened; default: "{paused} {mode} {held}")')
+                            help='with {paused} {mode} {held} {shown} {missed} {snoozed} {inhibit} (missed: expired '
+                                 'unclicked since the center was last opened; inhibit: the reasons of '
+                                 'ctl inhibit; default: "{paused} {mode} {held}")')
     bar_parser.add_argument('--idle', default='', metavar='TEXT',
                             help='shown when not paused, mode normal and nothing held back (default: empty)')
     bar_parser.add_argument('--offline', default='', metavar='TEXT', help='shown when notifyd is not running')

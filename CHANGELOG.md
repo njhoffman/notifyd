@@ -6,6 +6,28 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `ctl bar --format` takes `{snoozed}` and `{inhibit}`, and `--follow` updates when a notification is
+  snoozed, waits for room or cannot be drawn.
+
+### Changed
+
+- In the center, Clear and `C` during a search clear only what matches it.
+
+### Fixed
+
+- A pause by hand while `ctl inhibit` runs lasts over a restart.
+- `rate-limit` no longer folds together held-back notifications restored at a restart, or ones brought
+  back with `ctl pop`.
+- A rule's rewrite is no longer applied twice to a notification restored at a restart.
+- Notification ids go on after the history is cleared, so an id a script kept cannot replace another
+  application's popup.
+- `ctl history -n -1` is an error message, not a traceback.
+- With the history grouped by app, a group's count and × cover all of it, not only the cards loaded.
+- The center no longer warns about pictures of history entries that were deleted.
+- `ctl inhibit` no longer uses a deprecated GLib call.
+
 ## [0.65.0] - 2026-12-09
 
 ### Added

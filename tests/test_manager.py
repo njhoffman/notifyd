@@ -492,7 +492,7 @@ def test_held_back_notifications_and_pause_survive_a_restart(make_manager, tmp_p
     assert len(again.displayed) == 2
     assert json.loads(state.read_text()) == {'mode': 'normal', 'paused': False, 'held': [], 'missed': 0,
                                              'paused_until': None, 'mode_until': None, 'mode_after': None,
-                                             'rules': {}, 'schedule': {}, 'inhibited': False,
+                                             'rules': {}, 'schedule': {}, 'inhibited': False, 'next_id': again.next_id,
                                              'snoozed': []}
 
 
@@ -1865,3 +1865,91 @@ def test_a_damaged_crash_file_does_not_stop_the_start(crashing, text):
     crashing.file.write_bytes(text.encode('latin-1'))
     m = crashing()
     assert m.displayed == [] and m.notify('a', summary='one') in m.displayed
+
+
+def test_a_pause_by_hand_under_an_inhibitor_outlives_a_restart(make_manager, tmp_path):
+    state = tmp_path / 'state.json'
+    m, *_ = make_manager(state_path=state)
+    m.inhibit('obs')
+    m.pause(True)
+    again, scheduler, *_ = make_manager(state_path=state)
+    scheduler.advance(60 * 1000)                                      # longer than an inhibitor may take
+    assert again.paused
+
+
+def test_restored_and_popped_ones_are_not_a_flood(make_manager, tmp_path):
+    state, config = tmp_path / 'state.json', 'rate-limit: {count: 2, per: 10s}'
+    m, scheduler, *_ = make_manager(config, state_path=state)
+    m.pause(True)
+    for i in range(6):
+        m.notify('a', summary=f'm{i}')
+        scheduler.advance(60 * 1000)
+    again, *_ = make_manager(config, state_path=state)
+    assert [again.active[nid].summary for nid in again.held_back] == [f'm{i}' for i in range(6)]
+    m, *_ = make_manager(config + '\nstack-duplicates: false\n')
+    m.close(m.notify('a', summary='x'))
+    assert len({m.pop() for _ in range(5)}) == 5
+
+
+def test_a_restored_one_is_rewritten_once(make_manager, tmp_path):
+    state = tmp_path / 'state.json'
+    config = ("rules: [{match: {summary: '/^x/'}, summary: '{summary} (on {app})', urgency: low, app: mail}]\n"
+              'stack-duplicates: false\n')
+    m, *_ = make_manager(config, state_path=state)
+    m.pause(True)
+    m.notify('a', summary='x', hints={'category': 'im'}, actions=['open', 'Open'])
+    for _ in range(2):
+        m, *_ = make_manager(config, state_path=state)
+        n, = m.active.values()
+        assert (n.summary, n.app, n.urgency, n.category) == ('x (on a)', 'mail', 0, 'im')
+        assert n.actions == [('open', 'Open')]
+
+
+def test_a_filtered_one_is_restored_as_its_filter_left_it(make_manager, tmp_path):
+    state, filters = tmp_path / 'state.json', PendingFilters()
+    m, *_ = make_manager('filter: tidy', state_path=state, filter_runner=filters)
+    m.pause(True)
+    m.notify('a', summary='raw')
+    filters.answer(0, {'summary': 'tidied'})
+    m, *_ = make_manager('filter: tidy', state_path=state, filter_runner=filters)
+    assert [n.summary for n in m.active.values()] == ['tidied']
+
+
+def test_ids_go_on_after_the_history_is_cleared(make_manager, tmp_path):
+    state = tmp_path / 'state.json'
+    m, *_ = make_manager(state_path=state)
+    last = [m.notify('a', summary=str(i)) for i in range(5)][-1]
+    m.close_all()
+    m.forget()                                                        # and then it crashes: no shutdown
+    again, *_ = make_manager(state_path=state)
+    assert again.notify('b', summary='x') > last
+    for bad in ('"x"', '-1', '0', 'null', '1e30', '99999999999'):
+        state.write_text(f'{{"next_id": {bad}}}')
+        again, *_ = make_manager(state_path=state)
+        assert again.notify('b', summary='x') == 1
+
+
+def test_history_entries_drop_pictures_that_are_gone(tmp_path):
+    import io
+
+    from conftest import FakeScheduler, RecordingRenderer
+    from notifyd.log import EventLog
+    from notifyd.manager import Manager
+    thumbs = tmp_path / 'thumbs'
+    thumbs.mkdir()
+    (thumbs / 'here.png').write_bytes(b'x')
+    entries = [{'id': 1, 'thumb': str(thumbs / 'here.png')}, {'id': 2, 'thumb': str(thumbs / 'gone.png')},
+               {'id': 3, 'image': str(thumbs / 'gone.png')}, {'id': 4, 'image': '/elsewhere/gone.png'}]
+    history = tmp_path / 'history.jsonl'
+    history.write_text(''.join(json.dumps(e) + '\n' for e in entries))
+    m = Manager(load_config(text=''), EventLog(stream=io.StringIO(), color='never'), FakeScheduler(),
+                RecordingRenderer(), history_path=history, thumbs_path=thumbs)
+    assert list(m.history) == [entries[0], {'id': 2}, {'id': 3}, entries[3]]
+
+
+def test_forget_takes_a_list_of_entries(make_manager):
+    m, *_ = make_manager()
+    for i in range(4):
+        m.close(m.notify('a', summary=str(i)))
+    assert m.forget(entry=[m.history[0], m.history[2]]) == 2
+    assert [e['summary'] for e in m.history] == ['1', '3'] and m.forget(entry=[]) == 0

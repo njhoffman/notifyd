@@ -290,6 +290,15 @@ def test_bar_shown_counts_only_when_the_format_shows_it():
     assert bar_line({**status, 'displayed': 0}, '{shown} on screen', 'idle') == 'idle'
 
 
+def test_bar_snoozed_and_inhibit():
+    from notifyd.cli import bar_line
+    status = {'paused': False, 'mode': 'normal', 'held_back': 0, 'snoozed': 2, 'inhibited_by': ['obs', 'mpv']}
+    assert bar_line(status, '{paused} {held}', 'idle') == 'idle'
+    assert bar_line(status, '{paused} {snoozed}', 'idle') == '2'
+    assert bar_line(status, '{inhibit}', 'idle') == 'obs, mpv'
+    assert bar_line({**status, 'snoozed': 0, 'inhibited_by': []}, '{snoozed} {inhibit}', 'idle') == 'idle'
+
+
 def test_bar_refuses_an_unknown_placeholder(capsys):
     assert main(['ctl', 'bar', '--format', '{locked}']) == 2
     assert '{locked} is not one of' in capsys.readouterr().err
@@ -323,3 +332,10 @@ def test_ctl_without_a_session_bus_says_so():
     bar = subprocess.run([*NOTIFYD, 'ctl', 'bar', '--offline', 'off'], env=env, capture_output=True, text=True,
                          timeout=30, check=False)
     assert (bar.returncode, bar.stdout.strip()) == (0, 'off'), bar
+
+
+@pytest.mark.parametrize('count', ['-1', '4294967296', 'x'])
+def test_ctl_history_n_must_be_a_count(count, capsys):
+    with pytest.raises(SystemExit) as exit_info:
+        build_parser().parse_args(['ctl', 'history', '-n', count])
+    assert exit_info.value.code == 2 and 'argument -n' in capsys.readouterr().err

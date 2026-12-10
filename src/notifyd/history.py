@@ -73,11 +73,13 @@ class History:
         self.written = len(self.entries)
 
     def remove(self, nid=None, entry=None):
-        """Forget ENTRY itself, else the entries with id NID (all of them when None); how many went.
+        """Forget ENTRY itself (or each in a list of them), else the entries with id NID (all of them when
+        None); how many went.
         Ids repeat when a sender reuses a replaces_id, so the center forgets by entry."""
         before = len(self.entries)
         if entry is not None:
-            kept = [e for e in self.entries if e is not entry]
+            doomed = {id(e) for e in (entry if isinstance(entry, list) else [entry])}
+            kept = [e for e in self.entries if id(e) not in doomed]
         else:
             kept = [e for e in self.entries if nid is not None and e.get('id') != nid]
         self.entries = deque(kept, maxlen=self.entries.maxlen)

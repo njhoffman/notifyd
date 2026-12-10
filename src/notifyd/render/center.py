@@ -398,7 +398,7 @@ class Center:
                                                  if self.manager.held_back else '')
         status.pack_start(self.renderer.label(GLib.markup_escape_text(text), 'appname', wrap=False), True, True, 0)
         clear = with_icon(Gtk.Button(label='Clear'), 'edit-clear-all-symbolic',
-                          'close every notification and forget the history (C)')
+                          'close every notification and forget the history; in a search, the matches (C)')
         clear.connect('clicked', lambda _b: self.clear())
         status.pack_end(clear, False, False, 0)
         by_app = with_icon(Gtk.ToggleButton(label='By app'), 'view-app-grid-symbolic',
@@ -438,7 +438,7 @@ class Center:
         if open_entries and closed:
             rows.pack_start(Gtk.Separator(), False, False, 4)
         if self.grouped():
-            self.grouped_history(rows, closed[:limit], style)
+            self.grouped_history(rows, closed, limit, style)
         else:
             for entry in closed[:limit]:
                 rows.pack_start(self.card(entry, style, opened=False), False, False, 0)
@@ -467,14 +467,18 @@ class Center:
         elif self.reply_focus is not None:         # its card went (replied elsewhere, closed)
             self.reply_focus = None
 
-    def grouped_history(self, rows, entries, style):
+    def grouped_history(self, rows, entries, limit, style):
         """center.group: history in one group per app, newest app first; a group shows its newest card
-        until its header is clicked, and its × forgets the whole group."""
+        until its header is clicked, and its × forgets the whole group. Cards come from the first LIMIT of
+        ENTRIES; a group's count and its × cover all of it."""
         groups = {}
         for entry in entries:                          # newest first already
             groups.setdefault(entry.get('app') or '', []).append(entry)
-        for app, members in groups.items():
-            rows.pack_start(self.group_header(app, members), False, False, 0)
+        loaded = {}
+        for entry in entries[:limit]:
+            loaded.setdefault(entry.get('app') or '', []).append(entry)
+        for app, members in loaded.items():
+            rows.pack_start(self.group_header(app, groups[app]), False, False, 0)
             shown = members if app in self.expanded_groups else members[:1]
             for entry in shown:
                 rows.pack_start(self.card(entry, style, opened=False), False, False, 0)
@@ -515,8 +519,7 @@ class Center:
         self.refresh()
 
     def forget_group(self, members):
-        for entry in members:
-            self.manager.forget(entry=entry)
+        self.manager.forget(entry=members)
         self.dirty = True
         self.refresh()
 
@@ -1121,5 +1124,12 @@ class Center:
         self.manager.forget(entry=entry)
 
     def clear(self):
-        self.manager.close_all()
-        self.manager.forget()
+        """Close what is open and forget the history; while searching, only what matches."""
+        if not self.search_text:
+            self.manager.close_all()
+            self.manager.forget()
+            return
+        for entry in self.manager.listing():
+            if entry['state'] not in ('held', 'snoozed') and self.matches(entry):   # as close_all, not those
+                self.manager.close(entry['id'], DISMISSED, pending_too=True)
+        self.manager.forget(entry=[e for e in self.manager.history if self.matches(e)])

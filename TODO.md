@@ -45,20 +45,20 @@ Reviewed: 2026-12-09
 - [x] **Notifications open at a crash are lost.** (p2) [bug] (added 2026-12-09) (done 2026-12-09 20:24) Only held and snoozed ones are in state.json; one on
       screen or waiting reaches the history when it closes, so a crash or power cut loses it, critical ones too.
       - Proposed: save the open ones as they arrive and add them to the history (critical: show again) at the next start.
-- [ ] **A pause by hand during `ctl inhibit` ends after a restart.** (p3) [bug] (added 2026-12-09) `pause()` clears
+- [x] **A pause by hand during `ctl inhibit` ends after a restart.** (p3) [bug] (added 2026-12-09) (done 2026-12-09 20:32) `pause()` clears
       `inhibit_paused` but returns before `_save_state` when already paused, so the restarted daemon resumes after 10 s.
-- [ ] **Held-back notifications are collapsed by `rate-limit` at a restart.** (p3) [bug] (added 2026-12-09) Restoring sends them all
+- [x] **Held-back notifications are collapsed by `rate-limit` at a restart.** (p3) [bug] (added 2026-12-09) (done 2026-12-09 20:32) Restoring sends them all
       through `notify` at once: six held a minute apart came back as three. Skip the limit for restored and popped ones.
-- [ ] **A rule's rewrite is applied twice to restored notifications.** (p3) [bug] (added 2026-12-09) A held, snoozed or
+- [x] **A rule's rewrite is applied twice to restored notifications.** (p3) [bug] (added 2026-12-09) (done 2026-12-09 20:32) A held, snoozed or
       crash-restored one is saved as rewritten, then goes through the rules again: `'{summary} (on {app})'` gives
       "x (on a) (on a)". Reproduced. Save the text as it was sent (`n.sent`), unless a filter changed it.
-- [ ] **Notification ids start over after clearing the history and restarting.** (p3) [bug] (added 2026-12-09) `next_id` comes from
+- [x] **Notification ids start over after clearing the history and restarting.** (p3) [bug] (added 2026-12-09) (done 2026-12-09 20:32) `next_id` comes from
       the history alone, so a script's saved id (`--replace-name`, `-r`) can replace another app's popup. Keep it in state.json.
-- [ ] **`ctl history -n -1` gives a traceback.** (p3) [bug] (added 2026-12-09) `-n` takes any integer (cli.py); reject negatives
+- [x] **`ctl history -n -1` gives a traceback.** (p3) [bug] (added 2026-12-09) (done 2026-12-09 20:32) `-n` takes any integer (cli.py); reject negatives
       with exit 2, as ids do.
-- [ ] **The center's group × and Clear reach more or less than they show.** (p3) [bug] (added 2026-12-09) By app, × and the count
+- [x] **The center's group × and Clear reach more or less than they show.** (p3) [bug] (added 2026-12-09) (done 2026-12-09 20:32) By app, × and the count
       cover only the entries loaded so far (`center.cards`); during a search, Clear and `C` still wipe everything.
-- [ ] **`ctl bar` misses snoozes and inhibitors.** (p3) [bug] (added 2026-12-09) BAR_EVENTS lacks `snoozed`, so `{shown}` is stale
+- [x] **`ctl bar` misses snoozes and inhibitors.** (p3) [bug] (added 2026-12-09) (done 2026-12-09 20:32) BAR_EVENTS lacks `snoozed`, so `{shown}` is stale
       until the next event; there is no field for either.
 
 ## 29. Features and suggestions
@@ -87,9 +87,9 @@ Reviewed: 2026-12-09
 - [ ] **notifyd fails twice at login before X is ready.** (p3) [bug] (added 2026-12-09) The unit started at 19:22:08 with no DISPLAY,
       failed, and came up at 19:22:15 on its third try; popups sent before that are lost. Find what starts it early, or
       wait for the display instead of exiting.
-- [ ] **History entries keep naming deleted thumbnails.** (p3) [chore] (added 2026-12-09) 76 point at files the test suite removed;
+- [x] **History entries keep naming deleted thumbnails.** (p3) [chore] (added 2026-12-09) (done 2026-12-09 20:32) 76 point at files the test suite removed;
       each logs a warning when the center draws it. Drop the key at load when its file is gone.
-- [ ] **`ctl inhibit` uses a deprecated GLib call.** (p3) [chore] (added 2026-12-09) `GLib.unix_signal_add` (cli.py); daemon.py
+- [x] **`ctl inhibit` uses a deprecated GLib call.** (p3) [chore] (added 2026-12-09) (done 2026-12-09 20:32) `GLib.unix_signal_add` (cli.py); daemon.py
       already picks `GLibUnix.signal_add` when it is there.
 
 ## Completed

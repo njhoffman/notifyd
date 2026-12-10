@@ -637,10 +637,33 @@ spin(50)
 assert history_summaries() == ['m3', 'm2', 'm1', 'c1']
 center.toggle_group('mail')
 assert history_summaries() == ['m3', 'c1']
-center.forget_group([e for e in manager.history if e['app'] == 'mail'])
+manager.config.settings['center']['cards'] = 2            # not all of mail is loaded: × still takes it all
+center.toggle_grouping(); center.toggle_grouping()
+spin(50)
+assert history_summaries() == ['m3'], history_summaries()
+tips = [b.get_tooltip_text() for b in widgets(center.window, Gtk.Button) if b.get_label() == '×']
+assert 'forget these 3' in tips, tips
+[b for b in widgets(center.window, Gtk.Button) if b.get_tooltip_text() == 'forget these 3'][0].clicked()
+manager.config.settings['center']['cards'] = 20
+center.group_override = None
 spin(50)
 assert [e['app'] for e in manager.history] == ['chat'] and history_summaries() == ['c1']
 manager.config.settings['center']['group'] = False
+
+# Clear in a search takes what matches, and leaves the rest
+keep = manager.notify('mail', summary='keep open')
+match = manager.notify('mail', summary='findme open')
+manager.close(manager.notify('mail', summary='findme closed'))
+center.start_search()
+center.search_entry.set_text('findme')
+spin(50)
+center.clear()
+assert match not in manager.active and keep in manager.active
+assert [e['summary'] for e in manager.history] == ['c1']
+center.end_search()
+manager.close(keep)
+manager.forget(entry=manager.history[-1])
+assert [e['summary'] for e in manager.history] == ['c1']
 
 # By app (and `a`) switch between grouped and one list, until the next reload
 for app, summary in (('mail', 'm1'), ('mail', 'm2')):

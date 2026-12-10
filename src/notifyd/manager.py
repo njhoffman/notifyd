@@ -178,6 +178,11 @@ class Manager:
             return
         self.loaded = True
         self.history = History(self.config.settings['history']['size'], self.history_path, self.log)
+        for entry in self.history:                # a picture deleted meanwhile: its card is drawn without
+            for key in ('thumb', 'image'):
+                path = Path(str(entry.get(key) or ''))
+                if self.thumbs_path and path.parent == self.thumbs_path and not path.exists():
+                    del entry[key]
         state = self._load_state()
         self.mode = state.get('mode') or 'normal'
         rules = state.get('rules')
@@ -191,6 +196,9 @@ class Manager:
         self._remember_crashed()
         # ids go on from the kept history, so pop and forget never mix up an old one with a new one
         self.next_id = max((e.get('id', 0) for e in self.history), default=0) % 0xFFFFFFFF + 1
+        saved_id = state.get('next_id')           # also past those cleared from it, whose ids scripts may hold
+        if isinstance(saved_id, int) and self.next_id < saved_id <= 0xFFFFFFFF:
+            self.next_id = saved_id
         if state.get('paused') is True:
             self._restore_held(state.get('held'))
             self.inhibit_paused = state.get('inhibited') is True
@@ -244,6 +252,7 @@ class Manager:
         if error:
             self.log.warn(f'#{n.id} filter {command!r}: {error}; shown unchanged')
         else:
+            n.filtered = bool(result)
             try:
                 problems = apply_filter(n, result)
             except Exception as exc:  # it must come in all the same: its sender may be waiting
@@ -751,7 +760,8 @@ class Manager:
         if seconds and not 0 < seconds <= MAX_TIMED:
             raise ValueError(f'pause --for: at most {MAX_TIMED // 86400} days')
         self._cancel_timer_handle('inhibit_wait')
-        self.inhibit_paused = False               # a pause by hand (or the schedule) outlasts the inhibitors
+        # a pause by hand (or the schedule) outlasts the inhibitors
+        theirs, self.inhibit_paused = self.inhibit_paused, False
         if not on and self.inhibitors:            # and a resume ends them
             self.log.emit('inhibit', message=f'ended by resume: {self._inhibit_reasons()}')
             self.inhibitors.clear()
@@ -760,7 +770,7 @@ class Manager:
         if on and seconds:
             self._time_pause(time.time() + seconds)
         if on == self.paused:
-            if timed or self.pause_until is not None:
+            if timed or theirs or self.pause_until is not None:
                 self._save_state()
             return self.paused
         self.paused = on
@@ -826,8 +836,12 @@ class Manager:
         def plain(value):
             return isinstance(value, (str, int, float, bool)) or value is None
         actions = [[key, label] for key, label in n.actions if not key.startswith('notifyd-')]   # ours come back
-        return {'app': n.app, 'summary': n.summary, 'body': n.body, 'app_icon': n.app_icon,
-                'actions': actions, 'hints': {k: v for k, v in n.hints.items() if plain(v)},
+        text, hints = {'app': n.app, 'summary': n.summary, 'body': n.body}, n.hints
+        if n.sent and not n.filtered:       # as it was sent: the rules rewrite it again when it comes back
+            text = {key: n.sent[key] for key in text}
+            hints = {**n.sent['hints'], **{k: hints[k] for k in ('action-icons',) if k in hints}}
+        return {**text, 'app_icon': n.app_icon,
+                'actions': actions, 'hints': {k: v for k, v in hints.items() if plain(v)},
                 'timeout': n.requested_timeout, 'sender': n.sender, 'received': n.received}
 
     def _restore_held(self, records):
@@ -847,7 +861,8 @@ class Manager:
             nid = self.notify(app=str(record.get('app', '')), summary=str(record.get('summary', '')),
                               body=str(record.get('body', '')), app_icon=str(record.get('app_icon', '')),
                               actions=actions, hints=dict(record.get('hints') or {}),
-                              timeout=int(record.get('timeout', -1)), extra={'run': None, 'filter': None},
+                              timeout=int(record.get('timeout', -1)),
+                              extra={'run': None, 'filter': None, 'rate-limit': None},   # not a flood: they came before
                               sender=record.get('sender') or {})
         except (TypeError, ValueError, AttributeError) as exc:
             self.log.warn(f'state: a {what} notification could not be restored: {exc}')
@@ -1237,7 +1252,7 @@ class Manager:
                 'mode': self.mode, 'paused': self.paused, 'held': held, 'missed': self.missed,
                 'paused_until': self.pause_until, 'mode_until': self.mode_until, 'mode_after': self.mode_after,
                 'rules': self.rule_overrides, 'schedule': self.schedule_opened,
-                'inhibited': self.paused and self.inhibit_paused,
+                'inhibited': self.paused and self.inhibit_paused, 'next_id': self.next_id,
                 'snoozed': [{**self._held_record(self.active[nid]), 'until': until}
                             for nid, (_handle, until) in self.snoozed.items() if nid in self.active]}))
         except OSError as exc:
@@ -1245,11 +1260,12 @@ class Manager:
         self._save_open()                         # one held or snoozed now is in one file, not both
 
     def forget(self, nid=None, entry=None):
-        """Remove ENTRY, else NID's entries, else all of the history; how many entries went."""
+        """Remove ENTRY (or a list of them), else NID's entries, else all of the history; how many entries went."""
         removed = self.history.remove(nid, entry)
         if removed:
             self.log.emit('history', message=f'forgot {removed}')
             self._prune_thumbnails()
+            self._save_state()                    # next_id: the history no longer tells it
         return removed
 
     def entry_hints(self, entry):
@@ -1297,7 +1313,8 @@ class Manager:
         hints = self.entry_hints(entry)
         # a look back, not a new arrival: rules style it again, but their commands and sounds stay quiet
         return self.notify(entry.get('app', ''), 0, entry.get('app_icon', ''), entry.get('summary', ''),
-                           entry.get('body', ''), [], hints, extra={'run': None, 'filter': None, 'sound': False},
+                           entry.get('body', ''), [], hints,
+                           extra={'run': None, 'filter': None, 'sound': False, 'rate-limit': None},
                            sender=entry.get('sender'))
 
     # settings a reload carries over to open notifications: their look and place (position: which stack),
