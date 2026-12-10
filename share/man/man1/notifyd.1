@@ -1,4 +1,4 @@
-.TH NOTIFYD 1 2026-12-09 "notifyd 0.64.0" "User Commands"
+.TH NOTIFYD 1 2026-12-09 "notifyd 0.65.0" "User Commands"
 .SH NAME
 notifyd \- desktop notification daemon for X11 with rules, presets and a colorful log
 .SH SYNOPSIS
@@ -730,6 +730,11 @@ the default).
 The mode, the paused state and the notifications held back by pause, the rules turned on or off with
 .BR "ctl rule" ,
 and when each schedule window last opened; kept across restarts.
+.TP
+.I $XDG_STATE_HOME/notifyd/open.json
+What is open now, for the next start should notifyd crash (with
+.BR history.persist );
+removed when it stops.
 .TP
 .I $XDG_RUNTIME_DIR/notifyd/send\-ids.json
 Ids for

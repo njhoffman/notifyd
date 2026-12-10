@@ -1741,3 +1741,127 @@ def test_a_lesser_one_does_not_replace_a_critical_flood_card(make_manager):
     assert m.active[flood].summary == 'disk failing' and m.active[low[0]].duplicates == 4
     assert m.notify('c', summary='disk dead', hints={'urgency': 2}) == flood
     assert len(m.displayed) == 3
+
+
+@pytest.fixture
+def crashing(tmp_path):
+    """crashing(config) -> a Manager on the same state and history each time, as a daemon started again."""
+    def start(text='', history=True):
+        import io
+
+        from conftest import FakeScheduler, RecordingRenderer
+        from notifyd.log import EventLog
+        from notifyd.manager import Manager
+        m = Manager(load_config(text=text), EventLog(stream=io.StringIO(), color='never'), FakeScheduler(),
+                    RecordingRenderer(), history_path=tmp_path / 'history.jsonl' if history else None,
+                    state_path=tmp_path / 'state.json')
+        m.start()
+        return m
+    start.file = tmp_path / 'open.json'
+    return start
+
+
+CRITICAL = {'urgency': 2}
+
+
+def test_what_is_open_at_a_crash_is_in_the_history_and_critical_ones_show_again(crashing):
+    m = crashing('max-visible: 2')
+    m.notify('chat', summary='normal', body='<b>x</b>')
+    m.notify('disk', summary='failing', hints=CRITICAL, actions=['fix', 'Fix'], sender={'process': 'smartd'})
+    m.notify('chat', summary='waiting')
+    closed = m.notify('chat', summary='closed')
+    m.scheduler.advance(50)
+    m.close(closed)
+    m.scheduler.advance(100)                                          # saved; now it crashes
+    assert crashing.file.stat().st_mode & 0o777 == 0o600
+    m = crashing()
+    assert [(e['summary'], e['closed']) for e in m.history] == [
+        ('closed', 'closed'), ('normal', 'crash'), ('waiting', 'crash')]
+    assert m.missed == 2
+    again, = (m.active[nid] for nid in m.displayed)
+    assert (again.summary, again.urgency, again.actions) == ('failing', 2, [('fix', 'Fix')])
+    assert again.sender == {'process': 'smartd'}
+    assert again.id > max(e['id'] for e in m.history)
+    m.close(again.id)                                                 # closed as any other, then a clean stop
+    m.shutdown()
+    assert not crashing.file.exists()
+    m = crashing()
+    assert m.displayed == [] and len(m.history) == 4 and m.history[-1]['closed'] == 'closed'
+
+
+def test_a_critical_one_shows_again_after_one_crash_only(crashing):
+    """It may be what crashes the daemon: the file says so before it is drawn."""
+    m = crashing()
+    m.notify('disk', summary='failing', hints=CRITICAL)
+    m.scheduler.advance(100)
+    saved = []
+
+    class Crashing:
+        def show(self, n):
+            saved.append(json.loads(crashing.file.read_text()))
+
+        def close(self, nid):
+            pass
+    import io
+
+    from conftest import FakeScheduler
+    from notifyd.log import EventLog
+    from notifyd.manager import Manager
+    state = crashing.file.with_name('state.json')
+    Manager(load_config(text=''), EventLog(stream=io.StringIO(), color='never'), FakeScheduler(), Crashing(),
+            history_path=crashing.file.with_name('history.jsonl'), state_path=state).start()
+    assert [r['restored'] for r in saved[0]] == [True]
+    m = crashing()
+    assert m.displayed == [] and [(e['summary'], e['closed']) for e in m.history] == [('failing', 'crash')]
+
+
+def test_held_and_snoozed_ones_come_back_once_after_a_crash(crashing):
+    m = crashing()
+    m.snooze(m.notify('a', summary='snoozed', hints=CRITICAL), 3600)
+    m.pause(True)
+    m.notify('a', summary='held')
+    m.notify('a', summary='critical', hints=CRITICAL)
+    m.scheduler.advance(100)
+    m = crashing()
+    assert sorted(n.summary for n in m.active.values()) == ['critical', 'held', 'snoozed']
+    assert len(m.history) == 0
+    m.scheduler.advance(100)
+    m = crashing()                                                    # crashed again, with the critical one restored
+    assert sorted(n.summary for n in m.active.values()) == ['held', 'snoozed']
+    assert [e['summary'] for e in m.history] == ['critical']
+
+
+def test_what_the_history_does_not_keep_is_not_saved_for_a_crash(crashing):
+    m = crashing('rules: [{match: {app: private}, history: {keep: false}}]')
+    m.notify('private', summary='code 123456', hints=CRITICAL)
+    m.notify('a', summary='volume', hints={'transient': True, 'urgency': 2})
+    m.scheduler.advance(100)
+    assert not crashing.file.exists()
+    m.notify('a', summary='kept')
+    m.scheduler.advance(100)
+    assert crashing.file.exists()
+    m = crashing(history=False)                                       # history.persist: false
+    assert not crashing.file.exists() and m.displayed == []           # nor is what an earlier one saved left
+    m.notify('a', summary='one', hints=CRITICAL)
+    m.scheduler.advance(100)
+    assert not crashing.file.exists()
+
+
+def test_a_burst_is_saved_once(crashing, monkeypatch):
+    m = crashing()
+    writes = []
+    monkeypatch.setattr(m, '_write_open', writes.append)
+    for value in range(20):
+        m.notify('volume', summary='vol', hints={'value': value, 'x-dunst-stack-tag': 'v'})
+    m.scheduler.advance(100)
+    assert len(writes) == 1 and writes[0][0]['entry']['summary'] == 'vol'
+    m.scheduler.advance(1000)
+    assert len(writes) == 1
+
+
+@pytest.mark.parametrize('text', ['{oops', '5', '[1, {"entry": 2}, {"entry": {"id": "x"}}]', '\xff',
+                                  '[{"entry": {"id": 1, "urgency": "critical"}, "record": {"hints": 4}}]'])
+def test_a_damaged_crash_file_does_not_stop_the_start(crashing, text):
+    crashing.file.write_bytes(text.encode('latin-1'))
+    m = crashing()
+    assert m.displayed == [] and m.notify('a', summary='one') in m.displayed

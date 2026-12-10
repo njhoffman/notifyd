@@ -45,6 +45,7 @@ class Notification:
     received: float = field(default_factory=time.time)
     sender: dict = field(default_factory=dict)       # {pid, process, parent, desktop_entry}: who sent it
     fullscreen: bool = False                         # a fullscreen window had the focus when it arrived
+    restored: bool = False                           # critical, shown again after a crash
     sent: dict = field(default_factory=dict)         # app, summary, body, hints and extra as they came,
                                                      # so a reload applies the rules to them again
     # filled in by the rules

@@ -14,7 +14,7 @@ from pathlib import Path
 from notifyd.config import ConfigError
 from notifyd.effects import sound_for
 from notifyd.files import write_private
-from notifyd.history import History
+from notifyd.history import History, valid_entry
 from notifyd.images import prune_thumbnails, save_thumbnail
 from notifyd.markup import markup_error, one_time_code, plain_text
 from notifyd.model import (
@@ -46,6 +46,7 @@ REINHIBIT_WAIT = 10_000   # ms after a restart for `ctl inhibit` clients to regi
 MAX_TIMED = 30 * 86400   # s: the longest timed pause or mode (GLib timers end at about 49 days)
 MIN_RESUME_MS = 1000   # a notification left by the pointer stays at least this long
 WALL_CHECK_MS = 60_000   # a wall-clock timer looks at the clock this often (a suspend moves it on)
+OPEN_SAVE_MS = 100       # what is open is saved this long after a change, so a burst is one write
 IDLE_RECHECK_MS = 2000  # while the user is idle, expiry is asked again this often
 
 
@@ -146,6 +147,12 @@ class Manager:
         self.sound = sound or (lambda name: None)
         self.idle = idle or (lambda: 0)
         self.state_path = Path(state_path) if state_path else None
+        # what is open, for a crash; only with a history to put it in (history.persist)
+        self.open_path = self.state_path.with_name('open.json') if self.state_path else None
+        self.keep_open = bool(history_path)
+        self.open_timer = None
+        self.crash_records = []     # what the file held at start: open when the last daemon crashed
+        self.started = False        # until start() has dealt with those, the file stays as it is
         self.thumbs_path = Path(thumbs_path) if thumbs_path else None   # image-data kept for the history
         self.thumb_seq = itertools.count()       # in thumbnail names: two closes in one millisecond differ
         self.mode = 'normal'
@@ -181,6 +188,7 @@ class Manager:
         self.schedule_opened = {str(k): v for k, v in opened.items() if isinstance(v, (int, float))} \
             if isinstance(opened, dict) else {}
         self.missed = state.get('missed') if isinstance(state.get('missed'), int) else 0
+        self._remember_crashed()
         # ids go on from the kept history, so pop and forget never mix up an old one with a new one
         self.next_id = max((e.get('id', 0) for e in self.history), default=0) % 0xFFFFFFFF + 1
         if state.get('paused') is True:
@@ -278,6 +286,7 @@ class Manager:
         else:
             self.active[n.id] = n
             self._place(n)
+        self._open_changed()
         return n.id
 
     def _keep_actions(self, n, target):
@@ -555,6 +564,7 @@ class Manager:
         if pending_too and nid in self.active:
             self.filtering.pop(nid, None)
         n = self.active.pop(nid, None)
+        self._open_changed()
         if n is None:
             pending = self.filtering.pop(nid, None)   # closed while its filter runs: it never shows
             if pending is None:
@@ -806,7 +816,9 @@ class Manager:
                 self.close(nid, UNDEFINED)
             elif self.active.pop(nid, None) is not None:
                 self.on_closed(nid, UNDEFINED)
-        return self.close_all(CLOSED)
+        count = self.close_all(CLOSED)
+        self._save_open()                         # nothing is open any more: the next start finds no crash
+        return count
 
     @staticmethod
     def _held_record(n):
@@ -1104,6 +1116,8 @@ class Manager:
         kept. Ending one that ran out shows what was held back, which needs both: before them those
         would be on screen with no window and close without a NotificationClosed."""
         state, self.saved_timers = self.saved_timers, None
+        self.started = True
+        self._restore_crashed()
         if state:
             self._restore_timers(state)
             self._restore_snoozed(state.get('snoozed'))   # their time may have come while notifyd was down
@@ -1132,6 +1146,71 @@ class Manager:
                 self.set_mode(after)
             else:
                 self._time_mode(until, after)
+
+    # -- open ones over a crash -----------------------------------------
+    def _open_changed(self):
+        """Something opened, changed or closed: save what is open soon."""
+        if self.keep_open and self.open_path and self.started and self.open_timer is None:
+            self.open_timer = self.scheduler.call_later(OPEN_SAVE_MS, self._save_open)
+
+    def _save_open(self):
+        """What is open, for the next start should this daemon crash: not what state.json keeps (snoozed, held
+        back by a pause), nor what the history would not (transient, history.keep: false)."""
+        self._cancel_timer_handle('open_timer')
+        if not self.keep_open or not self.open_path or not self.started:
+            return
+        elsewhere = {*self.snoozed, *(self.held_back if self.paused else ())}
+        self._write_open([{'entry': self._entry(n), 'record': self._held_record(n), 'restored': n.restored}
+                          for nid, n in self.active.items() if nid not in elsewhere and self._kept(n)])
+
+    def _write_open(self, records):
+        try:
+            if records:
+                write_private(self.open_path, json.dumps(records))
+            else:
+                self.open_path.unlink(missing_ok=True)
+        except OSError as exc:
+            self.log.warn(f'state {self.open_path}: {exc.strerror}')
+
+    def _remember_crashed(self):
+        """What was open when the last daemon crashed (one that stops closes all it has) goes into the history,
+        as missed; the critical ones wait for start() to show them again. Only once: one shown again before
+        may be what crashed it."""
+        if not self.keep_open or not self.open_path:
+            return
+        try:
+            records = json.loads(self.open_path.read_text())
+        except FileNotFoundError:
+            return
+        except (OSError, ValueError) as exc:
+            self.log.warn(f'state {self.open_path}: {exc}')
+            return
+        missed = 0
+        for record in records if isinstance(records, list) else []:
+            entry = record.get('entry') if isinstance(record, dict) else None
+            if not valid_entry(entry):
+                continue
+            if entry.get('urgency') == 'critical' and not record.get('restored') \
+                    and isinstance(record.get('record'), dict):
+                self.crash_records.append({**record, 'restored': True})
+                continue
+            self.history.append({**entry, 'closed': 'crash', 'closed_at': time.time()})
+            missed += 1
+        self.missed += missed
+        if missed or self.crash_records:
+            self.log.warn(f'notifyd did not stop cleanly last time: of what was open, {missed} went to the history '
+                          f'and {len(self.crash_records)} critical shown again')
+
+    def _restore_crashed(self):
+        records, self.crash_records = self.crash_records, []
+        if self.open_path:
+            # marked as shown again before they are (see _remember_crashed); without a history to keep, removed
+            self._write_open(records)
+        for record in records:
+            n = self.active.get(self._restore_record(record['record'], 'critical'))
+            if n is not None:
+                n.restored = True
+        self._save_open()
 
     def seen(self):
         """The center opened: what was missed has been seen."""
@@ -1163,6 +1242,7 @@ class Manager:
                             for nid, (_handle, until) in self.snoozed.items() if nid in self.active]}))
         except OSError as exc:
             self.log.warn(f'state {self.state_path}: {exc.strerror}')
+        self._save_open()                         # one held or snoozed now is in one file, not both
 
     def forget(self, nid=None, entry=None):
         """Remove ENTRY, else NID's entries, else all of the history; how many entries went."""
@@ -1291,14 +1371,25 @@ class Manager:
                 n.settings.pop(key, None)
         n.rules = fresh.rules
 
-    def _remember(self, n, reason=None, closed=None):
-        if n.transient or not n.settings.get('history', {}).get('keep', True):
-            return
+    @staticmethod
+    def _kept(n):
+        """Whether N goes into the history."""
+        return not n.transient and n.settings.get('history', {}).get('keep', True)
+
+    @staticmethod
+    def _entry(n):
+        """N as a history entry, but for how and when it closed."""
         entry = n.summary_dict()
-        entry['closed'] = closed or (REASON_NAMES.get(reason) if reason else 'suppressed')
-        entry['closed_at'] = time.time()
         if n.settings.get('markup', 'full') != 'full':
             entry['markup'] = n.settings['markup']
+        return entry
+
+    def _remember(self, n, reason=None, closed=None):
+        if not self._kept(n):
+            return
+        entry = self._entry(n)
+        entry['closed'] = closed or (REASON_NAMES.get(reason) if reason else 'suppressed')
+        entry['closed_at'] = time.time()
         if self.thumbs_path and 'image' not in entry:
             # named by id, time and a sequence number: ids repeat when a sender reuses a replaces_id, and two
             # closes can fall in one millisecond

@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.65.0] - 2026-12-09
+
+### Added
+
+- Notifications open when notifyd crashes are no longer lost: at the next start they are in the history
+  (closed: crash, counted as missed), and critical ones show again.
+
 ## [0.64.0] - 2026-12-09
 
 ### Fixed

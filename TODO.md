@@ -42,13 +42,16 @@ Reviewed: 2026-12-09
       low-urgency message from the same app takes the critical one's place and its 8 s timeout. `group-by` keeps no
       history entry either.
       - Reproduced. Proposed: grouping never replaces a critical card with one of lower urgency.
-- [ ] **Notifications open at a crash are lost.** (p2) [bug] (added 2026-12-09) Only held and snoozed ones are in state.json; one on
+- [x] **Notifications open at a crash are lost.** (p2) [bug] (added 2026-12-09) (done 2026-12-09 20:24) Only held and snoozed ones are in state.json; one on
       screen or waiting reaches the history when it closes, so a crash or power cut loses it, critical ones too.
       - Proposed: save the open ones as they arrive and add them to the history (critical: show again) at the next start.
 - [ ] **A pause by hand during `ctl inhibit` ends after a restart.** (p3) [bug] (added 2026-12-09) `pause()` clears
       `inhibit_paused` but returns before `_save_state` when already paused, so the restarted daemon resumes after 10 s.
 - [ ] **Held-back notifications are collapsed by `rate-limit` at a restart.** (p3) [bug] (added 2026-12-09) Restoring sends them all
       through `notify` at once: six held a minute apart came back as three. Skip the limit for restored and popped ones.
+- [ ] **A rule's rewrite is applied twice to restored notifications.** (p3) [bug] (added 2026-12-09) A held, snoozed or
+      crash-restored one is saved as rewritten, then goes through the rules again: `'{summary} (on {app})'` gives
+      "x (on a) (on a)". Reproduced. Save the text as it was sent (`n.sent`), unless a filter changed it.
 - [ ] **Notification ids start over after clearing the history and restarting.** (p3) [bug] (added 2026-12-09) `next_id` comes from
       the history alone, so a script's saved id (`--replace-name`, `-r`) can replace another app's popup. Keep it in state.json.
 - [ ] **`ctl history -n -1` gives a traceback.** (p3) [bug] (added 2026-12-09) `-n` takes any integer (cli.py); reject negatives

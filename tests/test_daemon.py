@@ -1150,3 +1150,21 @@ def test_ctl_usage_errors_exit_2_and_unknown_ids_1(bus, daemon):
     assert 'leave --for out' in run(bus, 'ctl', 'pause', '--for', 'never', check=False).stderr
     result = run(bus, 'ctl', 'forget', '9999', check=False)
     assert result.returncode == 1 and 'no notification 9999' in result.stderr
+
+
+def test_a_crash_keeps_what_was_open(bus, daemon, tmp_path):
+    proc = daemon('timeout: never', '--renderer', 'none')
+    run(bus, 'send', 'plain')
+    run(bus, 'send', '-u', 'critical', 'disk failing')
+    saved = tmp_path / 'state' / 'notifyd' / 'open.json'
+    assert wait_until(lambda: saved.exists() and len(json.loads(saved.read_text())) == 2)
+    proc.kill()
+    proc.wait(5)
+    proc = daemon('timeout: never', '--renderer', 'none')
+    assert [n['summary'] for n in json.loads(run(bus, 'ctl', 'list', '--json').stdout)] == ['disk failing']
+    history = [json.loads(line) for line in
+               (tmp_path / 'state' / 'notifyd' / 'history.jsonl').read_text().splitlines()]
+    assert [(e['summary'], e['closed']) for e in history] == [('plain', 'crash')]
+    proc.terminate()                              # a clean stop
+    proc.wait(5)
+    assert not saved.exists()
