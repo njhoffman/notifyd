@@ -290,9 +290,21 @@ FILTER_KEYS = ('summary', 'body', 'icon', 'urgency', 'progress', 'hints', 'skip'
 URGENCY_VALUES = {'low': 0, 'normal': 1, 'critical': 2}
 
 
+def _clean(value):
+    """JSON's VALUE with only text that D-Bus and GTK take: no lone surrogates, no NUL."""
+    if isinstance(value, str):
+        return value.encode('utf-8', 'replace').decode().replace('\0', '')
+    if isinstance(value, dict):
+        return {_clean(key): _clean(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_clean(item) for item in value]
+    return value
+
+
 def apply_filter(n, result):
     """Merge a filter command's JSON object RESULT into N (its rules are not matched again). Returns
     what was left out and why."""
+    result = _clean(result)
     problems = [f'{key}: not a field it can set ({", ".join(FILTER_KEYS)})' for key in result
                 if key not in FILTER_KEYS]
     for key in ('summary', 'body'):
@@ -334,10 +346,11 @@ def apply_filter(n, result):
     return problems
 
 
-def resolve(config, n, extra=None, enabled=None):
+def resolve(config, n, extra=None, enabled=None, rewrite=True):
     """Apply CONFIG's rules to notification N in place: its settings, matched rule names and timeout.
     EXTRA (a settings mapping) goes on top of everything, for previews. ENABLED(rule) says whether a rule
-    counts (default: its `enabled`; the daemon's also follows `ctl rule NAME on|off`)."""
+    counts (default: its `enabled`; the daemon's also follows `ctl rule NAME on|off`). Without REWRITE the rules
+    leave N's text alone (one from the history: they rewrote it when it came)."""
     ruled = {}            # the matching rules' settings, merged: they go on top of the hints'
     rule_timeout = None
     n.rules = []
@@ -348,10 +361,19 @@ def resolve(config, n, extra=None, enabled=None):
         if captures is None:
             continue
         ruled = lay_over(ruled, rule.modify)
-        _apply_rewrite(n, rule.rewrite, captures)
+        if rewrite:
+            _apply_rewrite(n, rule.rewrite, captures)
         n.rules.append(rule.name)
         if 'timeout' in rule.modify:
             rule_timeout = rule.modify['timeout']
+    n.ruled = (ruled, rule_timeout, extra)
+    return settle(config, n)
+
+
+def settle(config, n):
+    """N's settings and timeout from CONFIG, its hints and what its rules said (n.ruled): resolve()'s second
+    half, and again once a filter changed the hints."""
+    ruled, rule_timeout, extra = n.ruled
     settings = config.base()
     hinted = hint_style(n.hints, rules_set_foreground='foreground' in (ruled.get('style') or {}))
     if hinted:

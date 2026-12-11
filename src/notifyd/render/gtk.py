@@ -38,7 +38,7 @@ from notifyd.images import (  # noqa: E402, F401
     visible_glyph,
 )
 from notifyd.markup import action_link, cap_lines, markup_error, plain_text, prepare, safe_link, split_action_links  # noqa: E402
-from notifyd.model import REPLY_ACTION, TITLE_END_HINT  # noqa: E402
+from notifyd.model import BODY_END_HINT, REPLY_ACTION, TITLE_END_HINT  # noqa: E402
 from notifyd.render.center import Center  # noqa: E402
 from notifyd.render.css import (  # noqa: E402
     animation_phase,
@@ -406,14 +406,14 @@ class GtkRenderer:
                 self.styles_pending = False
                 self.load_css()
 
-    def checked_css(self, css, n):
+    def checked_css(self, css, n=None):
         """CSS when GTK parses it on its own, else '' (N keeps the theme's look) with the error logged: all
         scopes share one provider, so one bad value (a style typo such as `radius: 5 px`) would otherwise
         drop every popup's style."""
         try:
             Gtk.CssProvider().load_from_data(css.encode())
         except GLib.Error as exc:
-            self.log.error(f'#{n.id} style CSS: {exc.message}; drawn without its style')
+            self.log.error(f'{f"#{n.id} " if n else "center: "}style CSS: {exc.message}; drawn without its style')
             return ''
         return css
 
@@ -652,7 +652,9 @@ class GtkRenderer:
         """WINDOW's size from N's width or max-width and height or max-height."""
         settings = n.settings
         most, height = (int(settings.get(key) or 0) for key in ('max-width', 'height'))
-        limit = height or int(settings.get('max-height') or 0)
+        limit = int(settings.get('max-height') or 0)
+        height = min(height, limit) if height and limit else height
+        limit = height or limit
         if most or limit:
             window.get_child().show_all()          # hidden widgets have no size
         width = int(settings.get('width') or 350)
@@ -766,7 +768,7 @@ class GtkRenderer:
                             False, False, 0)
         title_end = (n.title_end or None) if 'title' not in hide else None
         body_end = (n.body_end or None) if 'body' not in hide else None
-        flag = self.markup_flag(n.summary, n.body, mode, classes, title_end)
+        flag = self.markup_flag(n.summary, n.body, mode, classes, title_end, body_end)
         if flag is not None:
             header.pack_end(flag, False, False, 0)
         if header_end is not None:
@@ -796,8 +798,7 @@ class GtkRenderer:
                 row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
                 row.get_style_context().add_class('title-row')
                 end = self.label(prepare(title_end, mode, classes), 'title-end', wrap=False, nid=link_nid)
-                end.set_ellipsize(Pango.EllipsizeMode.NONE)
-                end.set_xalign(1)
+                self.cap_end(end, settings)
                 for part in (title, end):
                     part.set_valign(Gtk.Align.BASELINE)
                 row.pack_start(title, True, True, 0)
@@ -818,7 +819,7 @@ class GtkRenderer:
                 body_part = (body, lines, full, capped)
                 text.pack_start(body, False, False, 0)
         if body_end is not None:
-            text.pack_start(self.last_line(last, body_end, mode, classes, link_nid), False, False, 0)
+            text.pack_start(self.last_line(last, body_end, mode, classes, link_nid, settings), False, False, 0)
         if 'progress' not in hide and n.progress is not None:
             text.pack_start(self.progress_bar(n, style, animate), False, False, 0)
         content.pack_start(text, True, True, 0)
@@ -849,7 +850,18 @@ class GtkRenderer:
             card.pack_start(row, False, False, 0)
         return card, {'header': header, 'body': body_part, 'reply': reply_entry, 'buttons': row}
 
-    def last_line(self, text, end, mode, classes, nid):
+    def cap_end(self, label, settings):
+        """LABEL, at the right end of the title or the body: whole, or cut to half the popup when it is longer."""
+        label.set_xalign(1)
+        label.set_ellipsize(Pango.EllipsizeMode.NONE)
+        most = int(settings.get('max-width') or settings.get('width') or 350) // 2
+        label.show()                               # a hidden widget has no size
+        wide = label.get_preferred_width()[1]
+        if wide > most:
+            label.set_ellipsize(Pango.EllipsizeMode.END)
+            label.set_max_width_chars(max(len(label.get_text()) * most // wide, 1))
+
+    def last_line(self, text, end, mode, classes, nid, settings):
         """The body's last line TEXT (cut in the middle, as a path reads best) with END at its right end."""
         row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         row.get_style_context().add_class('body-row')
@@ -858,8 +870,7 @@ class GtkRenderer:
         line.set_max_width_chars(1)
         row.pack_start(line, True, True, 0)
         right = self.label(prepare(end, mode, classes), 'body-end', wrap=False, nid=nid)
-        right.set_ellipsize(Pango.EllipsizeMode.NONE)
-        right.set_xalign(1)
+        self.cap_end(right, settings)
         row.pack_end(right, False, False, 0)
         return row
 
@@ -936,10 +947,10 @@ class GtkRenderer:
         accessible.set_name(text(n.summary) or n.app or 'notification')
         accessible.set_description(text(n.body))
 
-    def markup_flag(self, summary, body, mode, classes, title_end=None):
-        """A "markup error" label when SUMMARY, BODY or TITLE_END (the title-end hint) is invalid markup
+    def markup_flag(self, summary, body, mode, classes, title_end=None, body_end=None):
+        """A "markup error" label when SUMMARY, BODY, TITLE_END or BODY_END (the end hints) is invalid markup
         (shown as typed), else None."""
-        parts = (('summary', summary), ('body', body), (TITLE_END_HINT, title_end))
+        parts = (('summary', summary), ('body', body), (TITLE_END_HINT, title_end), (BODY_END_HINT, body_end))
         errors = [f'{part}: {error}' for part, text in parts
                   if (error := markup_error(text, mode, classes))]
         if not errors:

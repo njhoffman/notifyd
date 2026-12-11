@@ -31,7 +31,7 @@ from notifyd.model import (
     Notification,
     actions_from_list,
 )
-from notifyd.rules import MATCH_FIELDS, _normalize_actual, _value_matcher, apply_filter, drop_actions, resolve
+from notifyd.rules import MATCH_FIELDS, _normalize_actual, _value_matcher, apply_filter, drop_actions, resolve, settle
 
 
 def _span(seconds):
@@ -217,7 +217,7 @@ class Manager:
 
     # -- incoming -------------------------------------------------------
     def notify(self, app='', replaces_id=0, app_icon='', summary='', body='', actions=(), hints=None,
-               timeout=-1, extra=None, sender=None):
+               timeout=-1, extra=None, sender=None, again=False):
         # edge newlines and spaces would draw blank lines (chat apps and scripts send them)
         summary, body = (summary or '').strip(), (body or '').strip()
         hints = dict(hints or {})
@@ -228,13 +228,13 @@ class Manager:
                 hints[hint] = cut(hints[hint], MAX_SUMMARY)
         n = Notification(app=app, summary=summary, body=body, app_icon=app_icon,
                          actions=actions_from_list(actions), hints=hints,
-                         requested_timeout=timeout, replaces_id=replaces_id, mode=self.mode)
+                         requested_timeout=timeout, replaces_id=replaces_id, mode=self.mode, again=again)
         n.sender = dict(sender or {})
         n.sent = {'app': app, 'summary': summary, 'body': body, 'hints': dict(n.hints), 'extra': extra}
         if n.hints.get('desktop-entry'):
             n.sender['desktop_entry'] = str(n.hints['desktop-entry'])
         n.fullscreen = self._fullscreen()
-        resolve(self.config, n, extra, self.rule_on)
+        resolve(self.config, n, extra, self.rule_on, rewrite=not again)
         target = self._replace_target(n)
         if target and not n.actions and n.hints.get(KEEP_ACTIONS_HINT):
             self._keep_actions(n, target)
@@ -275,6 +275,9 @@ class Manager:
                 problems = apply_filter(n, result)
             except Exception as exc:  # it must come in all the same: its sender may be waiting
                 problems = [f'{exc}; shown as far as it applied']
+            skip = n.settings.get('skip')
+            settle(self.config, n)                # its new hints and urgency count
+            n.settings['skip'] = skip
             for problem in problems:
                 self.log.warn(f'#{n.id} filter {command!r}: {problem}')
         self._admit(n, target)
@@ -282,7 +285,8 @@ class Manager:
     def _admit(self, n, target):
         """Let N (ready, filtered when it has a filter) in: shown, replacing TARGET, held back or skipped."""
         self._offer_code(n)
-        for part, text in (('summary', n.summary), ('body', n.body)):
+        for part, text in (('summary', n.summary), ('body', n.body), (TITLE_END_HINT, n.title_end),
+                           (BODY_END_HINT, n.body_end)):
             error = markup_error(text, n.settings.get('markup', 'full'))
             if error:
                 self.log.warn(f'#{n.id} {part} is not valid markup, shown as typed: {error}')
@@ -300,15 +304,15 @@ class Manager:
         elif self.snooze_restore is not None:     # snoozed when the daemon stopped: hidden until then
             self.active[n.id] = n
             self._park(n, self.snooze_restore)
-        elif self._app_hidden(n) and n.urgency < 2:
+        elif self._app_hidden(n) and n.urgency < 2 and not n.again:
             self.active[n.id] = n
             self._park_hidden(n, f'{n.app} is hidden')
-        elif self.locked or (self.paused and n.urgency < 2):
+        elif self.locked or (self.paused and n.urgency < 2 and not n.again):
             self.active[n.id] = n
             self.held_back.append(n.id)
             self.log.emit('queued', n, reason='locked' if self.locked else 'paused')
             self._save_state()                    # held ones outlive a restart (or a crash)
-        elif n.fullscreen and n.urgency < 2 and n.settings.get('fullscreen') == 'delay':
+        elif n.fullscreen and n.urgency < 2 and not n.again and n.settings.get('fullscreen') == 'delay':
             self.active[n.id] = n
             self.deferred.append(n.id)
             self.log.emit('queued', n, reason='fullscreen')
@@ -366,11 +370,7 @@ class Manager:
             n = self.active.get(nid)
             if n is None:
                 continue
-            if self.paused and n.urgency < 2:   # do not disturb came on meanwhile: it waits for that now
-                self.held_back.append(nid)
-                self.log.emit('queued', n, reason='paused')
-            else:
-                self._place(n)
+            self._hold_or_place(n)              # do not disturb may have come on meanwhile
         if self.paused:
             self._save_state()
 
@@ -819,7 +819,13 @@ class Manager:
         self.paused = on
         self.log.emit('paused' if on else 'resumed', message=f'{len(self.held_back)} held back' if not on
                       else f'for {_span(seconds)}' if self.pause_until is not None else '')
-        if not on:
+        if on:                                    # what waits for room does not come out either
+            for nid in [nid for nid in self.waiting if self.active[nid].urgency < 2]:
+                self.waiting.remove(nid)
+                self.held_back.append(nid)
+                self.log.emit('queued', self.active[nid], reason='paused')
+            self._waiting_changed()
+        else:
             self._release_held()
         self._save_state()
         return self.paused
@@ -871,7 +877,7 @@ class Manager:
             if self.paused and n.urgency < 2:
                 self.held_back.append(nid)
             else:
-                self._place(n)
+                self._hold_or_place(n)            # or wait for a fullscreen window
         if self.paused:
             self._save_state()
 
@@ -1129,10 +1135,15 @@ class Manager:
         return len(ids)
 
     def _hold_or_place(self, n):
-        """N, open but nowhere yet, as a new arrival: held back while paused or locked, else placed."""
+        """N, open but nowhere yet, as a new arrival: held back while paused or locked, put off for a fullscreen
+        window, else placed."""
         if self.locked or (self.paused and n.urgency < 2):
             self.held_back.append(n.id)
             self.log.emit('queued', n, reason='locked' if self.locked else 'paused')
+        elif n.urgency < 2 and n.settings.get('fullscreen') == 'delay' and self._fullscreen():
+            self.deferred.append(n.id)
+            self.log.emit('queued', n, reason='fullscreen')
+            self._watch_fullscreen()
         else:
             self._place(n)
 
@@ -1449,6 +1460,8 @@ class Manager:
             hints['category'] = entry['category']
         if entry.get('title_end'):
             hints[TITLE_END_HINT] = entry['title_end']
+        if entry.get('body_end'):
+            hints[BODY_END_HINT] = entry['body_end']
         image = entry.get('image') or entry.get('thumb')
         if image:
             hints['image-path'] = image
@@ -1467,7 +1480,7 @@ class Manager:
         n.received = entry.get('received', n.received)
         n.duplicates = entry.get('duplicates', 1)
         try:
-            resolve(self.config, n, {'run': None, 'sound': False}, self.rule_on)
+            resolve(self.config, n, {'run': None, 'sound': False}, self.rule_on, rewrite=False)
         except Exception as exc:   # an entry the rules cannot take is still drawn, plainly
             self.log.warn(f'#{n.id} history card: {type(exc).__name__}: {exc}')
             n.settings = self.config.base()
@@ -1484,11 +1497,12 @@ class Manager:
                 return 0
             entry = entries[-1]
         hints = self.entry_hints(entry)
-        # a look back, not a new arrival: rules style it again, but their commands and sounds stay quiet
+        # a look back, not a new arrival: rules style it again, but their rewrites, commands and sounds are over,
+        # and it shows although paused or its app is hidden
         return self.notify(entry.get('app', ''), 0, entry.get('app_icon', ''), entry.get('summary', ''),
                            entry.get('body', ''), [], hints,
                            extra={'run': None, 'filter': None, 'sound': False, 'rate-limit': None},
-                           sender=entry.get('sender'))
+                           sender=entry.get('sender'), again=True)
 
     # settings a reload carries over to open notifications: their look and place (position: which stack),
     # not their clock or actions
@@ -1550,7 +1564,7 @@ class Manager:
                              app_icon=n.app_icon, hints=dict(n.sent['hints']), mode=n.mode)
         fresh.sender, fresh.fullscreen = n.sender, n.fullscreen
         try:
-            resolve(self.config, fresh, n.sent.get('extra'), self.rule_on)
+            resolve(self.config, fresh, n.sent.get('extra'), self.rule_on, rewrite=not n.again)
         except Exception as exc:   # a rule that cannot apply keeps the old look
             self.log.warn(f'#{n.id} reload: {type(exc).__name__}: {exc}')
             return

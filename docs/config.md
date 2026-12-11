@@ -257,7 +257,7 @@ notifyd send 'Song' '<b>Artist</b> · Album
 ```
 
 The hint `x-notifyd-title-end` (a string, Pango markup) is drawn at the right end of the title's
-line: a rating, a count, a state. It is never cut short; the title is, when `title.max-lines` caps
+line: a rating, a count, a state. It is cut only past half the popup's width; the title is cut when `title.max-lines` caps
 it. By default it is plainer and dimmer than the title (normal weight and style, 85% size, opacity
 0.65), and the `title-end` style key changes that. Hiding `title` hides it too; daemons that do not
 know it ignore it:

@@ -10,44 +10,6 @@ center after popups + history) are under Completed.
 
 Reviewed: 2026-12-11
 
-## 33. Bugs
-
-- [x] **A rule's regex group named like a field loses the notification.** (p1) [bug] (added 2026-12-11) (done 2026-12-11 10:45) `match:
-      {summary: '/(?P<app>.*)/'}` with any rewrite raises TypeError in `_apply_rewrite` (also `summary`, `body`,
-      `category`, `urgency`): `Notify` answers with an error and nothing shows. Let the group win, or refuse the name
-      in `notifyd check`.
-- [ ] **Rewrites apply again in the center and on `pop`.** (p2) [bug] (added 2026-12-11) History keeps the rewritten
-      text, and the rules run on that: `'{summary} (on {app})'` becomes `s (on a) (on a)`. Keep the text as sent in
-      the entry, or leave rewrites out when showing an entry again.
-- [ ] **A bad style value empties every popup's style when the center opens.** (p2) [bug] (added 2026-12-11)
-      `Center.scope` puts its CSS in the shared provider without `checked_css`: after `style: {background: nonsense}`,
-      opening the center turned an open popup transparent.
-- [ ] **Do not disturb lets waiting ones through.** (p2) [bug] (added 2026-12-11) Pausing with more than `max-visible`
-      open: each time one closes, a waiting one is shown. `resume` also ignores `fullscreen: delay`.
-- [ ] **`pop` can seem to do nothing.** (p2) [bug] (added 2026-12-11) It prints an id, but while paused the
-      notification is held back, and for a hidden app it stays hidden. One asked for by hand should show.
-- [ ] **A filter's `urgency` and `hints` change little.** (p2) [bug] (added 2026-12-11) A filter that makes one
-      critical leaves the normal timeout, and its `x-notifyd-*` and color hints do nothing: the settings were resolved
-      before. Work them out again (without matching the rules again).
-- [ ] **A long title end or body end widens the popup.** (p2) [bug] (added 2026-12-11) 120 characters in
-      `x-notifyd-title-end` or `x-notifyd-body-end` made a 350 px popup over 1100 px wide. Cap them to a part of the
-      width, with an ellipsis.
-- [ ] **A filter that prints a lone surrogate loses the notification.** (p3) [bug] (added 2026-12-11) `{"summary":
-      "\ud800"}` is valid JSON but not UTF-8: sending the event raises UnicodeEncodeError in `_admit`. Clean the text
-      in `apply_filter`.
-- [ ] **Bad `body-end` markup is not flagged.** (p3) [bug] (added 2026-12-11) Only the summary and body are checked;
-      check both end hints, with the warning and the mark.
-- [ ] **`body_end` is missing from history.** (p3) [bug] (added 2026-12-11) `summary_dict` stores `title_end` only, so
-      a center card or a `pop` loses it.
-- [ ] **Enter on a hidden card does nothing.** (p3) [bug] (added 2026-12-11) With `click: {left: hide}` the center's
-      Enter hides an open card, and on one already hidden it has no effect. Enter should unhide.
-- [ ] **The center closes while a reply is typed.** (p3) [bug] (added 2026-12-11) With `hide-on-leave`, moving the
-      pointer off the center closes it while a reply or a search is being typed.
-- [ ] **A presets directory made later is not watched.** (p3) [bug] (added 2026-12-11) `watch_config` looks once at
-      start: the first user preset needs a restart to follow edits.
-- [ ] **`height` beats `max-height`.** (p3) [bug] (added 2026-12-11) Both set in one place (`height: 300`,
-      `max-height: 120`) gives 300; and a height above the monitor's is not clamped.
-
 ## 34. Features
 
 - [ ] **Hide an app from its popup or card.** (p2) [feature] (added 2026-12-11) Hiding an app needs `ctl hide --app`.
@@ -1034,3 +996,41 @@ Found in a review on 2026-11-26 of the code and of dunst, deadd, mako, swaync an
       15 s, 20 000 `<a` 8 s, 1 MB of plain text 2.6 s, 3000 lines with `max-lines: 0` 2.8 s. Cap the summary and body
       (about 1 KB and 16 KB) before the markup passes and log the cut; the tag patterns are quadratic on unclosed
       tags.
+
+### 33. Bugs (completed 2026-12-11)
+
+- [x] **A rule's regex group named like a field loses the notification.** (p1) [bug] (added 2026-12-11) (done 2026-12-11 10:45) `match:
+      {summary: '/(?P<app>.*)/'}` with any rewrite raises TypeError in `_apply_rewrite` (also `summary`, `body`,
+      `category`, `urgency`): `Notify` answers with an error and nothing shows. Let the group win, or refuse the name
+      in `notifyd check`.
+- [x] **Rewrites apply again in the center and on `pop`.** (p2) [bug] (added 2026-12-11) (done 2026-12-11 11:07) History keeps the rewritten
+      text, and the rules run on that: `'{summary} (on {app})'` becomes `s (on a) (on a)`. Keep the text as sent in
+      the entry, or leave rewrites out when showing an entry again.
+- [x] **A bad style value empties every popup's style when the center opens.** (p2) [bug] (added 2026-12-11) (done 2026-12-11 11:07)
+      `Center.scope` puts its CSS in the shared provider without `checked_css`: after `style: {background: nonsense}`,
+      opening the center turned an open popup transparent.
+- [x] **Do not disturb lets waiting ones through.** (p2) [bug] (added 2026-12-11) (done 2026-12-11 11:07) Pausing with more than `max-visible`
+      open: each time one closes, a waiting one is shown. `resume` also ignores `fullscreen: delay`.
+- [x] **`pop` can seem to do nothing.** (p2) [bug] (added 2026-12-11) (done 2026-12-11 11:07) It prints an id, but while paused the
+      notification is held back, and for a hidden app it stays hidden. One asked for by hand should show.
+- [x] **A filter's `urgency` and `hints` change little.** (p2) [bug] (added 2026-12-11) (done 2026-12-11 11:07) A filter that makes one
+      critical leaves the normal timeout, and its `x-notifyd-*` and color hints do nothing: the settings were resolved
+      before. Work them out again (without matching the rules again).
+- [x] **A long title end or body end widens the popup.** (p2) [bug] (added 2026-12-11) (done 2026-12-11 11:07) 120 characters in
+      `x-notifyd-title-end` or `x-notifyd-body-end` made a 350 px popup over 1100 px wide. Cap them to a part of the
+      width, with an ellipsis.
+- [x] **A filter that prints a lone surrogate loses the notification.** (p3) [bug] (added 2026-12-11) (done 2026-12-11 11:07) `{"summary":
+      "\ud800"}` is valid JSON but not UTF-8: sending the event raises UnicodeEncodeError in `_admit`. Clean the text
+      in `apply_filter`.
+- [x] **Bad `body-end` markup is not flagged.** (p3) [bug] (added 2026-12-11) (done 2026-12-11 11:07) Only the summary and body are checked;
+      check both end hints, with the warning and the mark.
+- [x] **`body_end` is missing from history.** (p3) [bug] (added 2026-12-11) (done 2026-12-11 11:07) `summary_dict` stores `title_end` only, so
+      a center card or a `pop` loses it.
+- [x] **Enter on a hidden card does nothing.** (p3) [bug] (added 2026-12-11) (done 2026-12-11 11:07) With `click: {left: hide}` the center's
+      Enter hides an open card, and on one already hidden it has no effect. Enter should unhide.
+- [x] **The center closes while a reply is typed.** (p3) [bug] (added 2026-12-11) (done 2026-12-11 11:07) With `hide-on-leave`, moving the
+      pointer off the center closes it while a reply or a search is being typed.
+- [x] **A presets directory made later is not watched.** (p3) [bug] (added 2026-12-11) (done 2026-12-11 11:07) `watch_config` looks once at
+      start: the first user preset needs a restart to follow edits.
+- [x] **`height` beats `max-height`.** (p3) [bug] (added 2026-12-11) (done 2026-12-11 11:07) Both set in one place (`height: 300`,
+      `max-height: 120`) gives 300; and a height above the monitor's is not clamped.

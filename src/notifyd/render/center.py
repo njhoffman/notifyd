@@ -247,6 +247,8 @@ class Center:
             return
         if event.detail == Gdk.NotifyType.INFERIOR or not self.settings().get('hide-on-leave', True):
             return
+        if self.window.get_focus() is not None and isinstance(self.window.get_focus(), Gtk.Entry):
+            return                                 # a reply or a search is being typed
         # a popup or the help mapping under the pointer sends a leave too: the pointer is still over us
         x, y = self.window.get_position()
         width, height = self.window.get_size()
@@ -286,7 +288,7 @@ class Center:
         style = resolve_style(preset, self.manager.config.settings.get('style'))
         scope = style_class(style)
         if scope not in self.renderer.styles:
-            self.renderer.styles[scope] = build_css(style, scope)
+            self.renderer.styles[scope] = self.renderer.checked_css(build_css(style, scope))
             self.renderer.load_css()
         return scope, style
 
@@ -979,7 +981,9 @@ class Center:
         if index is None:
             return
         _box, entry, opened = self.cards[index]
-        if opened:
+        if entry['id'] in self.manager.hidden and opened:
+            self.manager.unhide(entry['id'])
+        elif opened:
             self.manager.click(entry['id'], 'left')
         else:
             self.manager.pop(entry=entry)

@@ -258,10 +258,10 @@ class Daemon:
             configs.append(monitor)
         monitors = list(configs)
         presets = preset_dirs()[0]
-        if presets.is_dir():
-            monitor = Gio.File.new_for_path(str(presets)).monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, None)
-            monitor.connect('changed', changed)
-            monitors.append(monitor)
+        # also when it does not exist: GLib looks for it now and then
+        monitor = Gio.File.new_for_path(str(presets)).monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, None)
+        monitor.connect('changed', changed)
+        monitors.append(monitor)
         return monitors
 
     def run(self, connection=None):

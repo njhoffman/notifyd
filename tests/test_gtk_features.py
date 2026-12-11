@@ -790,3 +790,66 @@ def test_locking_closes_the_center(display):
         manager.set_locked(False)
         assert nid in renderer.windows
     """)
+
+
+def test_a_long_end_does_not_widen_the_popup(display):
+    run_gtk(display, """
+        manager, renderer = setup()
+        for hint in ('x-notifyd-title-end', 'x-notifyd-body-end'):
+            for text, cut in (('12 of 30', False), ('word ' * 40, True)):
+                nid = manager.notify('a', summary='s ' + text + hint, body='b', hints={hint: text})
+                window = renderer.windows[nid]
+                assert window.get_preferred_size()[0].width == 350, window.get_preferred_size()[0].width
+                end = [w for w in widgets(window, Gtk.Label) if w.get_text() == text][0]
+                assert (end.get_ellipsize() != 0) is cut
+                manager.close(nid)
+    """)
+
+
+def test_height_stays_under_max_height(display):
+    run_gtk(display, """
+        manager, renderer = setup('position: {follow: none}\\nheight: 300\\nmax-height: 120')
+        nid = manager.notify('a', summary='s')
+        assert renderer.windows[nid].get_preferred_size()[1].height == 120
+    """)
+
+
+def test_a_bad_style_in_the_center_leaves_the_popups_alone(display):
+    run_gtk(display, """
+        manager, renderer = setup('position: {follow: none}\\nrules:\\n- match: {app: good}\\n'
+                                  '  style: {background: "#112233"}\\n'
+                                  'style: {background: nonsense}\\ncenter: {keyboard: false, mpris: false}')
+        nid = manager.notify('good', summary='s')
+        stream.truncate(0)
+        renderer.center.show()
+        assert 'center: style CSS' in stream.getvalue(), stream.getvalue()
+        assert '#112233' in renderer.provider.to_string() or 'rgb(17,34,51)' in renderer.provider.to_string()
+    """)
+
+
+def test_enter_in_the_center_unhides(display):
+    run_gtk(display, """
+        manager, renderer = setup('position: {follow: none}\\ncenter: {keyboard: false, mpris: false}')
+        nid = manager.notify('a', summary='s', hints={'x-notifyd-click-hide': True})
+        manager.hide(nid)
+        renderer.center.show()
+        renderer.center.move(0)
+        renderer.center.activate()
+        assert manager.hidden == [] and manager.displayed == [nid]
+    """)
+
+
+def test_the_center_stays_while_a_reply_is_typed(display):
+    run_gtk(display, """
+        from types import SimpleNamespace
+        manager, renderer = setup('position: {follow: none}\\ncenter: {keyboard: false, mpris: false}')
+        nid = manager.notify('a', summary='s', actions=['inline-reply', 'Reply'])
+        center = renderer.center
+        center.reply_to(nid)
+        left = SimpleNamespace(mode=Gdk.CrossingMode.NORMAL, detail=Gdk.NotifyType.NONLINEAR, x_root=-9, y_root=-9)
+        center.on_leave(None, left)
+        assert center.visible
+        center.window.set_focus(None)
+        center.on_leave(None, left)
+        assert not center.visible
+    """)

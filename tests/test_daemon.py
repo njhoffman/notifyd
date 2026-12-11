@@ -922,6 +922,23 @@ def test_editing_the_config_or_a_preset_reloads(bus, daemon, tmp_path):
     assert wait_until(lambda: reloads() > before), 'a config edit reloads'
 
 
+def test_a_presets_directory_made_later_is_watched(bus, daemon, tmp_path):
+    presets = Path(bus['XDG_CONFIG_HOME']) / 'notifyd' / 'presets'
+    daemon('', '--renderer', 'none')
+
+    def reloads():
+        return sum(e['event'] == 'reload' for e in events(tmp_path))
+    before = reloads()
+    presets.mkdir(parents=True)
+    style = presets / 'mine.yaml'
+
+    def edited():
+        style.write_text(f'style: {{background: "#000"}}   # {time.monotonic()}\\n')
+        time.sleep(0.5)
+        return reloads() > before
+    assert wait_until(edited, timeout=15), 'a preset edit reloads'
+
+
 def test_ctl_bar_offline_without_a_daemon(bus):
     result = run(bus, 'ctl', 'bar', '--offline', 'off')       # a session bus, no notifyd on it
     assert result.stdout.strip() == 'off'

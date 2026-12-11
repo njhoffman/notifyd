@@ -6,6 +6,27 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.67.2] - 2026-12-11
+
+### Changed
+
+- `notifyd ctl pop`, or choosing a closed one in the center, shows it although notifications are paused or its app is
+  hidden. A rule's rewrites (`summary`, `body`, ...) no longer run a second time on it.
+- A long title end or body end is cut to half the popup's width, and no longer widens the popup.
+- Enter in the center on a hidden notification unhides it.
+
+### Fixed
+
+- Pausing also holds back the notifications that wait for room; they came out one by one.
+- Resuming shows nothing over a fullscreen window under `fullscreen: delay`.
+- The urgency and hints a `filter` prints change the timeout, colors and size; odd characters it prints no longer lose
+  the notification.
+- A bad style value no longer empties every popup's style when the center opens.
+- The center stays open while a reply or a search is typed, with the pointer off it.
+- A `--body-end` is kept in the history, and bad markup in it is flagged.
+- A `presets` directory made while notifyd runs is watched.
+- `max-height` holds when `height` is larger.
+
 ## [0.67.1] - 2026-12-11
 
 ### Changed

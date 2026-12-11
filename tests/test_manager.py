@@ -2209,3 +2209,75 @@ def test_a_huge_body_is_cut_and_costs_little(make_manager, body):
     n = m.active[nid]
     assert len(n.summary) < 1100 and len(n.body) < 16_100 and n.body.count('\n') < 500 and len(n.title_end) < 1100
     assert any('shown cut' in e.get('message', '') for e in events)
+
+
+def test_rewrites_do_not_run_again_on_the_history(make_manager):
+    m, *_ = make_manager("rules:\n- match: {app: a}\n  summary: '{summary} (on {app})'\n")
+    m.close(m.notify('a', summary='s'))
+    entry = m.history[-1]
+    assert m.entry_notification(entry).summary == 's (on a)'
+    popped = m.pop()
+    m.restyle()
+    assert m.active[popped].summary == 's (on a)' and m.active[popped].rules == ['a']
+
+
+def test_pop_shows_it_although_paused_or_hidden(make_manager):
+    m, *_ = make_manager()
+    m.close(m.notify('a', summary='s'))
+    m.hide_app('a')
+    m.pause(True)
+    nid = m.pop()
+    assert m.displayed == [nid] and m.hidden == [] and m.held_back == []
+    m.set_locked(True)
+    m.close(nid)
+    m.pop()
+    assert m.displayed == []                                         # not over the lock
+
+
+def test_pausing_holds_what_waits_for_room(make_manager):
+    m, *_ = make_manager('max-visible: 1\ntimeout: never')
+    first, second = m.notify('a', summary='1'), m.notify('a', summary='2')
+    urgent = m.notify('a', summary='3', hints={'urgency': 2})
+    m.pause(True)
+    assert m.displayed == [first] and m.waiting == [urgent] and m.held_back == [second]
+    m.close(first)
+    m.close(urgent)
+    assert m.displayed == []
+    m.pause(False)
+    assert m.displayed == [second]
+
+
+def test_resuming_over_a_fullscreen_window_still_delays(make_manager):
+    m, s, _r, _e, state = fullscreen_manager(make_manager)
+    m.pause(True)
+    nid = m.notify('a', summary='one')
+    m.pause(False)
+    assert m.displayed == [] and m.deferred == [nid]
+    state[0] = False
+    s.advance(1000)
+    assert m.displayed == [nid]
+
+
+def test_a_filters_urgency_and_hints_count(make_manager):
+    filters = PendingFilters()
+    m, *_ = make_manager(FILTERED + '    sound: false\n', filter_runner=filters)
+    nid = m.notify('chat', summary='s')
+    filters.answer(0, {'urgency': 'critical', 'hints': {'x-notifyd-width': 600, 'bgcolor': '#ff0000'}})
+    n = m.active[nid]
+    assert n.timeout == 0 and n.settings['width'] == 600 and n.settings['style']['background'] == '#ff0000'
+    assert n.settings['sound'] is False and n.settings['skip'] is False
+
+
+def test_a_filters_odd_characters_do_not_lose_it(make_manager):
+    filters = PendingFilters()
+    m, *_ = make_manager(FILTERED, filter_runner=filters)
+    nid = m.notify('chat', summary='s')
+    filters.answer(0, {'summary': 'a\ud800\0b', 'hints': {'x': ['\udfff']}})
+    assert m.active[nid].summary == 'a?b' and m.active[nid].hints['x'] == ['?'] and nid in m.displayed
+
+
+def test_the_body_end_is_kept_and_its_markup_checked(make_manager):
+    m, _s, _r, events, *_ = make_manager()
+    m.close(m.notify('a', summary='s', body='b', hints={'x-notifyd-body-end': '<b>x'}))
+    assert any('x-notifyd-body-end is not valid markup' in e.get('message', '') for e in events)
+    assert m.active[m.pop()].body_end == '<b>x'

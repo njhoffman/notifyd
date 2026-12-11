@@ -13,9 +13,9 @@ REASON_NAMES = {EXPIRED: 'expired', DISMISSED: 'dismissed', CLOSED: 'closed', UN
 # hints that name a tag: a new notification with the same app and tag replaces the old one
 TAG_HINTS = ('x-dunst-stack-tag', 'x-canonical-private-synchronous', 'synchronous')
 
-# markup drawn at the right end of the title line (a rating, a count): never cut, the title is
+# markup drawn at the right end of the title line (a rating, a count): cut only past half the popup's width
 TITLE_END_HINT = 'x-notifyd-title-end'
-# markup drawn at the right end of the body's last line (the time left), never cut: the line is
+# markup drawn at the right end of the body's last line (the time left), cut only past half the width
 BODY_END_HINT = 'x-notifyd-body-end'
 # the size, place and parts of one notification, and whether a left click hides it (rules.hint_settings)
 SIZE_HINTS = {'x-notifyd-width': 'width', 'x-notifyd-height': 'height', 'x-notifyd-max-width': 'max-width',
@@ -54,11 +54,13 @@ class Notification:
     sender: dict = field(default_factory=dict)       # {pid, process, parent, desktop_entry}: who sent it
     fullscreen: bool = False                         # a fullscreen window had the focus when it arrived
     filtered: bool = False                           # its filter command answered with changes
+    again: bool = False                              # one from the history, shown again when asked to
     restored: bool = False                           # critical, shown again after a crash
     sent: dict = field(default_factory=dict)         # app, summary, body, hints and extra as they came,
                                                      # so a reload applies the rules to them again
     # filled in by the rules
     settings: dict = field(default_factory=dict)
+    ruled: tuple = ({}, None, None)                  # what the rules set: settings, timeout, extra (rules.resolve)
     rules: list = field(default_factory=list)        # names of the rules that matched
     timeout: int = 0                                 # the one in effect, ms (0 never)
     code: str = ''                                   # a one-time code found in its text (copy-code)
@@ -148,6 +150,7 @@ class Notification:
             'app': self.app,
             'summary': self.summary,
             **({'title_end': self.title_end} if self.title_end else {}),
+            **({'body_end': self.body_end} if self.body_end else {}),
             'body': self.body,
             'urgency': self.urgency_name,
             'category': self.category,
