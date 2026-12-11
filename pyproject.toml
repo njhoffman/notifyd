@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,6 +7,8 @@ name = "notifyd"
 dynamic = ["version"]
 description = "Desktop notification daemon for X11: deadd's look, dunst's rules, presets, a notify-send replacement and a colorful log"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = ["PyYAML>=6", "PyGObject>=3.42"]
 
