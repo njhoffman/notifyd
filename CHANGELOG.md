@@ -6,6 +6,21 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.68.0] - 2026-12-11
+
+### Added
+
+- Hiding an app takes one key or click: `H` in the center hides (or unhides) the selected card's app, and the click
+  value `hide-app` does it from a popup.
+- `notifyd ctl hide --for 1h` (an id or `--app`) ends on its own, for an app also across a restart.
+- `notifyd ctl bar --format` has `{hidden}`, the hidden apps or how many notifications are hidden, and `notifyd ctl
+  list --hidden` lists them.
+- `notifyd ctl history --app NAME --grep TEXT --since 2h` narrows the history.
+
+### Changed
+
+- `notifyd rules` prints every setting that the rules or hints change, and reads numbers in `--hint`.
+
 ## [0.67.2] - 2026-12-11
 
 ### Changed

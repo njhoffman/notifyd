@@ -853,3 +853,21 @@ def test_the_center_stays_while_a_reply_is_typed(display):
         center.on_leave(None, left)
         assert not center.visible
     """)
+
+
+def test_capital_h_in_the_center_hides_the_app(display):
+    run_gtk(display, """
+        manager, renderer = setup('position: {follow: none}\\ncenter: {keyboard: false, mpris: false}')
+        nid = manager.notify('a', summary='s')
+        center = renderer.center
+        center.show()
+        center.move(0)
+        center.hide_app_selected()
+        assert manager.hidden_apps == ['a'] and manager.hidden == [nid]
+        manager.hide_app('a', 60)
+        center.rebuild()
+        assert any('a is hidden until' in w.get_text() for w in widgets(center.window, Gtk.Label))
+        center.move(0)
+        center.hide_app_selected()
+        assert manager.hidden_apps == [] and manager.displayed == [nid]
+    """)

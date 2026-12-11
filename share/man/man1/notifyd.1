@@ -1,4 +1,4 @@
-.TH NOTIFYD 1 2026-12-11 "notifyd 0.67.2" "User Commands"
+.TH NOTIFYD 1 2026-12-11 "notifyd 0.68.0" "User Commands"
 .SH NAME
 notifyd \- desktop notification daemon for X11 with rules, presets and a colorful log
 .SH SYNOPSIS
@@ -310,15 +310,22 @@ interface.
 .B status
 Paused state (and until when, for a timed pause), whether the screen counts as locked, the mode (and until when), how many expired unseen (missed), are shown, waiting, held back, waiting for a fullscreen window to go (deferred), snoozed and kept in history, the rules turned off (rules_off), what holds notifications back with ctl inhibit (inhibited_by), the preset and the config file.
 .TP
-.BR list " [\fB\-\-json\fR | \fB\-\-ids\fR]"
+.BR list " [\fB\-\-hidden\fR] [\fB\-\-json\fR | \fB\-\-ids\fR]"
 Open notifications: on screen (newest first), waiting for room, held back by pause, waiting for a fullscreen window to go (fullscreen: delay), snoozed, and new ones still in their filter. With \fB\-\-json\fR each has a state: shown, waiting, held, fullscreen, snoozed (with snoozed_until) or filtering, and its action_labels.
 .B \-\-ids
-prints the id, a tab, the app and the summary, for scripts and completion.
+prints the id, a tab, the app and the summary, for scripts and completion;
+.B \-\-hidden
+leaves only the hidden ones.
 .TP
-.BR history " [\fB\-n\fR \fIn\fR] [\fB\-\-json\fR | \fB\-\-pick\fR]"
+.BR history " [\fB\-n\fR \fIn\fR] [\fB\-\-app\fR \fIname\fR] [\fB\-\-grep\fR \fItext\fR] [\fB\-\-since\fR \fIduration\fR] [\fB\-\-json\fR | \fB\-\-pick\fR]"
 The last
 .I n
 closed notifications (default 20, 0 for all), oldest first;
+.BR \-\-app ,
+.B \-\-grep
+(any case, in the title and body; both take /regex/ too) and
+.B \-\-since
+narrow it;
 .B \-\-pick
 chooses one in
 .BR fzf (1)
@@ -351,6 +358,8 @@ snoozes an open one for
 (or ends its snooze),
 .B h
 hides an open one (or shows a hidden one),
+.B H
+its app,
 .B /
 searches the cards (summary, body or app, the whole history; Enter keeps the filter for
 .BR j / k ,
@@ -447,11 +456,14 @@ restart (with new ids, as held\-back ones are). Snoozing it again moves its time
 .BR unsnooze " [\fIid\fR]"
 End a snooze now (without an id, every one): it shows again.
 .TP
-.BR hide " \fIid\fR | " "hide \-\-app" " \fIname\fR"
+.BR hide " \fIid\fR | " "hide \-\-app" " \fIname\fR [\fB\-\-for\fR \fIduration\fR]"
 Take an open notification off the screen and leave it open: its updates and replacements stay hidden
 too, its time runs on, and one that turns critical shows. With
 .BR \-\-app ,
 all of an app's and those still to come (but critical ones), also after a restart.
+With
+.BR \-\-for ,
+they show again on their own after that.
 .TP
 .BR unhide " [\fIid\fR | \fB\-\-app\fR \fIname\fR]"
 Show a hidden notification, or a hidden app's, again (without either, everything hidden).
@@ -499,6 +511,8 @@ the notifications that expired unclicked since the center was last opened,
 .BR {snoozed}
 and
 .BR {inhibit} ,
+.B {hidden}
+(the hidden apps, else how many notifications are hidden),
 what
 .B ctl inhibit
 holds them back for)
@@ -729,7 +743,7 @@ urgency, progress, hints or skip),
 .BR history.size / keep / persist ,
 .BR log.format / color / level / file ,
 .B click.left / middle / right
-(dismiss, dismiss\-all, default\-action, none, or
+(dismiss, dismiss\-all, default\-action, hide, hide\-app, none, or
 .BI "exec: " command ,
 which runs it and dismisses) and
 .BR rules .

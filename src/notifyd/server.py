@@ -112,6 +112,12 @@ INTROSPECTION = f'''
       <arg direction="in" type="s" name="app"/>
       <arg direction="out" type="i" name="count"/>
     </method>
+    <method name="HideFor">
+      <arg direction="in" type="u" name="id"/>
+      <arg direction="in" type="s" name="app"/>
+      <arg direction="in" type="u" name="seconds"/>
+      <arg direction="out" type="i" name="count"/>
+    </method>
     <method name="Unhide">
       <arg direction="in" type="u" name="id"/>
       <arg direction="in" type="s" name="app"/>
@@ -377,6 +383,9 @@ class Server:
             if method == 'Hide':                  # -1: nothing to hide
                 nid, app = params.unpack()
                 return GLib.Variant('(i)', (m.hide_app(app) if app else 1 if m.hide(nid) else -1,))
+            if method == 'HideFor':
+                nid, app, seconds = params.unpack()
+                return GLib.Variant('(i)', (m.hide_app(app, seconds) if app else 1 if m.hide(nid, seconds) else -1,))
             if method == 'Unhide':                # -1: not hidden
                 nid, app = params.unpack()
                 count = m.unhide_app(app) if app else m.unhide(nid or None)

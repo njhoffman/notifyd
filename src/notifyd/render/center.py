@@ -52,6 +52,7 @@ BINDINGS = [
     (('d', 'Delete'), 'd / delete', 'close it, or forget it from history', ('remove',)),
     (('z',), 'z', 'snooze an open card (snooze-default, 10m), or end its snooze', ('snooze_selected',)),
     (('h',), 'h', 'hide an open card (its updates too), or show a hidden one', ('hide_selected',)),
+    (('H',), 'H', "hide the card's app (new ones too), or show it again", ('hide_app_selected',)),
     (('slash',), '/', 'search the cards (enter keeps the filter, esc clears it)', ('start_search',)),
     (('e',), 'e', 'whole body of the card, or three lines', ('toggle_expand',)),
     (('i',), 'i', 'details of the card: app, icon, sender, rules, times', ('show_details',)),
@@ -73,6 +74,12 @@ KEYS = {name: action for names, _label, _what, action in BINDINGS for name in na
 
 _MODS = Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK | Gdk.ModifierType.MOD1_MASK \
     | Gdk.ModifierType.SUPER_MASK
+
+
+def clock_time(when):
+    """Wall-clock time WHEN as 14:30, with the day unless it is today."""
+    when = time.localtime(when)
+    return time.strftime('%H:%M' if when[:3] == time.localtime()[:3] else '%a %d %b %H:%M', when)
 
 
 def toggle_key_matches(accelerator, keyval, state):
@@ -615,7 +622,11 @@ class Center:
         """An app hidden with ctl hide --app, and the button that ends it."""
         row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         row.get_style_context().add_class('center-hidden')
-        text = GLib.markup_escape_text(f'{app} is hidden')
+        text = f'{app} is hidden'
+        until = self.manager.hidden_until().get(app.casefold())
+        if until:
+            text += f' until {clock_time(until)}'
+        text = GLib.markup_escape_text(text)
         row.pack_start(self.renderer.label(text, 'appname', wrap=False), True, True, 0)
         button = Gtk.Button(label='Unhide')
         button.set_tooltip_text(f'show notifications of {app} again')
@@ -793,9 +804,7 @@ class Center:
         context.add_class(n.urgency_name)
         box.pack_start(card, False, False, 0)
         if entry.get('snoozed_until'):
-            until = time.localtime(entry['snoozed_until'])
-            today = until[:3] == time.localtime()[:3]
-            until = time.strftime('%H:%M' if today else '%a %d %b %H:%M', until)
+            until = clock_time(entry['snoozed_until'])
             box.pack_start(self.renderer.label(f'snoozed until {until}', 'center-snoozed', wrap=False),
                            False, False, 0)
         if entry.get('state') == 'hidden':
@@ -1039,6 +1048,14 @@ class Center:
         _box, entry, opened = self.cards[index]
         if opened and not self.manager.unhide(entry['id']):
             self.manager.hide(entry['id'])
+
+    def hide_app_selected(self):
+        index = self.index()
+        if index is None:
+            return
+        app = self.cards[index][1].get('app', '')
+        if app.strip() and self.manager.unhide_app(app) is None:
+            self.manager.hide_app(app)
 
     def remove(self):
         index = self.index()

@@ -394,7 +394,7 @@ BOOL_KEYS = (('stack-duplicates',), ('indicate-waiting',), ('skip',), ('copy-cod
 # settings with a fixed set of values (anything else silently did nothing)
 CHOICE_KEYS = {('center', 'side'): ('left', 'right'), ('log', 'level'): ('debug', 'info', 'warn', 'error'),
                ('log', 'format'): ('pretty', 'json'), ('log', 'color'): ('auto', 'always', 'never')}
-CLICK_VALUES = ('dismiss', 'dismiss-all', 'default-action', 'hide', 'none')
+CLICK_VALUES = ('dismiss', 'dismiss-all', 'default-action', 'hide', 'hide-app', 'none')
 
 
 def _get_path(settings, path):

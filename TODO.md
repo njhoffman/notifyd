@@ -12,15 +12,15 @@ Reviewed: 2026-12-11
 
 ## 34. Features
 
-- [ ] **Hide an app from its popup or card.** (p2) [feature] (added 2026-12-11) Hiding an app needs `ctl hide --app`.
+- [x] **Hide an app from its popup or card.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 11:16) Hiding an app needs `ctl hide --app`.
       Add "Hide this app" to the center's card (and a click value `hide-app`).
-- [ ] **Hide for a while.** (p2) [feature] (added 2026-12-11) `ctl hide --app X --for 1h` (and by id), as pause and
+- [x] **Hide for a while.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 11:16) `ctl hide --app X --for 1h` (and by id), as pause and
       mode have.
-- [ ] **Hidden ones in the status bar.** (p2) [feature] (added 2026-12-11) A `{hidden}` field for `ctl bar`: an app
+- [x] **Hidden ones in the status bar.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 11:16) A `{hidden}` field for `ctl bar`: an app
       hidden across restarts is otherwise easy to forget. `ctl list --hidden` too.
-- [ ] **Search the history from the command line.** (p2) [feature] (added 2026-12-11) `ctl history --app X --grep TEXT
+- [x] **Search the history from the command line.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 11:16) `ctl history --app X --grep TEXT
       --since 2h` (matching as `ctl close` does).
-- [ ] **`notifyd rules` shows every setting a rule can change.** (p2) [feature] (added 2026-12-11) It leaves out
+- [x] **`notifyd rules` shows every setting a rule can change.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 11:16) It leaves out
       position, height, max-width, max-height, click, sound, timeout-bar and filter; `--hint x-notifyd-width=500` is
       text, so it is ignored. Print what differs from the config, and read numbers.
 - [ ] **`notifyd check` tries the styles.** (p3) [feature] (added 2026-12-11) Run the config's, the rules' and the

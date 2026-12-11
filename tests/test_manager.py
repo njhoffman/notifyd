@@ -506,7 +506,7 @@ def test_held_back_notifications_and_pause_survive_a_restart(make_manager, tmp_p
     assert json.loads(state.read_text()) == {'mode': 'normal', 'paused': False, 'held': [], 'missed': 0,
                                              'paused_until': None, 'mode_until': None, 'mode_after': None,
                                              'rules': {}, 'schedule': {}, 'inhibited': False, 'next_id': again.next_id,
-                                             'snoozed': [], 'hidden_apps': []}
+                                             'snoozed': [], 'hidden_apps': [], 'hidden_until': {}}
 
 
 def test_a_held_one_closed_while_paused_leaves_the_saved_queue(make_manager, tmp_path):
@@ -2281,3 +2281,55 @@ def test_the_body_end_is_kept_and_its_markup_checked(make_manager):
     m.close(m.notify('a', summary='s', body='b', hints={'x-notifyd-body-end': '<b>x'}))
     assert any('x-notifyd-body-end is not valid markup' in e.get('message', '') for e in events)
     assert m.active[m.pop()].body_end == '<b>x'
+
+
+def test_hiding_for_a_while(make_manager):
+    m, s, *_ = make_manager('timeout: never')
+    nid, other = m.notify('a', summary='1'), m.notify('b', summary='2')
+    m.hide(nid, 60)
+    m.hide_app('B', 120)
+    s.advance(60_000)
+    assert m.displayed == [nid] and m.hidden == [other]
+    s.advance(60_000)
+    assert m.displayed == [other, nid] and m.hidden_apps == [] and m.hide_timers == {}
+    m.hide(nid, 60)
+    m.hide(nid)                                                      # for good now
+    m.hide_app('b', 60)
+    m.unhide_app('b')
+    assert m.hide_timers == {}
+    s.advance(120_000)
+    assert m.hidden == [nid]
+    m.hide(nid, 60)
+    m.hide_app('b', 60)
+    m.unhide()
+    assert m.hide_timers == {} and set(m.displayed) == {nid, other}
+    with pytest.raises(ValueError):
+        m.hide_app('b', 31 * 86400)
+    assert m.hidden_apps == []
+
+
+def test_hiding_an_app_for_a_while_outlives_a_restart(make_manager, tmp_path):
+    state = tmp_path / 'state.json'
+    m, *_ = make_manager(state_path=state)
+    m.hide_app('Tests', 3600)
+    m.hide_app('mail')
+    m.shutdown()
+    again, s, *_ = make_manager(state_path=state)
+    assert again.hidden_apps == ['Tests', 'mail'] and list(again.hidden_until()) == ['tests']
+    s.advance(3600_000)
+    assert again.hidden_apps == ['mail']
+    saved = json.loads(state.read_text())
+    saved['hidden_apps'], saved['hidden_until'] = ['Tests', 'mail'], {'tests': time.time() - 5, 'mail': 'odd'}
+    state.write_text(json.dumps(saved))
+    late, *_ = make_manager(state_path=state)                        # over while notifyd was down
+    assert late.hidden_apps == ['mail'] and late.hidden_until() == {}
+
+
+def test_a_click_hides_the_app(make_manager):
+    m, *_ = make_manager('click: {middle: hide-app}\ntimeout: never')
+    first, second = m.notify('a', summary='1'), m.notify('a', summary='2')
+    m.click(first, 'middle')
+    assert m.hidden_apps == ['a'] and m.displayed == [] and set(m.hidden) == {first, second}
+    nameless = m.notify('', summary='x')
+    m.click(nameless, 'middle')
+    assert nameless in m.hidden and m.hidden_apps == ['a']

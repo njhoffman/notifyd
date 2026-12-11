@@ -168,6 +168,7 @@ class Manager:
         self.snoozed = {}           # id -> (WallTimer, wall-clock time it shows again): hidden, still open
         self.hidden = []            # ids hidden (ctl hide, a click), still open: updates leave them hidden
         self.hidden_apps = []       # apps whose notifications come in hidden (ctl hide --app), kept over a restart
+        self.hide_timers = {}       # id, or an app's casefolded name -> (WallTimer, until): hidden for a while
         self.snooze_restore = None  # while load restores snoozed ones: when the one being restored wakes
         self.inhibitors = {}        # cookie -> (reason, owner): ctl inhibit holding notifications back
         self.inhibit_paused = False # the pause is theirs: it ends with the last of them
@@ -199,6 +200,14 @@ class Manager:
         self._prune_rule_overrides()
         apps = state.get('hidden_apps')
         self.hidden_apps = [app for app in apps if isinstance(app, str)] if isinstance(apps, list) else []
+        ends = state.get('hidden_until') if isinstance(state.get('hidden_until'), dict) else {}
+        for app in list(self.hidden_apps):
+            until = ends.get(app.casefold())
+            if isinstance(until, (int, float)) and not isinstance(until, bool):
+                if until <= time.time():          # its time came while notifyd was down
+                    self.hidden_apps.remove(app)
+                else:
+                    self._hide_until(app.casefold(), until)
         opened = state.get('schedule')
         self.schedule_opened = {str(k): v for k, v in opened.items() if isinstance(v, (int, float))} \
             if isinstance(opened, dict) else {}
@@ -786,6 +795,9 @@ class Manager:
             self.close(nid, DISMISSED)
         elif what == 'hide':
             self.hide(nid)
+        elif what == 'hide-app':
+            app = n.sent.get('app') or n.app
+            self.hide_app(app) if app.strip() else self.hide(nid)
         elif what == 'dismiss-all':
             self.close_all()
         elif what == 'default-action':
@@ -1167,18 +1179,45 @@ class Manager:
 
     def _park_hidden(self, n, reason=None, ms=None):
         """N, open and in no queue, hidden: its clock runs on (for MS, else its timeout)."""
+        self._end_hide_timer(n.id)
         self.hidden.append(n.id)
         self._start_timer(n, ms)
         self.log.emit('hidden', n, **({'reason': reason} if reason else {}))
 
-    def hide(self, nid):
+    def _hide_until(self, key, until):
+        """Unhide KEY (an id, or an app's casefolded name) at UNTIL, wall-clock time."""
+        self._end_hide_timer(key)
+
+        def over():
+            self.hide_timers.pop(key, None)
+            if isinstance(key, str):
+                self.unhide_app(key)
+            elif key in self.hidden:
+                self.unhide(key)
+        self.hide_timers[key] = (WallTimer(self.scheduler, until, over), until)
+
+    def _end_hide_timer(self, key):
+        found = self.hide_timers.pop(key, None)
+        if found is not None:
+            found[0].cancel()
+
+    @staticmethod
+    def _check_hide(seconds):
+        if seconds and not 0 < seconds <= MAX_TIMED:
+            raise ValueError(f'hide --for: at most {MAX_TIMED // 86400} days')
+
+    def hide(self, nid, seconds=None):
         """Take open notification NID off the screen and leave it open: updates and replacements of it stay
-        hidden too (one that turns critical shows), until unhide() or its time is up. False when NID is not
-        open."""
+        hidden too (one that turns critical shows), until unhide(), SECONDS from now or its time is up. False
+        when NID is not open."""
+        self._check_hide(seconds)
         n = self.active.get(nid)
         if n is None:
             return False
         if nid in self.hidden:
+            self._end_hide_timer(nid)
+            if seconds:
+                self._hide_until(nid, time.time() + seconds)
             return True
         timer = self._cancel_timer(nid)
         left = max(timer[1] - self.scheduler.now(), 0) if timer else 0
@@ -1192,25 +1231,31 @@ class Manager:
         if shown:
             self._render('close', nid, nid)
         self._park_hidden(n, ms=max(left, MIN_RESUME_MS) if n.timeout > 0 and left else None)
+        if seconds:
+            self._hide_until(nid, time.time() + seconds)
         if held:
             self._save_state()
         self._fill_waiting()
         self._waiting_changed()
         return True
 
-    def hide_app(self, app):
-        """Hide APP's open notifications and the ones still to come (critical ones show) until unhide_app(),
-        also over a restart. How many were open."""
+    def hide_app(self, app, seconds=None):
+        """Hide APP's open notifications and the ones still to come (critical ones show) until unhide_app() or
+        SECONDS from now, also over a restart. How many were open."""
+        self._check_hide(seconds)
         if not app.strip():
             raise ValueError('hide: an app name is needed')
         if app.casefold() not in [a.casefold() for a in self.hidden_apps]:
             self.hidden_apps.append(app)
-            self._save_state()
+        self._end_hide_timer(app.casefold())
+        if seconds:
+            self._hide_until(app.casefold(), time.time() + seconds)
+        self._save_state()
         ids = [nid for nid, n in self.active.items() if nid not in self.hidden and self._app_hidden(n)
                and app.casefold() in (n.app.casefold(), n.sent.get('app', n.app).casefold())]
         for nid in ids:
             self.hide(nid)
-        self.log.emit('hidden', message=f'app {app}')
+        self.log.emit('hidden', message=f'app {app}' + (f' for {_span(seconds)}' if seconds else ''))
         return len(ids)
 
     def unhide(self, nid=None):
@@ -1218,10 +1263,14 @@ class Manager:
         how many came back."""
         ids = [i for i in self.hidden if nid is None or i == nid]
         if nid is None and self.hidden_apps:
+            for app in self.hidden_apps:
+                self._end_hide_timer(app.casefold())
             self.hidden_apps = []
             self._save_state()
+            self.log.emit('unhidden', message='every app')
         for i in ids:
             self.hidden.remove(i)
+            self._end_hide_timer(i)
             self._cancel_timer(i)                 # its time starts again once it shows
             n = self.active[i]
             self.log.emit('unhidden', n)
@@ -1229,6 +1278,10 @@ class Manager:
         if self.held_back:
             self._save_state()
         return len(ids)
+
+    def hidden_until(self):
+        """The apps hidden for a while: casefolded name -> when they show again."""
+        return {key: until for key, (_timer, until) in self.hide_timers.items() if isinstance(key, str)}
 
     def unhide_app(self, app):
         """APP's notifications show again, the hidden ones now; how many came back, None when neither the app
@@ -1240,6 +1293,7 @@ class Manager:
         if not was and not ids:
             return None
         self.hidden_apps = [a for a in self.hidden_apps if a not in was]
+        self._end_hide_timer(name)
         for i in ids:
             self.unhide(i)
         self._save_state()
@@ -1423,7 +1477,8 @@ class Manager:
             write_private(self.state_path, json.dumps({
                 'mode': self.mode, 'paused': self.paused, 'held': held, 'missed': self.missed,
                 'paused_until': self.pause_until, 'mode_until': self.mode_until, 'mode_after': self.mode_after,
-                'hidden_apps': self.hidden_apps, 'rules': self.rule_overrides, 'schedule': self.schedule_opened,
+                'hidden_apps': self.hidden_apps, 'hidden_until': self.hidden_until(),
+                'rules': self.rule_overrides, 'schedule': self.schedule_opened,
                 'inhibited': self.paused and self.inhibit_paused, 'next_id': self.next_id,
                 'snoozed': [{**self._held_record(self.active[nid]), 'until': until}
                             for nid, (_handle, until) in self.snoozed.items() if nid in self.active]}))
@@ -1646,6 +1701,7 @@ class Manager:
             'snoozed': len(self.snoozed),
             'hidden': len(self.hidden),
             'hidden_apps': list(self.hidden_apps),
+            'hidden_until': self.hidden_until(),
             'deferred': len(self.deferred),
             'history': len(self.history),
             'rules_off': [e['name'] for e in self.rule_listing() if not e['on']],

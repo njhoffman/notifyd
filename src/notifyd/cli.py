@@ -2,12 +2,12 @@
 
     notifyd daemon [-c CONFIG] [--renderer gtk|none] [--replace] [--log-format pretty|json] [--color ...]
     notifyd send SUMMARY [BODY] [notify-send flags]
-    notifyd ctl status | list | history [-n N] [--json|--pick] | pop [ID]
-              | forget ID|--all|--undo | center [toggle|show|hide] | close [ID] [--app X ...]
+    notifyd ctl status | list [--hidden] | history [-n N] [--app X] [--grep TEXT] [--since DUR] [--json|--pick]
+              | pop [ID] | forget ID|--all|--undo | center [toggle|show|hide] | close [ID] [--app X ...]
               | action [ID [KEY]] [--pick|--menu CMD] | reply ID TEXT | close-all
               | pause|toggle [--for DUR] | resume | mode [NAME] [--for DUR]
               | rule [NAME [on|off|toggle]] [--names] | inhibit [--reason TEXT] -- COMMAND ...
-              | snooze ID [DURATION] | unsnooze [ID] | hide ID|--app NAME | unhide [ID|--app NAME]
+              | snooze ID [DURATION] | unsnooze [ID] | hide ID|--app NAME [--for DUR] | unhide [ID|--app NAME]
               | bar [--follow] [--format FMT] [--idle TEXT] [--offline TEXT] | reload | preset NAME
               | preview [PRESET] | watch [--json]
     notifyd presets [--pick | --names]
@@ -120,7 +120,11 @@ def ctl(args):
         if note:
             print(note, file=sys.stderr)
     elif command == 'history':
-        entries = json.loads(control_call('History', GLib.Variant('(u)', (args.n,))))
+        narrowed = args.app is not None or args.grep is not None or args.since is not None
+        entries = json.loads(control_call('History', GLib.Variant('(u)', (0 if narrowed else args.n,))))
+        if narrowed:
+            entries = history_matching(entries, args.app, args.grep, args.since)
+            entries = entries[-args.n:] if args.n else entries
         if args.pick:
             return pick_history(entries)
         if args.json:
@@ -143,6 +147,8 @@ def ctl(args):
             raise SystemExit(f'no notification {args.id}')
     elif command == 'list':
         entries = json.loads(control_call('List'))
+        if args.hidden:
+            entries = [entry for entry in entries if entry['state'] == 'hidden']
         if args.json:
             print(json.dumps(entries, ensure_ascii=False, indent=2))
         elif args.ids:
@@ -204,7 +210,11 @@ def ctl(args):
             usage_error(f'notifyd ctl {command} --app: an app name is needed')
         if command == 'hide' and args.id is None and args.app is None:
             usage_error('notifyd ctl hide: give an ID or --app NAME')
-        count = control_call(command.capitalize(), GLib.Variant('(us)', (args.id or 0, args.app or '')), '(i)')
+        seconds = duration_seconds(args.for_, 'hide --for') if command == 'hide' else None
+        if seconds:
+            count = control_call('HideFor', GLib.Variant('(usu)', (args.id or 0, args.app or '', seconds)), '(i)')
+        else:
+            count = control_call(command.capitalize(), GLib.Variant('(us)', (args.id or 0, args.app or '')), '(i)')
         if count < 0:
             raise SystemExit(f'no notification {args.id} open' if command == 'hide'
                              else f'notification {args.id} is not hidden' if args.id else f'{args.app} is not hidden')
@@ -270,6 +280,34 @@ def ctl(args):
     elif command == 'bar':
         return bar(args)
     return 0
+
+
+def history_matching(entries, app=None, grep=None, since=None):
+    """The ENTRIES from APP (its name, or /regex/) whose title or body holds GREP (any case, or /regex/) and that
+    came at most SINCE (a duration) ago."""
+    from notifyd.config import ConfigError
+    from notifyd.markup import plain_text
+    from notifyd.rules import _value_matcher
+    seconds = duration_seconds(since, 'history --since')
+    start = time.time() - seconds if seconds else 0
+    try:
+        app_matches = _value_matcher(app, 'history --app') if app is not None else None
+        regex = grep is not None and re.fullmatch(r'/.*/i?', grep, re.S)
+        text_matches = _value_matcher(grep, 'history --grep') if regex else None
+    except ConfigError as exc:
+        usage_error(f'notifyd ctl {exc}')
+    found = []
+    for entry in entries:
+        text = plain_text(entry.get('summary') or '') + '\n' + plain_text(entry.get('body') or '')
+        if app_matches and app_matches(entry.get('app', '')) is None:
+            continue
+        if text_matches and text_matches(text) is None:
+            continue
+        if grep is not None and not text_matches and grep.casefold() not in text.casefold():
+            continue
+        if (entry.get('received') or 0) >= start:
+            found.append(entry)
+    return found
 
 
 def pick_history(entries):
@@ -404,23 +442,27 @@ def pick_action(entries, nid=None, menu=None):
 
 BAR_EVENTS = {'paused', 'resumed', 'locked', 'unlocked', 'mode', 'queued', 'shown', 'reload', 'expired', 'missed',
               'dismissed', 'closed', 'undefined', 'waiting', 'snoozed', 'hidden', 'unhidden', 'inhibit'}
-BAR_FIELDS = ('paused', 'mode', 'held', 'shown', 'missed', 'snoozed', 'inhibit')
+BAR_FIELDS = ('paused', 'mode', 'held', 'shown', 'missed', 'snoozed', 'inhibit', 'hidden')
 
 
 def bar_line(status, fmt, idle_text):
-    """The status bar text: FMT with {mode} {held} {shown} {paused} {missed} {snoozed} {inhibit}, or IDLE_TEXT
-    when nothing is special (missed, shown and snoozed ones and inhibitors count only when FMT shows them)."""
+    """The status bar text: FMT with {mode} {held} {shown} {paused} {missed} {snoozed} {inhibit} {hidden}
+    (the hidden apps, else how many are hidden), or IDLE_TEXT when nothing is special (missed, shown, snoozed
+    and hidden ones and inhibitors count only when FMT shows them)."""
     fields = bar_fields(fmt)
     missed = status.get('missed') if 'missed' in fields else 0
     shown = status.get('displayed') if 'shown' in fields else 0
+    hidden = ', '.join(status.get('hidden_apps') or ()) or status.get('hidden') or ''
     if (not status.get('paused') and status.get('mode') == 'normal' and not status.get('held_back')
             and not missed and not shown and not (status.get('snoozed') and 'snoozed' in fields)
-            and not (status.get('inhibited_by') and 'inhibit' in fields)):
+            and not (status.get('inhibited_by') and 'inhibit' in fields)
+            and not (hidden and 'hidden' in fields)):
         return idle_text
     values = dict(mode='' if status.get('mode') == 'normal' else status.get('mode'),
                   held=status.get('held_back') or '', shown=status.get('displayed', 0),
                   paused='dnd' if status.get('paused') else '', missed=status.get('missed') or '',
-                  snoozed=status.get('snoozed') or '', inhibit=', '.join(status.get('inhibited_by') or ()))
+                  snoozed=status.get('snoozed') or '', inhibit=', '.join(status.get('inhibited_by') or ()),
+                  hidden=hidden)
     try:
         text = fmt.format(**values)
     except (ValueError, TypeError):               # a spec such as {held:02d} on an empty field: plain then
@@ -767,6 +809,13 @@ def running_rules():
     return status, {entry['name']: entry['on'] for entry in rules}
 
 
+def hint_value(text):
+    """`rules --hint NAME=TEXT` as a sender would send it: a whole number, true or false, else text."""
+    if re.fullmatch(r'-?\d{1,9}', text):
+        return int(text)
+    return {'true': True, 'false': False}.get(text, text)
+
+
 def rules_command(args):
     from notifyd.config import format_duration
     from notifyd.log import printable
@@ -786,7 +835,7 @@ def rules_command(args):
             sender[field] = getattr(args, field)
     for text in args.hint:
         name, _, value = text.partition('=')
-        hints[name] = value
+        hints[name] = hint_value(value)
     # with -c the question is about that file; else about the daemon, where ctl rule and mode may differ
     status, switched = ({}, {}) if args.config else running_rules()
     n = Notification(app=args.app or entry.get('app', ''), summary=args.summary or entry.get('summary', ''),
@@ -805,6 +854,8 @@ def rules_command(args):
     print(printable(f'app: {n.app}  summary: {n.summary}  urgency: {n.urgency_name}'))
     shown = {k: n.settings[k] for k in ('preset', 'width', 'icon', 'image', 'hide', 'class', 'skip', 'markup', 'style')
              if n.settings.get(k) not in (None, [], {})}
+    base = config.base()                         # and whatever else the rules or hints set
+    shown.update({k: v for k, v in n.settings.items() if k not in shown and v != base.get(k)})
     print(json.dumps(shown, indent=2, ensure_ascii=False))
     return 0
 
@@ -867,9 +918,13 @@ def build_parser():
     add_command(commands, 'status', 'show paused state, counts, preset and config')
     history = add_command(commands, 'history', 'show closed notifications, oldest first')
     history.add_argument('-n', type=COUNT, default=20, metavar='N', help='the last N (0: all; default: 20)')
+    history.add_argument('--app', metavar='NAME', help="this app's: its name, or /regex/")
+    history.add_argument('--grep', metavar='TEXT', help='with TEXT (any case), or /regex/, in the title or body')
+    history.add_argument('--since', metavar='DURATION', help='of the last DURATION (2h, 30m)')
     history.add_argument('--json', action='store_true', help='as JSON')
     history.add_argument('--pick', action='store_true', help='choose one in fzf and show it again')
     listing = add_command(commands, 'list', 'show open notifications: on screen, waiting, held back')
+    listing.add_argument('--hidden', action='store_true', help='only the hidden ones')
     listing.add_argument('--json', action='store_true', help='as JSON')
     listing.add_argument('--ids', action='store_true', help='id, a tab, app and summary (for scripts)')
     forget = add_command(commands, 'forget', 'remove a notification from history, or all of it')
@@ -928,6 +983,7 @@ def build_parser():
                        'replacements stay hidden too, until it turns critical or unhide')
     hide.add_argument('id', type=EXISTING_ID, nargs='?', help='notification id').complete = 'ids'
     hide.add_argument('--app', metavar='NAME', help="every one of this app's, new ones too (kept across restarts)")
+    hide.add_argument('--for', dest='for_', metavar='DURATION', help='show it again on its own after DURATION (1h)')
     unhide = add_command(commands, 'unhide', 'show a hidden notification again (without arguments: everything '
                          'hidden, apps too)')
     unhide.add_argument('id', type=EXISTING_ID, nargs='?', help='notification id').complete = 'ids'
@@ -951,9 +1007,10 @@ def build_parser():
                                     '  click-right = notifyd ctl center')
     bar_parser.add_argument('--follow', action='store_true', help='print a new line whenever it changes')
     bar_parser.add_argument('--format', default='{paused} {mode} {held}', metavar='FMT',
-                            help='with {paused} {mode} {held} {shown} {missed} {snoozed} {inhibit} (missed: expired '
-                                 'unclicked since the center was last opened; inhibit: the reasons of '
-                                 'ctl inhibit; default: "{paused} {mode} {held}")')
+                            help='with {paused} {mode} {held} {shown} {missed} {snoozed} {inhibit} {hidden} '
+                                 '(missed: expired unclicked since the center was last opened; inhibit: the reasons of '
+                                 'ctl inhibit; hidden: the hidden apps, else how many are; '
+                                 'default: "{paused} {mode} {held}")')
     bar_parser.add_argument('--idle', default='', metavar='TEXT',
                             help='shown when not paused, mode normal and nothing held back (default: empty)')
     bar_parser.add_argument('--offline', default='', metavar='TEXT', help='shown when notifyd is not running')

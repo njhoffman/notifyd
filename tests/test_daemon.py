@@ -1270,11 +1270,19 @@ def test_ctl_hide_and_unhide(bus, daemon):
     assert run(bus, 'ctl', 'hide', '--app', 'build').stdout == '1\n'
     new = run(bus, 'send', '-p', '-a', 'build', '-t', '0', 'another').stdout.strip()
     assert states() == {nid: 'hidden', new: 'hidden'}
+    assert len(run(bus, 'ctl', 'list', '--hidden').stdout.splitlines()) == 2
+    assert run(bus, 'ctl', 'bar', '--format', '{hidden}').stdout == 'build\n'
+    assert run(bus, 'ctl', 'hide', '--app', 'build', '--for', '1h').stdout == '0\n'
+    assert "hidden_until" in run(bus, 'ctl', 'status').stdout
     assert re.search(r"hidden_apps +\['build'\]", run(bus, 'ctl', 'status').stdout)
     assert run(bus, 'ctl', 'unhide', '--app', 'build').stdout == '2\n'
     assert set(states().values()) == {'shown'}
     for bad, code in ((['hide', '999'], 1), (['unhide', nid], 1), (['unhide', '--app', 'x'], 1), (['hide'], 2),
                       (['hide', nid, '--app', 'x'], 2), (['hide', '--app', ' '], 2)):
         assert run(bus, 'ctl', *bad, check=False).returncode == code, bad
+    run(bus, 'ctl', 'close', new)
+    assert 'another' in run(bus, 'ctl', 'history', '--app', 'build', '--grep', 'ANOTHER', '--since', '1h').stdout
+    assert run(bus, 'ctl', 'history', '--app', 'x').stdout == ''
+    assert run(bus, 'ctl', 'hide', nid, '--for', '1', check=False).returncode == 2
     run(bus, 'ctl', 'hide', nid)
     assert run(bus, 'ctl', 'unhide').stdout == '1\n' and run(bus, 'ctl', 'unhide').stdout == '0\n'

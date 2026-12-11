@@ -194,7 +194,7 @@ def bash_complete(tmp_path, *words):
     (['notifyd', 'send', '--prog'], ['--progress']),
     (['notifyd', 'completion', ''], ['zsh', 'bash', 'fish']),
     (['notifyd', 'help', 'c'], ['ctl', 'check', 'completion']),
-    (['notifyd', 'ctl', 'history', '-n', '5', '--'], ['--help', '--json', '--pick']),
+    (['notifyd', 'ctl', 'history', '-n', '5', '--'], ['--help', '--app', '--grep', '--since', '--json', '--pick']),
     (['notifyd-send', '--comp'], ['--completion']),
     (['notifyd-send', '--completion', ''], ['zsh', 'bash', 'fish']),
     (['notifyd-send', '-u', 'l'], ['low']),
@@ -345,3 +345,45 @@ def test_an_older_running_daemon_is_named():
     from notifyd.cli import older_daemon
     assert older_daemon({'version': __version__}) == ''
     assert '0.1.0' in older_daemon({'version': '0.1.0'}) and __version__ in older_daemon({'version': '0.1.0'})
+
+
+def test_bar_line_names_hidden_apps():
+    from notifyd.cli import bar_line
+    status = {'paused': False, 'mode': 'normal', 'held_back': 0, 'hidden': 2, 'hidden_apps': ['Slack', 'mail']}
+    assert bar_line(status, '{paused} {mode} {held}', 'idle') == 'idle'
+    assert bar_line(status, '{hidden}', 'idle') == 'Slack, mail'
+    assert bar_line({**status, 'hidden_apps': []}, '{hidden}', 'idle') == '2'
+    assert bar_line({**status, 'hidden_apps': [], 'hidden': 0}, '{hidden}', 'idle') == 'idle'
+
+
+def test_history_matching():
+    import time
+
+    from notifyd.cli import history_matching
+    now = time.time()
+    entries = [{'id': 1, 'app': 'Slack', 'summary': 'Build <b>failed</b>', 'body': '', 'received': now - 7200},
+               {'id': 2, 'app': 'mail', 'summary': 'x', 'body': 'the build', 'received': now - 60},
+               {'id': 3, 'app': 'Slack', 'summary': 'lunch', 'received': now - 60}]
+
+    def ids(**kwargs):
+        return [e['id'] for e in history_matching(entries, **kwargs)]
+    assert ids(app='Slack') == [1, 3] and ids(app='slack') == [] and ids(app='/slack/i') == [1, 3]
+    assert ids(grep='BUILD') == [1, 2] and ids(grep='build failed') == [1] and ids(grep='/^the/') == []
+    assert ids(grep='/the b/') == [2] and ids(since='1h') == [2, 3]
+    assert ids(app='Slack', grep='build', since='1h') == []
+    with pytest.raises(SystemExit):
+        ids(grep='/(/')
+    with pytest.raises(SystemExit):
+        ids(since='5')
+
+
+def test_rules_shows_what_a_rule_changed(tmp_path, capsys):
+    from notifyd.cli import main
+    config = tmp_path / 'c.yaml'
+    config.write_text('rules:\n- match: {app: a}\n  click: {left: hide}\n  timeout-bar: true\n')
+    main(['rules', '-c', str(config), '--app', 'a', '--hint', 'x-notifyd-max-width=500'])
+    out = capsys.readouterr().out
+    assert '"timeout-bar": true' in out and '"max-width": 500' in out and '"left": "hide"' in out
+    main(['rules', '-c', str(config), '--app', 'b'])
+    out = capsys.readouterr().out
+    assert 'timeout-bar' not in out and '"click"' not in out
