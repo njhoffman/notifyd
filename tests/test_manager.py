@@ -2356,3 +2356,66 @@ def test_numbers_that_are_not(make_manager, hint, value):
     m, *_ = make_manager()
     nid = m.notify('a', summary='s', hints={hint: value})
     assert m.active[nid].urgency == 1 and m.active[nid].progress is None
+
+
+@pytest.mark.parametrize('urgency', [1, 2])
+@pytest.mark.parametrize('locked, paused, fullscreen', [
+    (locked, paused, full) for locked in (False, True) for paused in (False, True) for full in (False, True)])
+def test_every_way_in_asks_whether_one_may_show(make_manager, locked, paused, fullscreen, urgency):
+    """A new one, an update, one snoozed, hidden, unlocked or resumed: each is where why_held() says."""
+    why = 'locked' if locked else '' if urgency == 2 else 'paused' if paused else 'fullscreen' if fullscreen else ''
+
+    def fresh():
+        m, s, r, *_ = make_manager('fullscreen: delay\ntimeout: never\nsnooze-default: 1m')
+        r.fullscreen = lambda: False
+        return m, s, r
+
+    def block(m, r):
+        r.fullscreen = lambda: fullscreen
+        m.pause(paused)
+        m.set_locked(locked)
+
+    def check(m, nid, what):
+        assert m.why_held(m.active[nid]) == why, what
+        where = {'': m.displayed, 'fullscreen': m.deferred}.get(why, m.held_back)
+        for queue in (m.displayed, m.waiting, m.held_back, m.deferred, m.hidden):
+            assert (nid in queue) == (queue is where), what
+
+    def send(m, **kwargs):
+        return m.notify('a', summary='s', hints={'urgency': urgency}, **kwargs)
+    m, s, r = fresh()
+    block(m, r)
+    nid = send(m)
+    check(m, nid, 'new')
+    send(m, replaces_id=nid)
+    check(m, nid, 'updated')
+    m.snooze(nid)
+    s.advance(60_000)
+    check(m, nid, 'woken')
+    m.hide(nid)
+    m.unhide(nid)
+    check(m, nid, 'unhidden')
+    m.set_locked(True)
+    m.set_locked(locked)
+    check(m, nid, 'unlocked')
+    m, s, r = fresh()
+    r.fullscreen = lambda: fullscreen
+    m.pause()
+    nid = send(m)
+    m.pause(paused)
+    m.set_locked(locked)
+    check(m, nid, 'resumed')
+
+
+def test_one_shown_again_is_held_only_by_the_lock(make_manager):
+    m, _s, r, *_ = make_manager('fullscreen: delay\ntimeout: never')
+    r.fullscreen = lambda: True
+    nid = m.notify('a', summary='s')
+    m.close(nid)
+    m.pause()
+    again = m.pop()
+    assert again in m.displayed
+    m.set_locked(True)
+    assert again in m.held_back
+    m.set_locked(False)
+    assert again in m.displayed and m.why_held(m.active[again]) == ''

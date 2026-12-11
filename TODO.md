@@ -22,7 +22,7 @@ Reviewed: 2026-12-11
 - [x] **Fuzz the sender's side.** (p3) [test] (added 2026-12-11) (done 2026-12-11 11:39) Feed random markup, hints, actions and filter output
       through `Server.dispatch` to a drawn popup: no exception, under 200 ms each. It would have found six of the
       items above.
-- [~] **Add a LICENSE.** (p3) [chore] (added 2026-12-11) The repository is public and has none.
+- [x] **Add a LICENSE.** (p3) [chore] (added 2026-12-11) (done 2026-12-11 11:44) The repository is public and has none.
 
 ## Completed
 

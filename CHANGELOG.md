@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- An MIT license.
+
+### Fixed
+
+- A notification shown again from the history stays on screen through a lock and unlock while do not disturb is on,
+  as it did before the lock.
+
 ## [0.69.0] - 2026-12-11
 
 ### Added

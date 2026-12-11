@@ -317,21 +317,37 @@ class Manager:
         elif self._app_hidden(n) and n.urgency < 2 and not n.again:
             self.active[n.id] = n
             self._park_hidden(n, f'{n.app} is hidden')
-        elif self.locked or (self.paused and n.urgency < 2 and not n.again):
-            self.active[n.id] = n
-            self.held_back.append(n.id)
-            self.log.emit('queued', n, reason='locked' if self.locked else 'paused')
-            self._save_state()                    # held ones outlive a restart (or a crash)
-        elif n.fullscreen and n.urgency < 2 and not n.again and n.settings.get('fullscreen') == 'delay':
-            self.active[n.id] = n
-            self.deferred.append(n.id)
-            self.log.emit('queued', n, reason='fullscreen')
-            self._watch_fullscreen()
         else:
             self.active[n.id] = n
-            self._place(n)
+            self._hold_or_place(n)
+            if n.id in self.held_back:
+                self._save_state()                # held ones outlive a restart (or a crash)
         self._open_changed()
         return n.id
+
+    def why_held(self, n):
+        """Why N may not be on screen now: 'locked' (nothing may), 'paused' or 'fullscreen' (critical ones and
+        ones shown again on request may), or '' when it may. Every path that shows one asks this."""
+        if self.locked:
+            return 'locked'
+        if n.urgency >= 2 or n.again:
+            return ''
+        if self.paused:
+            return 'paused'
+        if n.settings.get('fullscreen') == 'delay' and self._fullscreen():
+            return 'fullscreen'
+        return ''
+
+    def _hold_or_place(self, n):
+        """N, open but in no queue, as a new arrival: placed, or held back for what why_held() says."""
+        why = self.why_held(n)
+        if not why:
+            self._place(n)
+            return
+        (self.deferred if why == 'fullscreen' else self.held_back).append(n.id)
+        self.log.emit('queued', n, reason=why)
+        if why == 'fullscreen':
+            self._watch_fullscreen()
 
     def _keep_actions(self, n, target):
         """N replaces TARGET and sent no actions but the keep-actions hint: it takes TARGET's own actions
@@ -484,11 +500,11 @@ class Manager:
             else:
                 self._start_timer(n)
         elif n.id in self.held_back:
-            if n.urgency >= 2 and not self.locked:
+            if not self.why_held(n):
                 self.held_back.remove(n.id)
                 self._place(n)
             self._save_state()
-        elif n.id in self.deferred and n.urgency >= 2:
+        elif n.id in self.deferred and not self.why_held(n):
             self.deferred.remove(n.id)
             self._place(n)
         if n.id in self.displayed and n.stack != old.stack:   # a rule moved it: the stack it left has room,
@@ -839,7 +855,7 @@ class Manager:
         self.log.emit('paused' if on else 'resumed', message=f'{len(self.held_back)} held back' if not on
                       else f'for {_span(seconds)}' if self.pause_until is not None else '')
         if on:                                    # what waits for room does not come out either
-            for nid in [nid for nid in self.waiting if self.active[nid].urgency < 2]:
+            for nid in [nid for nid in self.waiting if self.why_held(self.active[nid]) == 'paused']:
                 self.waiting.remove(nid)
                 self.held_back.append(nid)
                 self.log.emit('queued', self.active[nid], reason='paused')
@@ -893,8 +909,8 @@ class Manager:
             n = self.active.get(nid)
             if n is None:
                 continue
-            if self.paused and n.urgency < 2:
-                self.held_back.append(nid)
+            if self.why_held(n) == 'paused':
+                self.held_back.append(nid)        # as it was
             else:
                 self._hold_or_place(n)            # or wait for a fullscreen window
         if self.paused:
@@ -1152,19 +1168,6 @@ class Manager:
             self.snoozed[i][0].cancel()
             self._wake(i)
         return len(ids)
-
-    def _hold_or_place(self, n):
-        """N, open but nowhere yet, as a new arrival: held back while paused or locked, put off for a fullscreen
-        window, else placed."""
-        if self.locked or (self.paused and n.urgency < 2):
-            self.held_back.append(n.id)
-            self.log.emit('queued', n, reason='locked' if self.locked else 'paused')
-        elif n.urgency < 2 and n.settings.get('fullscreen') == 'delay' and self._fullscreen():
-            self.deferred.append(n.id)
-            self.log.emit('queued', n, reason='fullscreen')
-            self._watch_fullscreen()
-        else:
-            self._place(n)
 
     def _restore_snoozed(self, records):
         """Snoozed ones from the state file: hidden again until their time (new ids, as held ones get)."""
