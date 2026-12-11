@@ -16,8 +16,9 @@ from notifyd.effects import sound_for
 from notifyd.files import write_private
 from notifyd.history import History, valid_entry
 from notifyd.images import MAX_THUMB_SIZE, THUMB_SIZE, prune_thumbnails, save_thumbnail
-from notifyd.markup import markup_error, one_time_code, plain_text
+from notifyd.markup import cut, markup_error, one_time_code, plain_text
 from notifyd.model import (
+    BODY_END_HINT,
     CLOSED,
     COPY_CODE_ACTION,
     DISMISSED,
@@ -44,6 +45,9 @@ def _span(seconds):
 SNOOZE_ACTION = 'notifyd-snooze-'   # + seconds: a snooze-buttons button (notifyd's own, the sender never hears)
 REINHIBIT_WAIT = 10_000   # ms after a restart for `ctl inhibit` clients to register again
 MAX_TIMED = 30 * 86400   # s: the longest timed pause or mode (GLib timers end at about 49 days)
+# the most of a notification's text taken (characters, and lines of the body): what it costs to parse and lay
+# out grows faster than its length, and the main loop waits for it
+MAX_SUMMARY, MAX_BODY, MAX_BODY_LINES = 1000, 16_000, 500
 MIN_RESUME_MS = 1000   # a notification left by the pointer stays at least this long
 WALL_CHECK_MS = 60_000   # a wall-clock timer looks at the clock this often (a suspend moves it on)
 OPEN_SAVE_MS = 100       # what is open is saved this long after a change, so a burst is one write
@@ -216,8 +220,14 @@ class Manager:
                timeout=-1, extra=None, sender=None):
         # edge newlines and spaces would draw blank lines (chat apps and scripts send them)
         summary, body = (summary or '').strip(), (body or '').strip()
+        hints = dict(hints or {})
+        whole = summary, body
+        summary, body = cut(summary, MAX_SUMMARY), cut(body, MAX_BODY, MAX_BODY_LINES)
+        for hint in (TITLE_END_HINT, BODY_END_HINT):
+            if isinstance(hints.get(hint), str):
+                hints[hint] = cut(hints[hint], MAX_SUMMARY)
         n = Notification(app=app, summary=summary, body=body, app_icon=app_icon,
-                         actions=actions_from_list(actions), hints=dict(hints or {}),
+                         actions=actions_from_list(actions), hints=hints,
                          requested_timeout=timeout, replaces_id=replaces_id, mode=self.mode)
         n.sender = dict(sender or {})
         n.sent = {'app': app, 'summary': summary, 'body': body, 'hints': dict(n.hints), 'extra': extra}
@@ -236,6 +246,8 @@ class Manager:
         for ms in n.settings.get('snooze-buttons') or []:
             n.actions.append((f'{SNOOZE_ACTION}{ms // 1000}', f'Snooze {_span(ms // 1000)}'))
         n.id = target or self._free_replaces_id(n) or self._new_id()
+        if (summary, body) != whole:
+            self.log.warn(f'#{n.id} from {app}: {len("".join(whole))} characters of text, shown cut')
         self.filtering.pop(n.id, None)            # a newer one with its id: the older filter's answer is moot
         if target not in self.active:             # it replaced one still in its filter: that one never showed
             target = 0

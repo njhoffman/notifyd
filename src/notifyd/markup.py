@@ -97,7 +97,7 @@ def parses(text):
         return False
 
 
-_TAG = re.compile(r'<[^>]*>')
+_TAG = re.compile(r'<[^<>]*>')
 
 
 def plain_text(markup):
@@ -263,6 +263,8 @@ def prepare(text, mode='full', classes=None):
     return text
 
 
+# what a cut in the middle of a tag or entity leaves
+_HALF_TAG = re.compile(r'(?:</?[a-zA-Z][^<>]{0,500}|&#?\w{0,10})$')
 _OPEN_OR_CLOSE = re.compile(r'<(/?)([a-zA-Z]+)\b[^>]*?(/?)>')
 
 
@@ -273,6 +275,12 @@ def cap_lines(markup, lines):
     if lines <= 0 or markup.count('\n') < lines:
         return None
     kept = '\n'.join(markup.split('\n')[:lines])
+    capped = _closed(kept)
+    return capped if parses(capped) else escape(plain_text(kept)) + '…'
+
+
+def _closed(kept):
+    """KEPT, the start of some markup, with an ellipsis and its open tags closed."""
     stack = []
     for found in _OPEN_OR_CLOSE.finditer(kept):
         closing, name, empty = found.groups()
@@ -283,6 +291,18 @@ def cap_lines(markup, lines):
                 stack.pop()
         else:
             stack.append(name)
-    capped = kept + '…' + ''.join(f'</{name}>' for name in reversed(stack))
-    return capped if parses(capped) else escape(plain_text(kept)) + '…'
+    return kept + '…' + ''.join(f'</{name}>' for name in reversed(stack))
+
+
+def cut(text, characters, lines=0):
+    """TEXT, as a sender wrote it (markup or not), when it has at most CHARACTERS and LINES (0: any), else
+    its start, with open tags closed."""
+    kept = text[:characters]
+    if lines:
+        kept = '\n'.join(kept.split('\n')[:lines])
+    if kept == text:
+        return text
+    kept = _HALF_TAG.sub('', kept)
+    closed = _closed(kept)
+    return closed if parses(closed) else kept + '…'
 

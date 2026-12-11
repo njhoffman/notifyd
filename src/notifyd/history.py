@@ -54,10 +54,12 @@ class History:
         if skipped:
             self._warn(f'history {self.path}: {skipped} damaged line(s) left out')
         self.written = len(lines)
+        if lines:
+            self._empty()
 
     def append(self, entry):
         self.entries.append(entry)
-        if not self.path:
+        if not self.path or not self.maxlen:     # size 0 keeps none, on disk neither
             return
         try:
             if self.written >= 2 * max(self.entries.maxlen or 1, 1):
@@ -111,6 +113,17 @@ class History:
     def resize(self, size):
         if size != self.entries.maxlen:
             self.entries = deque(self.entries, maxlen=size)
+            if self.path and self.written:
+                self._empty()
+
+    def _empty(self):
+        """With size 0: what the file holds from before goes too."""
+        if self.maxlen:
+            return
+        try:
+            self.rewrite()
+        except OSError as exc:
+            self._warn(f'history {self.path}: {exc.strerror}')
 
     def _warn(self, message):
         if self.log:

@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from notifyd.config import ConfigError, load_config
+from notifyd.history import History
 from notifyd.model import CLOSED, DISMISSED, EXPIRED, UNDEFINED
 
 
@@ -2179,3 +2180,32 @@ def test_unlocking_while_paused_keeps_what_was_on_screen_held(make_manager):
     m.set_locked(True)
     m.set_locked(False)
     assert m.displayed == [urgent] and m.held_back == [nid]
+
+
+def test_history_size_0_keeps_nothing_on_disk(tmp_path):
+    path = tmp_path / 'history.jsonl'
+    entry = {'id': 1, 'summary': 'secret'}
+    history = History(0, path)
+    history.append(entry)
+    assert not path.exists()
+    history = History(5, path)
+    history.append(entry)
+    assert 'secret' in path.read_text()
+    history.resize(0)                                              # turned off: what was kept goes too
+    assert path.read_text() == '' and len(history) == 0
+    path.write_text(json.dumps(entry) + '\n')
+    History(0, path)
+    assert path.read_text() == ''
+
+
+@pytest.mark.parametrize('body', ['<' * 1_000_000, '<a href="x" ' * 50_000, '&' * 200_000, 'word ' * 200_000,
+                                  'line\n' * 100_000, '<span ' * 100_000, 'code ' * 100_000],
+                         ids=['lt', 'links', 'amp', 'words', 'lines', 'spans', 'codes'])
+def test_a_huge_body_is_cut_and_costs_little(make_manager, body):
+    m, _s, _r, events, *_ = make_manager()
+    start = time.monotonic()
+    nid = m.notify('a', summary=body, body=body, hints={'x-notifyd-title-end': body})
+    assert time.monotonic() - start < 5
+    n = m.active[nid]
+    assert len(n.summary) < 1100 and len(n.body) < 16_100 and n.body.count('\n') < 500 and len(n.title_end) < 1100
+    assert any('shown cut' in e.get('message', '') for e in events)

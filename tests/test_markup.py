@@ -3,6 +3,7 @@ import pytest
 from notifyd.markup import (
     action_link,
     cap_lines,
+    cut,
     expand_classes,
     markup_error,
     plain_text,
@@ -234,3 +235,12 @@ def test_a_class_can_space_out_the_lines_it_is_on():
 def test_one_time_code(text, code):
     from notifyd.markup import one_time_code
     assert one_time_code(text) == code
+
+
+def test_cut_closes_what_it_cuts_open():
+    assert cut('short <b>x</b>', 100) == 'short <b>x</b>'
+    assert cut('<b>one two</b>', 6) == '<b>one…</b>'
+    assert cut('one <b>two</b>', 6) == 'one …'                       # no half a tag
+    assert cut('one &amp; two', 6) == 'one …'                        # nor half an entity
+    assert cut('a\nb\nc', 100, lines=2) == 'a\nb…'
+    assert cut('a <b> c </i> d', 12) == 'a <b> c </i>…'              # no markup to begin with: as typed
