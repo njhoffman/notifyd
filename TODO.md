@@ -8,25 +8,101 @@ and a category: bug, feature, refactor, docs, test, chore or perf. Decisions tak
 (Python + GTK3, YAML, Pango plus preset-named styles, rules override sender timeouts, notification
 center after popups + history) are under Completed.
 
-Reviewed: 2026-12-09
+Reviewed: 2026-12-11
 
-## 31. Sizes, positions, hiding and the test-progress popup
+## 32. Security and privacy
 
-- [x] **Width and height for one notification.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 10:02) `notifyd-send --width` and
-      `--height`, and a `height` config key; rules can set both.
-- [x] **Maximum width and height.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 10:02) `--max-width` and `--max-height` (`max-width`,
-      `max-height`): the popup fits its content up to that; text past it is cut with an ellipsis.
-- [x] **Position for one notification.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 10:02) `--position`: an anchor, or pixels `X,Y`
-      (negative from the right or bottom); new anchors `center`, `center-left`, `center-right`.
-- [x] **Hide a notification through its updates.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 10:02) `ctl hide` and `unhide` by id or
-      `--app`: replaced and updated ones stay hidden, one that turns critical comes back. An app stays hidden for new
-      ones too, across restarts, until unhidden; `ctl status` lists it.
-- [x] **Click to hide.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 10:02) `--click-hide`, or `click: {left: hide}` in a rule.
-- [x] **Unhide in the notification center.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 10:02) An Unhide button on hidden cards and one
-      for each hidden app, and a key.
-- [ ] **A nicer test-progress notification.** (p2) [feature] (added 2026-12-11) In `~/.shell` (test-progress's
-      `notify.py`), after notifyd has the above: no app name or time, the time left as `-1:15` right-aligned on the
-      file's line (`--body-end`), clearer colors, a click hides it. Waits for the other session's commit there.
+- [ ] **A link past the body's cap opens anything.** (p1) [bug] (added 2026-12-11) `GtkRenderer.label` connects
+      `activate-link` only when the text it starts with has a link. When `max-lines` (or a height) cuts the link off,
+      hovering shows it in a label without the handler: a click lets GTK open any scheme (`file:`, ...) past
+      `safe_link`, and an `action:` link does nothing. `limit_height` and `expand` should go through
+      `split_action_links` and always connect.
+- [ ] **Escape sequences in a notification reach the terminal.** (p1) [bug] (added 2026-12-11) The log, `ctl watch`,
+      `ctl list`, `ctl history` and the fzf pickers print app, summary and body with their control characters: a
+      sender can set the terminal's title, clear it or write to the clipboard (OSC 52). Strip C0, DEL and C1 in
+      `log.one_line` and for the app name.
+- [ ] **Notifications come out on a locked screen.** (p1) [bug] (added 2026-12-11) With `lock.pause`, one waiting for
+      room is shown when another closes, one delayed for fullscreen is shown when that ends (`_check_fullscreen` asks
+      only about pause), an update redraws one on screen, and those on screen when it locks stay. `_place` and
+      `_fill_waiting` should ask about the lock, and locking should park what is shown.
+- [ ] **`history.size: 0` still writes to disk.** (p2) [bug] (added 2026-12-11) `History.append` adds the entry to
+      `history.jsonl` although it keeps none, and the next start reads none of it. Write nothing, and empty the file.
+- [ ] **A huge body freezes the daemon.** (p2) [perf] (added 2026-12-11) Measured for one notification: 100 KB of `<`
+      15 s, 20 000 `<a` 8 s, 1 MB of plain text 2.6 s, 3000 lines with `max-lines: 0` 2.8 s. Cap the summary and body
+      (about 1 KB and 16 KB) before the markup passes and log the cut; the tag patterns are quadratic on unclosed
+      tags.
+
+## 33. Bugs
+
+- [ ] **A rule's regex group named like a field loses the notification.** (p1) [bug] (added 2026-12-11) `match:
+      {summary: '/(?P<app>.*)/'}` with any rewrite raises TypeError in `_apply_rewrite` (also `summary`, `body`,
+      `category`, `urgency`): `Notify` answers with an error and nothing shows. Let the group win, or refuse the name
+      in `notifyd check`.
+- [ ] **Rewrites apply again in the center and on `pop`.** (p2) [bug] (added 2026-12-11) History keeps the rewritten
+      text, and the rules run on that: `'{summary} (on {app})'` becomes `s (on a) (on a)`. Keep the text as sent in
+      the entry, or leave rewrites out when showing an entry again.
+- [ ] **A bad style value empties every popup's style when the center opens.** (p2) [bug] (added 2026-12-11)
+      `Center.scope` puts its CSS in the shared provider without `checked_css`: after `style: {background: nonsense}`,
+      opening the center turned an open popup transparent.
+- [ ] **Do not disturb lets waiting ones through.** (p2) [bug] (added 2026-12-11) Pausing with more than `max-visible`
+      open: each time one closes, a waiting one is shown. `resume` also ignores `fullscreen: delay`.
+- [ ] **`pop` can seem to do nothing.** (p2) [bug] (added 2026-12-11) It prints an id, but while paused the
+      notification is held back, and for a hidden app it stays hidden. One asked for by hand should show.
+- [ ] **A filter's `urgency` and `hints` change little.** (p2) [bug] (added 2026-12-11) A filter that makes one
+      critical leaves the normal timeout, and its `x-notifyd-*` and color hints do nothing: the settings were resolved
+      before. Work them out again (without matching the rules again).
+- [ ] **A long title end or body end widens the popup.** (p2) [bug] (added 2026-12-11) 120 characters in
+      `x-notifyd-title-end` or `x-notifyd-body-end` made a 350 px popup over 1100 px wide. Cap them to a part of the
+      width, with an ellipsis.
+- [ ] **A filter that prints a lone surrogate loses the notification.** (p3) [bug] (added 2026-12-11) `{"summary":
+      "\ud800"}` is valid JSON but not UTF-8: sending the event raises UnicodeEncodeError in `_admit`. Clean the text
+      in `apply_filter`.
+- [ ] **Bad `body-end` markup is not flagged.** (p3) [bug] (added 2026-12-11) Only the summary and body are checked;
+      check both end hints, with the warning and the mark.
+- [ ] **`body_end` is missing from history.** (p3) [bug] (added 2026-12-11) `summary_dict` stores `title_end` only, so
+      a center card or a `pop` loses it.
+- [ ] **Enter on a hidden card does nothing.** (p3) [bug] (added 2026-12-11) With `click: {left: hide}` the center's
+      Enter hides an open card, and on one already hidden it has no effect. Enter should unhide.
+- [ ] **The center closes while a reply is typed.** (p3) [bug] (added 2026-12-11) With `hide-on-leave`, moving the
+      pointer off the center closes it while a reply or a search is being typed.
+- [ ] **A presets directory made later is not watched.** (p3) [bug] (added 2026-12-11) `watch_config` looks once at
+      start: the first user preset needs a restart to follow edits.
+- [ ] **`height` beats `max-height`.** (p3) [bug] (added 2026-12-11) Both set in one place (`height: 300`,
+      `max-height: 120`) gives 300; and a height above the monitor's is not clamped.
+
+## 34. Features
+
+- [ ] **Hide an app from its popup or card.** (p2) [feature] (added 2026-12-11) Hiding an app needs `ctl hide --app`.
+      Add "Hide this app" to the center's card (and a click value `hide-app`).
+- [ ] **Hide for a while.** (p2) [feature] (added 2026-12-11) `ctl hide --app X --for 1h` (and by id), as pause and
+      mode have.
+- [ ] **Hidden ones in the status bar.** (p2) [feature] (added 2026-12-11) A `{hidden}` field for `ctl bar`: an app
+      hidden across restarts is otherwise easy to forget. `ctl list --hidden` too.
+- [ ] **Search the history from the command line.** (p2) [feature] (added 2026-12-11) `ctl history --app X --grep TEXT
+      --since 2h` (matching as `ctl close` does).
+- [ ] **`notifyd rules` shows every setting a rule can change.** (p2) [feature] (added 2026-12-11) It leaves out
+      position, height, max-width, max-height, click, sound, timeout-bar and filter; `--hint x-notifyd-width=500` is
+      text, so it is ignored. Print what differs from the config, and read numbers.
+- [ ] **`notifyd check` tries the styles.** (p3) [feature] (added 2026-12-11) Run the config's, the rules' and the
+      preset's CSS through GTK's parser: a bad color shows only when a popup is drawn.
+- [ ] **Counts per app.** (p3) [feature] (added 2026-12-11) `ctl stats`: how many per app and rule, shown, expired
+      unclicked and suppressed, over the history: says what to write a rule for.
+- [ ] **`notifyd-send -i ./icon.png` works.** (p3) [feature] (added 2026-12-11) The daemon refuses relative paths;
+      resolve them in the sender, as `--image` does.
+
+## 35. Upkeep
+
+- [ ] **README and examples for 0.67.0.** (p2) [docs] (added 2026-12-11) Neither mentions hiding, sizes, or positions
+      per notification; add them to the README, `examples/demo.yaml` and `docs/design.md`.
+- [ ] **Split `manager.py`.** (p3) [refactor] (added 2026-12-11) 1600 lines: move the saved state, the timed
+      pause/mode/schedule, and snooze/hide into modules of their own. The lock and pause bugs above come from each
+      path asking for itself whether one may show; make that one function first.
+- [ ] **Prune `arrivals`.** (p3) [perf] (added 2026-12-11) `rate-limit` keeps an entry for every app name ever seen; a
+      sender that makes up names grows it without end.
+- [ ] **Fuzz the sender's side.** (p3) [test] (added 2026-12-11) Feed random markup, hints, actions and filter output
+      through `Server.dispatch` to a drawn popup: no exception, under 200 ms each. It would have found six of the
+      items above.
+- [ ] **Add a LICENSE.** (p3) [chore] (added 2026-12-11) The repository is public and has none.
 
 ## Completed
 
@@ -940,3 +1016,21 @@ Found in a review on 2026-11-26 of the code and of dunst, deadd, mako, swaync an
       each logs a warning when the center draws it. Drop the key at load when its file is gone.
 - [x] **`ctl inhibit` uses a deprecated GLib call.** (p3) [chore] (added 2026-12-09) (done 2026-12-09 20:32) `GLib.unix_signal_add` (cli.py); daemon.py
       already picks `GLibUnix.signal_add` when it is there.
+
+### 31. Sizes, positions, hiding and the test-progress popup (completed 2026-12-11)
+
+- [x] **Width and height for one notification.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 10:02) `notifyd-send --width` and
+      `--height`, and a `height` config key; rules can set both.
+- [x] **Maximum width and height.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 10:02) `--max-width` and `--max-height` (`max-width`,
+      `max-height`): the popup fits its content up to that; text past it is cut with an ellipsis.
+- [x] **Position for one notification.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 10:02) `--position`: an anchor, or pixels `X,Y`
+      (negative from the right or bottom); new anchors `center`, `center-left`, `center-right`.
+- [x] **Hide a notification through its updates.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 10:02) `ctl hide` and `unhide` by id or
+      `--app`: replaced and updated ones stay hidden, one that turns critical comes back. An app stays hidden for new
+      ones too, across restarts, until unhidden; `ctl status` lists it.
+- [x] **Click to hide.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 10:02) `--click-hide`, or `click: {left: hide}` in a rule.
+- [x] **Unhide in the notification center.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 10:02) An Unhide button on hidden cards and one
+      for each hidden app, and a key.
+- [x] **A nicer test-progress notification.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 10:40) In `~/.shell` (test-progress's
+      `notify.py`), after notifyd has the above: no app name or time, the time left as `-1:15` right-aligned on the
+      file's line (`--body-end`), clearer colors, a click hides it.
