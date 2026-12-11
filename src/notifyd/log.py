@@ -8,6 +8,7 @@ pretty (aligned, colored by urgency and event; NO_COLOR and non-terminals get no
 
 import json
 import os
+import re
 import sys
 import time
 
@@ -44,8 +45,18 @@ def use_color(setting, stream):
     return hasattr(stream, 'isatty') and stream.isatty()
 
 
+# C0 and C1 control characters but tab and newline: a sender's could move the cursor, set the terminal's title, ...
+_CONTROL = re.compile(r'[\x00-\x08\x0b-\x1f\x7f-\x9f]')
+
+
+def printable(text):
+    """TEXT without what a terminal acts on."""
+    return _CONTROL.sub('', str(text))
+
+
 def one_line(text, width):
     text = ' | '.join(part.strip() for part in plain_text(text or '').splitlines() if part.strip())
+    text = printable(text).replace('\t', ' ')
     return text if len(text) <= width else text[:width - 1] + '…'
 
 
@@ -60,7 +71,7 @@ def format_pretty(event, color=False, width=None):
         urgency = n.get('urgency', 'normal')
         parts += [
             paint(DIM, f'#{n["id"]:<4}'),
-            paint(APP_COLOR, f'{(n.get("app") or "-")[:14]:<14}'),
+            paint(APP_COLOR, f'{one_line(n.get("app") or "-", 14):<14}'),
             paint(URGENCY_COLORS.get(urgency, ''), f'{urgency:<9}'),
         ]
         text = n.get('summary', '')
@@ -74,18 +85,18 @@ def format_pretty(event, color=False, width=None):
         if n.get('duplicates', 1) > 1 and kind == 'shown':
             extra.append(paint(DIM, f'x{n["duplicates"]}'))
         if event.get('action'):
-            extra.append(paint(COLORS['action'], f'-> {event["action"]}'))
+            extra.append(paint(COLORS['action'], f'-> {printable(event["action"])}'))
         if event.get('reason'):
-            extra.append(paint(DIM, event['reason']))
+            extra.append(paint(DIM, printable(event['reason'])))
         if n.get('rules'):
             extra.append(paint(RULE_COLOR, '[' + ', '.join(n['rules']) + ']'))
         sender = n.get('sender') or {}
         if sender.get('process') and kind in ('shown', 'replaced', 'suppressed', 'queued', 'waiting'):
             parent = f" ({sender['parent']})" if sender.get('parent') else ''
-            extra.append(paint(DIM, f"via {sender['process']}{parent}"))
+            extra.append(paint(DIM, printable(f"via {sender['process']}{parent}")))
         parts += extra
     if event.get('message'):
-        parts.append(event['message'])
+        parts.append(printable(event['message']))
     return '  '.join(parts)
 
 

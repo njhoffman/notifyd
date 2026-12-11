@@ -366,3 +366,18 @@ def test_size_and_position_flags(capsys):
         with pytest.raises(SystemExit):
             parse(*bad, 'x')
     assert 'top-center' in capsys.readouterr().err
+
+
+def test_control_characters_never_reach_the_terminal():
+    n = Notification(app='a\x1b[31m', summary='\x1b]0;title\x07s\tt', body='b\x1b[2J\x9b5n\x7f', id=3)
+    n.sender = {'process': 'p\x1b[0m'}
+    for event in ({'event': 'shown', 'n': n.summary_dict()},
+                  {'event': 'action', 'n': n.summary_dict(), 'action': 'k\x1b'},
+                  {'event': 'closed', 'n': n.summary_dict(), 'reason': 'r\x1b'},
+                  {'event': 'warn', 'message': 'link \x1b]8;;x\x07: no\x9b'}):
+        line = format_pretty(event)
+        assert not any(ord(c) < 32 or 127 <= ord(c) < 160 for c in line), repr(line)
+    from notifyd.cli import action_choices
+    choices = action_choices([{'id': 1, 'app': 'a\x1b', 'summary': 's\x1b', 'actions': ['k'],
+                               'action_labels': {'k': 'L\x1b'}}])
+    assert '\x1b' not in choices[0][2]

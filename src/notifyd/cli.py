@@ -147,7 +147,7 @@ def ctl(args):
             print(json.dumps(entries, ensure_ascii=False, indent=2))
         elif args.ids:
             for entry in entries:
-                print(f'{entry["id"]}\t{entry["app"]}: {one_line(entry["summary"], 60)}')
+                print(f'{entry["id"]}\t{one_line(entry["app"], 60)}: {one_line(entry["summary"], 60)}')
         else:
             color = use_color('auto', sys.stdout)
             for entry in entries:
@@ -281,7 +281,7 @@ def pick_history(entries):
     for entry in reversed(entries):
         stamp = time.strftime('%H:%M', time.localtime(entry.get('received', 0)))
         text = one_line(entry.get('summary', '') + (' | ' + entry['body'] if entry.get('body') else ''), 90)
-        lines.append(f'{entry["id"]}\t{stamp}  {entry.get("app", ""):<14.14}  {text}')
+        lines.append(f'{entry["id"]}\t{stamp}  {one_line(entry.get("app", ""), 14):<14}  {text}')
     result = subprocess.run(['fzf', '--delimiter', '\t', '--with-nth', '2', '--prompt', 'history> ',
                              '--header', 'enter shows it again'], input='\n'.join(lines), text=True,
                             stdout=subprocess.PIPE, check=False)
@@ -367,9 +367,9 @@ def action_choices(entries, nid=None):
             continue
         labels = entry.get('action_labels') or {}
         for key in entry.get('actions') or []:
-            label = labels.get(key) or key
+            label = one_line(labels.get(key) or key, 60)
             text = one_line(entry.get('summary', ''), 60)
-            choices.append((entry['id'], key, f'{label}  \u2014  {entry.get("app", "")}: {text}'))
+            choices.append((entry['id'], key, f'{label}  \u2014  {one_line(entry.get("app", ""), 60)}: {text}'))
     return choices
 
 
@@ -769,6 +769,7 @@ def running_rules():
 
 def rules_command(args):
     from notifyd.config import format_duration
+    from notifyd.log import printable
     from notifyd.model import TAG_HINTS, URGENCY_NAMES, Notification
     from notifyd.rules import resolve
     config = load_or_exit(args.config)
@@ -801,7 +802,7 @@ def rules_command(args):
     if off:
         print(f'off: {", ".join(off)}')
     print(f'timeout: {format_duration(n.timeout)}')
-    print(f'app: {n.app}  summary: {n.summary}  urgency: {n.urgency_name}')
+    print(printable(f'app: {n.app}  summary: {n.summary}  urgency: {n.urgency_name}'))
     shown = {k: n.settings[k] for k in ('preset', 'width', 'icon', 'image', 'hide', 'class', 'skip', 'markup', 'style')
              if n.settings.get(k) not in (None, [], {})}
     print(json.dumps(shown, indent=2, ensure_ascii=False))
