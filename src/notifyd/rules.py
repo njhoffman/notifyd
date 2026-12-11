@@ -194,8 +194,8 @@ def compile_rules(raw_rules):
 
 
 def _apply_rewrite(n, rewrite, captures):
-    fields = _Fields(app=n.app, summary=n.summary, body=n.body, category=n.category,
-                     urgency=n.urgency_name, **captures)
+    fields = _Fields({'app': n.app, 'summary': n.summary, 'body': n.body, 'category': n.category,
+                      'urgency': n.urgency_name, **captures})       # a named group wins over the field
     for key, template in rewrite.items():
         if key == 'urgency':
             n.hints['urgency'] = URGENCY_NAMES.index(template)

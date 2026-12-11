@@ -267,3 +267,14 @@ def test_a_rule_can_start_disabled():
     assert n.rules == ['muted'] and n.timeout == 1000
     with pytest.raises(ConfigError, match=r'rules\[0\]: enabled: expected true or false'):
         load_config(text='rules:\n  - enabled: maybe\n    match: {app: a}\n')
+
+
+def test_a_named_group_called_like_a_field_wins_over_it():
+    config = load_config(text="""
+rules:
+  - match: { summary: '/^(?P<app>[^:]+): (?P<summary>.*)/' }
+    summary: '{summary}'
+    body: '{app}, {body}'
+""")
+    n = resolve(config, Notification(app='script', summary='Backup: done', body='x'))
+    assert (n.summary, n.body) == ('done', 'Backup, x')
