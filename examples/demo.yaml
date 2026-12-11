@@ -50,6 +50,13 @@ rules:
     match: { app: demo-download }
     stack-tag: download
 
+  # sizes: a size, a place and hidden parts for one app
+  - name: osd
+    match: { app: demo-osd }
+    position: { anchor: bottom-center }
+    width: 260
+    hide: [app-icon, app-name, time]
+
   # progress: bar styles (fill: solid, gradient or striped; animation: shimmer, flow or pulse)
   - name: bar-gradient
     match: { app: demo-bar-gradient }

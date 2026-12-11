@@ -160,6 +160,20 @@ def image_uri(path):
     return file.resolve().as_uri()
 
 
+ICON_SUFFIXES = ('.png', '.svg', '.svgz', '.xpm', '.jpg', '.jpeg', '.gif', '.webp', '.ico', '.bmp')
+
+
+def icon_source(icon):
+    """ICON as the daemon can find it: a relative path made absolute (the daemon runs elsewhere), and a URI, an
+    absolute path or an icon name as given. A name with no slash is a file only with a picture's ending."""
+    if not icon or '://' in icon or icon.startswith('/'):
+        return icon
+    file = Path(icon).expanduser()
+    if '/' in icon or (file.suffix.lower() in ICON_SUFFIXES and file.is_file()):
+        return str(file.resolve())
+    return icon
+
+
 def ids_file():
     runtime = os.environ.get('XDG_RUNTIME_DIR') or f'/tmp/notifyd-{os.getuid()}'
     return Path(runtime) / 'notifyd' / 'send-ids.json'
@@ -505,7 +519,7 @@ def main(argv=None, out=None, err=None, prog='notifyd send', standalone=False):
         waiter = None
         if (args.wait or actions) and not args.no_wait:
             waiter = Waiter(connection, out, quit_on_action=bool(actions) and not args.dont_quit)
-        params = GLib.Variant('(susssasa{sv}i)', (args.app_name or 'notifyd-send', replace_id, args.icon,
+        params = GLib.Variant('(susssasa{sv}i)', (args.app_name or 'notifyd-send', replace_id, icon_source(args.icon),
                                                   unescape(args.summary), unescape(args.body), actions, hints,
                                                   args.expire_time))
         nid = call(connection, 'Notify', params, '(u)').unpack()[0]

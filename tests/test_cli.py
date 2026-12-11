@@ -387,3 +387,47 @@ def test_rules_shows_what_a_rule_changed(tmp_path, capsys):
     main(['rules', '-c', str(config), '--app', 'b'])
     out = capsys.readouterr().out
     assert 'timeout-bar' not in out and '"click"' not in out
+
+
+def test_check_tries_the_styles(tmp_path, capsys):
+    pytest.importorskip('gi')
+    path = tmp_path / 'c.yaml'
+    path.write_text('rules:\n- {name: fine, match: {app: a}, style: {foreground: "#fff"}}\n'
+                    '- {name: odd, match: {app: b}, style: {title: {color: nocolor}}}\n')
+    assert main(['check', '-c', str(path)]) == 1
+    out = capsys.readouterr().out
+    assert "warning: rule 'odd': style: " in out and 'nocolor' in out and "'fine'" not in out
+    path.write_text('style: {css: "& .title { colr: red; }"}\n' + path.read_text().replace('nocolor', 'red'))
+    assert main(['check', '-c', str(path)]) == 1
+    out = capsys.readouterr().out
+    assert out.count('warning: ') == 1 and 'colr' in out             # once, not for each rule
+    path.write_text('rules:\n- {match: {app: b}, preset: card}\n')
+    assert main(['check', '-c', str(path)]) == 0
+
+
+def test_every_preset_parses(tmp_path):
+    pytest.importorskip('gi')
+    from notifyd.cli import style_warnings
+    from notifyd.config import load_config, preset_dirs
+    names = sorted({f.stem for d in preset_dirs() for f in d.glob('*.yaml')})
+    assert len(names) >= 17
+    for name in names:
+        assert style_warnings(load_config(text=f'preset: {name}\n')) == [], name
+
+
+def test_history_stats(capsys):
+    from notifyd.cli import history_stats, print_stats
+    entries = [{'app': 'mail', 'closed': 'expired', 'rules': ['r', 'r']}, {'app': 'mail', 'closed': 'dismissed'},
+               {'app': 'mail', 'closed': 'flood', 'rules': []}, {'app': 'Chat', 'closed': 'suppressed', 'rules': ['r']},
+               {'app': ''}]
+    stats = history_stats(entries)
+    assert list(stats['apps']) == ['mail', '', 'Chat'] and stats['apps']['mail']['total'] == 3
+    assert stats['apps']['mail']['expired'] == stats['apps']['mail']['flood'] == stats['apps']['']['closed'] == 1
+    assert stats['rules']['r'] == {'total': 2, 'expired': 1, 'dismissed': 0, 'closed': 0, 'suppressed': 1}
+    print_stats(stats)
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0].split() == ['app', 'total', 'expired', 'dismissed', 'closed', 'suppressed', 'flood']
+    assert lines[1].split() == ['mail', '3', '1', '1', '-', '-', '1'] and '(no name)' in lines[2]
+    assert lines[4] == '' and lines[5].startswith('rule ') and lines[6].split()[:2] == ['r', '2']
+    print_stats(history_stats([]))
+    assert capsys.readouterr().out == ''

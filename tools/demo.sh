@@ -6,8 +6,8 @@
 set -uo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
-SECTIONS=(fields urgency markup pictures progress actions replacing stacking styles rules presets center)
-NEEDS_RULES=(stacking styles rules)       # use examples/demo.yaml's rules: skipped with --live
+SECTIONS=(fields urgency markup pictures progress actions replacing stacking sizes hiding styles rules presets center)
+NEEDS_RULES=(stacking sizes styles rules)       # use examples/demo.yaml's rules: skipped with --live
 
 usage() {
   cat <<EOF
@@ -219,6 +219,40 @@ stacking() {
   pause 0.6
   "$send" -a demo-chat 'Ana' 'lunch at noon?'
   pause 4
+}
+
+sizes() {
+  title 'Sizes and places'
+  shell "notifyd-send --position top-right --width 600 'Wide' ..."
+  "$send" -a demo --position top-right --width 600 'Wide' '--width 600, at the top right'
+  pause 1
+  "$send" -a demo --position bottom-left --max-width 600 --hide-parts app-icon,app-name,time 'Fits its text' \
+    '--max-width fits the popup to its text · --hide-parts'
+  pause 1
+  say 'a rule does it too: width, position and hide'
+  "$send" -a demo-osd --tag osd --progress 60 'Volume' 'A rule puts it at the bottom center.'
+  pause 4
+}
+
+hiding() {
+  title 'Hiding'
+  local id
+  id=$("$send" -p -a demo-build -t 0 --progress 20 'Building' 'Hidden in a moment.')
+  pause 2
+  shell "notifyd ctl hide $id"
+  "$notifyd" ctl hide "$id" >/dev/null
+  "$send" -r "$id" -a demo-build -t 0 --progress 60 'Building' 'An update: it stays hidden.'
+  say "hidden, and its update with it: $("$notifyd" ctl list --ids --hidden | cut -f2)"
+  pause 2
+  shell "notifyd ctl unhide $id"
+  "$notifyd" ctl unhide "$id" >/dev/null
+  pause 2
+  shell 'notifyd ctl hide --app demo-build --for 1h'
+  "$notifyd" ctl hide --app demo-build --for 1h >/dev/null
+  say "a status bar shows it: $("$notifyd" ctl bar --format '{hidden} hidden')"
+  "$notifyd" ctl unhide --app demo-build >/dev/null
+  "$notifyd" ctl close "$id" >/dev/null 2>&1
+  pause 2
 }
 
 styles() {

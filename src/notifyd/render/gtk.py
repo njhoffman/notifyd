@@ -50,6 +50,8 @@ from notifyd.render.css import (  # noqa: E402
 )
 
 BUTTONS = {1: 'left', 2: 'middle', 3: 'right'}
+MAX_BUTTONS = 12         # actions drawn as buttons (`notifyd ctl action` has them all)
+REPLY_BUTTON_CHARS = 20
 TIMEOUT_BAR_TICK = 100   # ms between timeout-bar updates
 TIMEOUT_BAR_DEFAULTS = {'color': '#00d7d7', 'background': 'transparent', 'height': 2}   # thin and cyan
 IMAGE_HINTS = ('image-data', 'image_data')
@@ -837,7 +839,7 @@ class GtkRenderer:
             row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6, homogeneous=True)
             row.set_margin_top(8)
             theme = Gtk.IconTheme.get_default()
-            for key, label in buttons:
+            for key, label in buttons[:MAX_BUTTONS]:
                 if n.action_icons and theme is not None and theme.has_icon(key):
                     # spec: with action-icons the key names an icon; the label is its tooltip (and name)
                     button = Gtk.Button.new_from_icon_name(key, Gtk.IconSize.BUTTON)
@@ -847,8 +849,22 @@ class GtkRenderer:
                     button = Gtk.Button(label=label or ('Reply' if key == REPLY_ACTION else key))
                 button.connect('clicked', lambda _b, k=key, nid=n.id: self.manager.invoke(nid, k))
                 row.pack_start(button, True, True, 0)
+            self.cap_buttons(row, settings)
             card.pack_start(row, False, False, 0)
         return card, {'header': header, 'body': body_part, 'reply': reply_entry, 'buttons': row}
+
+    def cap_buttons(self, row, settings):
+        """ROW of action buttons, at most twice as wide as the popup: cut labels have a tooltip."""
+        most = 2 * int(settings.get('max-width') or settings.get('width') or 350)
+        row.show_all()                             # hidden widgets have no size
+        if row.get_preferred_width()[1] <= most:
+            return
+        for button in row.get_children():
+            label = button.get_child()
+            if isinstance(label, Gtk.Label):
+                label.set_ellipsize(Pango.EllipsizeMode.END)
+                button.set_tooltip_text(label.get_text())
+        row.set_size_request(most, -1)
 
     def cap_end(self, label, settings):
         """LABEL, at the right end of the title or the body: whole, or cut to half the popup when it is longer."""
@@ -885,6 +901,11 @@ class GtkRenderer:
                                        or 'Reply'))
         entry.set_hexpand(True)
         send = Gtk.Button(label=str(n.hints.get('x-kde-reply-submit-button-text') or 'Send'))
+        name = send.get_child()
+        if len(name.get_text()) > REPLY_BUTTON_CHARS:
+            name.set_ellipsize(Pango.EllipsizeMode.END)
+            name.set_width_chars(REPLY_BUTTON_CHARS)
+            name.set_max_width_chars(REPLY_BUTTON_CHARS)
 
         def go(*_args):
             text = entry.get_text()

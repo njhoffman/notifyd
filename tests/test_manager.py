@@ -2333,3 +2333,26 @@ def test_a_click_hides_the_app(make_manager):
     nameless = m.notify('', summary='x')
     m.click(nameless, 'middle')
     assert nameless in m.hidden and m.hidden_apps == ['a']
+
+
+def test_rate_limit_forgets_apps(make_manager, monkeypatch):
+    m, s, *_ = make_manager('rate-limit: {count: 1, per: 10s}\ntimeout: never\n')
+    for i in range(5):
+        m.notify(f'app{i}', summary='1')
+    assert len(m.arrivals) == 5
+    s.advance(10_001)
+    m.notify('new', summary='1')
+    assert list(m.arrivals) == ['new']
+    monkeypatch.setattr('notifyd.manager.MAX_ARRIVAL_APPS', 3)       # names made up faster than they expire
+    for i in range(9):
+        m.notify(f'more{i}', summary='1')
+    assert list(m.arrivals) == ['more6', 'more7', 'more8']
+    card = m.notify('more8', summary='2')
+    assert m.active[card].flood                                      # the ones kept still count
+
+
+@pytest.mark.parametrize('hint, value', [('urgency', float('inf')), ('value', float('-inf')), ('value', float('nan'))])
+def test_numbers_that_are_not(make_manager, hint, value):
+    m, *_ = make_manager()
+    nid = m.notify('a', summary='s', hints={hint: value})
+    assert m.active[nid].urgency == 1 and m.active[nid].progress is None

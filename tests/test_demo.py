@@ -52,6 +52,7 @@ def test_the_tour_runs_every_section(tour):
     result, log, tmp_path = tour
     assert result.returncode == 0, result.stdout + result.stderr
     for title in ('Fields', 'Urgency', 'Markup', 'Pictures', 'Progress', 'Actions', 'Replacing', 'Stacking',
+                  'Sizes and places', 'Hiding',
                   'Styles', 'Rules', 'Presets', 'notification center'):
         assert title in result.stdout
     assert result.stdout.count('\ndone') == PARTS
@@ -69,8 +70,8 @@ def test_the_tour_runs_every_section(tour):
 def test_the_tour_fires_every_rule(tour):
     result, log, _ = tour
     fired = {rule for e in log if e.get('n') for rule in e['n']['rules']}
-    assert fired == {'battery', 'player', 'hook', 'do-not-disturb', 'chat', 'downloads', 'quick', 'card', 'styled',
-                     'bar-gradient', 'bar-shimmer', 'bar-flow', 'bar-pulse'}
+    assert fired == {'battery', 'player', 'hook', 'do-not-disturb', 'chat', 'downloads', 'osd', 'quick', 'card',
+                     'styled', 'bar-gradient', 'bar-shimmer', 'bar-flow', 'bar-pulse'}
     battery = next(e['n'] for e in log if e['event'] == 'shown' and e['n']['rules'] == ['battery'])
     assert battery['summary'] == 'Battery at 7%' and battery['urgency'] == 'critical'
     assert [e['n']['summary'] for e in log if e['event'] == 'suppressed'] == ['You will not see this']
@@ -88,6 +89,7 @@ def test_the_tour_replaces_stacks_and_acts(tour):
     assert downloads.count('shown') == 1 and downloads.count('replaced') == 7
     assert [e['action'] for e in log if e['event'] == 'action'] == ['yes']
     assert 'notifyd-send printed: yes' in result.stdout
+    assert 'its update with it: demo-build' in result.stdout and 'shows it: demo-build hidden' in result.stdout
 
 
 @needs_bus

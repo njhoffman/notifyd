@@ -244,3 +244,12 @@ def test_cut_closes_what_it_cuts_open():
     assert cut('one &amp; two', 6) == 'one …'                        # nor half an entity
     assert cut('a\nb\nc', 100, lines=2) == 'a\nb…'
     assert cut('a <b> c </i> d', 12) == 'a <b> c </i>…'              # no markup to begin with: as typed
+
+
+@pytest.mark.parametrize('text', ['<' + 'é' * 200, '<b ' + '日本語' * 50 + '>', '<i><' + 'e' + chr(0x301) * 80],
+                         ids=['name', 'attribute', 'accents'])
+def test_a_long_non_ascii_tag_is_only_invalid(text):      # its error's text is cut in the middle of a character
+    from notifyd.markup import parses
+    assert not parses(text)
+    assert parses(prepare(text)) and isinstance(plain_text(text), str)
+    assert parses('<b>日本語</b> &lt;é') and plain_text('<b>日本語</b>') == '日本語'

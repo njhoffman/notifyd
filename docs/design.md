@@ -60,6 +60,14 @@ from the preset that expand to Pango spans, e.g. `<s:accent>text</s>` or
 without inventing a second language, and plain notify-send keeps working. (*Built:* only the
 `<span class="...">` form, with the named styles of `style.classes`.)
 
+*Built:* a notification can also have a size, a place and hidden parts of its own (`width`, `height`, `max-width`,
+`max-height`, `position`, `hide`), from a rule or from the sender's `x-notifyd-*` hints. Popups with the same place
+make one stack.
+
+*Built:* a hidden notification (`ctl hide`, a `hide` click) stays open off the screen: its updates and replacements
+stay hidden and its clock runs on, until it turns critical or is unhidden. A hidden app does that for each new one;
+the state file keeps it, with the time it ends, across a restart.
+
 ## 5. Logging
 
 One line per event, colored by urgency, fields aligned: time, id, app, urgency, summary,

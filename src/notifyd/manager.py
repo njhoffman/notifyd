@@ -45,6 +45,7 @@ def _span(seconds):
 SNOOZE_ACTION = 'notifyd-snooze-'   # + seconds: a snooze-buttons button (notifyd's own, the sender never hears)
 REINHIBIT_WAIT = 10_000   # ms after a restart for `ctl inhibit` clients to register again
 MAX_TIMED = 30 * 86400   # s: the longest timed pause or mode (GLib timers end at about 49 days)
+MAX_ARRIVAL_APPS = 1000   # apps whose recent arrivals rate-limit remembers
 # the most of a notification's text taken (characters, and lines of the body): what it costs to parse and lay
 # out grows faster than its length, and the main loop waits for it
 MAX_SUMMARY, MAX_BODY, MAX_BODY_LINES = 1000, 16_000, 500
@@ -164,7 +165,7 @@ class Manager:
         self.rule_overrides = {}    # rule name -> on (True) or off, set with ctl rule; kept in the state file
         self.schedule_opened = {}   # schedule window key -> when its latest opening started its pause or mode
         self.schedule_timer = None
-        self.arrivals = {}          # app -> when its recent new cards came (scheduler ms), for rate-limit
+        self.arrivals = {}          # app -> (when its recent new cards came, when they stop counting), for rate-limit
         self.snoozed = {}           # id -> (WallTimer, wall-clock time it shows again): hidden, still open
         self.hidden = []            # ids hidden (ctl hide, a click), still open: updates leave them hidden
         self.hidden_apps = []       # apps whose notifications come in hidden (ctl hide --app), kept over a restart
@@ -434,9 +435,15 @@ class Manager:
         if not limit:
             return 0
         now = self.scheduler.now()
-        times = [t for t in self.arrivals.get(n.app, ()) if now - t < limit['per']]
+        times = [t for t in self.arrivals.pop(n.app, ((), 0))[0] if now - t < limit['per']]
         flooding = len(times) >= limit['count']
-        self.arrivals[n.app] = [*times, now]
+        # apps by their last arrival, oldest first: the ones past their time go, and a sender that makes up names
+        # cannot grow it without end
+        for app, (_times, until) in list(self.arrivals.items()):
+            if until > now and len(self.arrivals) < MAX_ARRIVAL_APPS:
+                break
+            del self.arrivals[app]
+        self.arrivals[n.app] = ([*times, now], now + limit['per'])
         if not flooding:
             return 0
         n.flood = True

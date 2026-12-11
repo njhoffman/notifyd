@@ -8,6 +8,9 @@ combines the best parts of deadd-notification-center and dunst:
 - rules that restyle, retime, re-icon, rewrite or hide notifications as they arrive, move them to a
   stack of their own (a volume bar at the bottom center, chat at the top right), drop actions, run
   commands when they arrive, are acted on or close, or pass them through a `filter` script first
+- hiding: an app, or one notification with all its updates, for good or for a while (`notifyd ctl hide --app Slack
+  --for 1h`, `H` in the center, or a click)
+- a size, a place on the screen and hidden parts for one notification, from a rule or its sender
 - a notification center with the history, now playing, volume, do not disturb and modes, run from
   the keyboard, where a chat notification can be answered (inline reply)
 - do not disturb for a while (`notifyd ctl pause --for 1h`), timed modes, closing by app or text,
@@ -53,7 +56,11 @@ notifyd-send -A 'change=Change layout' 'Monitors changed'     # prints "change" 
 notifyd-send 'Monitors changed' --action change:Change keep:Keep   # notify-send.py's form works too
 notifyd-send --title-end '★ 4.5' --fg '#ffd7d7' --bg '#5a1d1d' 'Song' 'Artist'
 notifyd ctl watch            # the live, colored event log
-notifyd ctl history
+notifyd-send --position top-center --width 600 --hide-parts app-icon,time 'A wide one' 'up in the middle'
+notifyd ctl hide --app Slack --for 1h        # its notifications stay off the screen for an hour
+notifyd ctl history --app Slack --since 2h   # the closed ones; also --grep TEXT
+notifyd ctl stats            # how many per app and rule, and how they ended: what needs a rule
+notifyd check                # what is wrong with the config, its styles included
 notifyd presets --pick       # browse presets with a live preview
 notifyd icons --pick         # browse the icon theme's icons (preview, popup); `notifyd icons volume` lists
 just preview                 # every preset side by side (--each: one at a time; --urgency critical)

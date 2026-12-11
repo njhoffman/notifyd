@@ -70,7 +70,7 @@ class Notification:
         value = self.hints.get('urgency', 1)
         try:
             value = int(value)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):      # infinity too
             return 1
         return min(max(value, 0), 2)
 
@@ -101,7 +101,7 @@ class Notification:
             return None
         try:
             return min(max(int(value), 0), 100)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             return None
 
     @property

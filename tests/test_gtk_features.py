@@ -51,10 +51,11 @@ def display():
         yield name
 
 
-def run_gtk(display, script):
+def run_gtk(display, script, **env):
     code = PRELUDE + textwrap.dedent(script) + "\nprint('ok')\n"
     result = subprocess.run([sys.executable, '-c', code, str(ROOT / 'src'), str(ROOT / 'tests')],
-                            env={**os.environ, 'DISPLAY': display, 'GIO_USE_VFS': 'local', 'NO_AT_BRIDGE': '1'},
+                            env={**os.environ, 'DISPLAY': display, 'GIO_USE_VFS': 'local', 'NO_AT_BRIDGE': '1',
+                                 **env},
                             capture_output=True, text=True, timeout=30, check=False)
     assert result.returncode == 0 and result.stdout.strip().endswith('ok'), result.stdout + result.stderr
     return result.stdout
@@ -870,4 +871,23 @@ def test_capital_h_in_the_center_hides_the_app(display):
         center.move(0)
         center.hide_app_selected()
         assert manager.hidden_apps == [] and manager.displayed == [nid]
+    """)
+
+
+def test_long_button_labels_do_not_widen_the_popup_off_the_screen(display):
+    run_gtk(display, """
+        manager, renderer = setup()
+        def wide(*labels, hints=None):
+            actions = [part for i, label in enumerate(labels) for part in (f'k{i}', label)]
+            window = renderer.windows[manager.notify('a', summary='s', actions=actions, hints=hints or {})]
+            return window, window.get_preferred_size()[0].width
+        window, width = wide('W' * 8000, 'ok')
+        assert 350 <= width <= 800, width
+        button = widgets(window, Gtk.Button)[0]
+        assert button.get_tooltip_text() == 'W' * 8000
+        window, width = wide(*['W' * 300] * 400)
+        assert width <= 1200 and len(widgets(window, Gtk.Button)) == 12, width
+        window, _width = wide('Change layout', 'Keep')              # short ones are left whole
+        assert all(b.get_tooltip_text() is None for b in widgets(window, Gtk.Button))
+        assert all(b.get_child().get_ellipsize() == 0 for b in widgets(window, Gtk.Button))
     """)

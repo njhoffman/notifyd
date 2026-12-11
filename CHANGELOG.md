@@ -6,6 +6,22 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.69.0] - 2026-12-11
+
+### Added
+
+- `notifyd ctl stats` counts the history per app and rule, by how the notifications ended (`--since`, `--json`).
+- `notifyd check` tries the styles of the config, the preset and each rule, and names the line GTK refuses.
+- `notifyd-send -i ./icon.png` works: a relative icon path is taken from the current directory.
+
+### Fixed
+
+- A notification with a `<` before a long non-ASCII word or tag (Japanese, accents) is no longer lost.
+- A long button label no longer makes the popup wider than the screen: past twice the popup's width, labels are cut
+  (the tooltip has all of it), and at most 12 buttons are drawn.
+- A sender's infinite urgency or progress value no longer loses its notification.
+- `rate-limit` forgets apps it has not heard from, so a sender that makes up app names cannot grow its memory.
+
 ## [0.68.0] - 2026-12-11
 
 ### Added

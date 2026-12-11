@@ -10,39 +10,19 @@ center after popups + history) are under Completed.
 
 Reviewed: 2026-12-11
 
-## 34. Features
-
-- [x] **Hide an app from its popup or card.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 11:16) Hiding an app needs `ctl hide --app`.
-      Add "Hide this app" to the center's card (and a click value `hide-app`).
-- [x] **Hide for a while.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 11:16) `ctl hide --app X --for 1h` (and by id), as pause and
-      mode have.
-- [x] **Hidden ones in the status bar.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 11:16) A `{hidden}` field for `ctl bar`: an app
-      hidden across restarts is otherwise easy to forget. `ctl list --hidden` too.
-- [x] **Search the history from the command line.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 11:16) `ctl history --app X --grep TEXT
-      --since 2h` (matching as `ctl close` does).
-- [x] **`notifyd rules` shows every setting a rule can change.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 11:16) It leaves out
-      position, height, max-width, max-height, click, sound, timeout-bar and filter; `--hint x-notifyd-width=500` is
-      text, so it is ignored. Print what differs from the config, and read numbers.
-- [ ] **`notifyd check` tries the styles.** (p3) [feature] (added 2026-12-11) Run the config's, the rules' and the
-      preset's CSS through GTK's parser: a bad color shows only when a popup is drawn.
-- [ ] **Counts per app.** (p3) [feature] (added 2026-12-11) `ctl stats`: how many per app and rule, shown, expired
-      unclicked and suppressed, over the history: says what to write a rule for.
-- [ ] **`notifyd-send -i ./icon.png` works.** (p3) [feature] (added 2026-12-11) The daemon refuses relative paths;
-      resolve them in the sender, as `--image` does.
-
 ## 35. Upkeep
 
-- [ ] **README and examples for 0.67.0.** (p2) [docs] (added 2026-12-11) Neither mentions hiding, sizes, or positions
+- [x] **README and examples for 0.67.0.** (p2) [docs] (added 2026-12-11) (done 2026-12-11 11:39) Neither mentions hiding, sizes, or positions
       per notification; add them to the README, `examples/demo.yaml` and `docs/design.md`.
-- [ ] **Split `manager.py`.** (p3) [refactor] (added 2026-12-11) 1600 lines: move the saved state, the timed
+- [~] **Split `manager.py`.** (p3) [refactor] (added 2026-12-11) 1600 lines: move the saved state, the timed
       pause/mode/schedule, and snooze/hide into modules of their own. The lock and pause bugs above come from each
       path asking for itself whether one may show; make that one function first.
-- [ ] **Prune `arrivals`.** (p3) [perf] (added 2026-12-11) `rate-limit` keeps an entry for every app name ever seen; a
+- [x] **Prune `arrivals`.** (p3) [perf] (added 2026-12-11) (done 2026-12-11 11:39) `rate-limit` keeps an entry for every app name ever seen; a
       sender that makes up names grows it without end.
-- [ ] **Fuzz the sender's side.** (p3) [test] (added 2026-12-11) Feed random markup, hints, actions and filter output
+- [x] **Fuzz the sender's side.** (p3) [test] (added 2026-12-11) (done 2026-12-11 11:39) Feed random markup, hints, actions and filter output
       through `Server.dispatch` to a drawn popup: no exception, under 200 ms each. It would have found six of the
       items above.
-- [ ] **Add a LICENSE.** (p3) [chore] (added 2026-12-11) The repository is public and has none.
+- [~] **Add a LICENSE.** (p3) [chore] (added 2026-12-11) The repository is public and has none.
 
 ## Completed
 
@@ -1034,3 +1014,23 @@ Found in a review on 2026-11-26 of the code and of dunst, deadd, mako, swaync an
       start: the first user preset needs a restart to follow edits.
 - [x] **`height` beats `max-height`.** (p3) [bug] (added 2026-12-11) (done 2026-12-11 11:07) Both set in one place (`height: 300`,
       `max-height: 120`) gives 300; and a height above the monitor's is not clamped.
+
+### 34. Features (completed 2026-12-11)
+
+- [x] **Hide an app from its popup or card.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 11:16) Hiding an app needs `ctl hide --app`.
+      Add "Hide this app" to the center's card (and a click value `hide-app`).
+- [x] **Hide for a while.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 11:16) `ctl hide --app X --for 1h` (and by id), as pause and
+      mode have.
+- [x] **Hidden ones in the status bar.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 11:16) A `{hidden}` field for `ctl bar`: an app
+      hidden across restarts is otherwise easy to forget. `ctl list --hidden` too.
+- [x] **Search the history from the command line.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 11:16) `ctl history --app X --grep TEXT
+      --since 2h` (matching as `ctl close` does).
+- [x] **`notifyd rules` shows every setting a rule can change.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 11:16) It leaves out
+      position, height, max-width, max-height, click, sound, timeout-bar and filter; `--hint x-notifyd-width=500` is
+      text, so it is ignored. Print what differs from the config, and read numbers.
+- [x] **`notifyd check` tries the styles.** (p3) [feature] (added 2026-12-11) (done 2026-12-11 11:39) Run the config's, the rules' and the
+      preset's CSS through GTK's parser: a bad color shows only when a popup is drawn.
+- [x] **Counts per app.** (p3) [feature] (added 2026-12-11) (done 2026-12-11 11:39) `ctl stats`: how many per app and rule, shown, expired
+      unclicked and suppressed, over the history: says what to write a rule for.
+- [x] **`notifyd-send -i ./icon.png` works.** (p3) [feature] (added 2026-12-11) (done 2026-12-11 11:39) The daemon refuses relative paths;
+      resolve them in the sender, as `--image` does.

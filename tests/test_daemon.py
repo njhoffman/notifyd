@@ -1283,6 +1283,8 @@ def test_ctl_hide_and_unhide(bus, daemon):
     run(bus, 'ctl', 'close', new)
     assert 'another' in run(bus, 'ctl', 'history', '--app', 'build', '--grep', 'ANOTHER', '--since', '1h').stdout
     assert run(bus, 'ctl', 'history', '--app', 'x').stdout == ''
+    assert 'build' in run(bus, 'ctl', 'stats').stdout
+    assert json.loads(run(bus, 'ctl', 'stats', '--json', '--since', '1h').stdout)['apps']['build']['total'] >= 1
     assert run(bus, 'ctl', 'hide', nid, '--for', '1', check=False).returncode == 2
     run(bus, 'ctl', 'hide', nid)
     assert run(bus, 'ctl', 'unhide').stdout == '1\n' and run(bus, 'ctl', 'unhide').stdout == '0\n'

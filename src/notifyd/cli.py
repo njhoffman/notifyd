@@ -3,8 +3,8 @@
     notifyd daemon [-c CONFIG] [--renderer gtk|none] [--replace] [--log-format pretty|json] [--color ...]
     notifyd send SUMMARY [BODY] [notify-send flags]
     notifyd ctl status | list [--hidden] | history [-n N] [--app X] [--grep TEXT] [--since DUR] [--json|--pick]
-              | pop [ID] | forget ID|--all|--undo | center [toggle|show|hide] | close [ID] [--app X ...]
-              | action [ID [KEY]] [--pick|--menu CMD] | reply ID TEXT | close-all
+              | stats [--since DUR] | pop [ID] | forget ID|--all|--undo | center [toggle|show|hide]
+              | close [ID] [--app X ...] | action [ID [KEY]] [--pick|--menu CMD] | reply ID TEXT | close-all
               | pause|toggle [--for DUR] | resume | mode [NAME] [--for DUR]
               | rule [NAME [on|off|toggle]] [--names] | inhibit [--reason TEXT] -- COMMAND ...
               | snooze ID [DURATION] | unsnooze [ID] | hide ID|--app NAME [--for DUR] | unhide [ID|--app NAME]
@@ -134,6 +134,13 @@ def ctl(args):
             for entry in entries:
                 print(format_pretty({'event': entry.get('closed') or 'closed', 'time': entry['received'],
                                      'n': entry}, color))
+    elif command == 'stats':
+        entries = json.loads(control_call('History', GLib.Variant('(u)', (0,))))
+        stats = history_stats(history_matching(entries, since=args.since))
+        if args.json:
+            print(json.dumps(stats, ensure_ascii=False, indent=2))
+        else:
+            print_stats(stats)
     elif command == 'close':
         criteria = {field: value for field, value in ((f, getattr(args, f.replace('-', '_'), None))
                                                       for f in CLOSE_FIELDS) if value is not None}
@@ -308,6 +315,42 @@ def history_matching(entries, app=None, grep=None, since=None):
         if (entry.get('received') or 0) >= start:
             found.append(entry)
     return found
+
+
+STAT_COLUMNS = ('expired', 'dismissed', 'closed', 'suppressed')
+
+
+def history_stats(entries):
+    """How the ENTRIES of the history ended, per app and per rule: {'apps': {name: {'total': N, 'expired': N,
+    ...}}, 'rules': {...}}, the most frequent first."""
+    stats = {'apps': {}, 'rules': {}}
+    for entry in entries:
+        ended = entry.get('closed') or 'closed'
+        for kind, names in (('apps', [entry.get('app') or '']), ('rules', dict.fromkeys(entry.get('rules') or ()))):
+            for name in names:
+                counts = stats[kind].setdefault(name, {'total': 0, **dict.fromkeys(STAT_COLUMNS, 0)})
+                counts['total'] += 1
+                counts[ended] = counts.get(ended, 0) + 1
+    return {kind: dict(sorted(found.items(), key=lambda item: (-item[1]['total'], item[0].casefold())))
+            for kind, found in stats.items()}
+
+
+def print_stats(stats):
+    from notifyd.log import printable
+    everything = [counts for found in stats.values() for counts in found.values()]
+    others = sorted({key for counts in everything for key in counts} - {'total', *STAT_COLUMNS})
+    columns = ('total', *STAT_COLUMNS, *others)       # others: flood, crash, ...: only when there were some
+    names = {name: printable(name) or '(no name)' for found in stats.values() for name in found}
+    width = max((len(name) for name in names.values()), default=0)
+    for kind, title in (('apps', 'app'), ('rules', 'rule')):
+        if not stats[kind]:
+            continue
+        if kind == 'rules':
+            print()
+        print(f'{title:<{width}}  ' + '  '.join(f'{column:>{max(len(column), 5)}}' for column in columns))
+        for name, counts in stats[kind].items():
+            print(f'{names[name]:<{width}}  '
+                  + '  '.join(f'{counts.get(column) or "-":>{max(len(column), 5)}}' for column in columns))
 
 
 def pick_history(entries):
@@ -773,9 +816,44 @@ def progress_warnings(config):
     return found
 
 
+def style_warnings(config):
+    """Warnings for styles (the preset with the config's style, and each rule's preset or style) that GTK's CSS
+    parser refuses: a popup with one is drawn without its style."""
+    from notifyd.config import ConfigError, deep_merge, load_preset
+    from notifyd.render.css import build_css, resolve_style
+    try:
+        import gi
+        gi.require_version('Gtk', '3.0')
+        from gi.repository import GLib, Gtk
+    except (ImportError, ValueError):
+        return []
+
+    def problem(preset, style):
+        try:
+            css = build_css(resolve_style(load_preset(preset)['style'], style), 'check')
+            Gtk.CssProvider().load_from_data(css.encode())
+        except ConfigError as exc:
+            return str(exc)
+        except GLib.Error as exc:
+            place, lines = re.match(r'<data>:(\d+):\d+', exc.message), css.splitlines()
+            at = lines[int(place[1]) - 1].strip() if place and 0 < int(place[1]) <= len(lines) else ''
+            return f'style: {exc.message[place.end() if place else 0:].strip()}' + (f' (in {at!r})' if at else '')
+        return None
+
+    preset, style = config.settings['preset'], config.settings.get('style') or {}
+    base = problem(preset, style)
+    found = [base] if base else []
+    for rule in config.rules:
+        if rule.modify.get('preset') or rule.modify.get('style'):
+            wrong = problem(rule.modify.get('preset') or preset, deep_merge(style, rule.modify.get('style') or {}))
+            if wrong and wrong != base:            # the config's own mistake is in every rule's style too
+                found.append(f'rule {rule.name!r}: {wrong}')
+    return found
+
+
 def check(args):
     config = load_or_exit(args.config)
-    warnings = list(config.warnings) + picture_warnings(config) + progress_warnings(config)
+    warnings = list(config.warnings) + picture_warnings(config) + progress_warnings(config) + style_warnings(config)
     for warning in warnings:
         print(f'warning: {warning}')
     windows = len(config.settings.get('schedule') or [])
@@ -923,6 +1001,10 @@ def build_parser():
     history.add_argument('--since', metavar='DURATION', help='of the last DURATION (2h, 30m)')
     history.add_argument('--json', action='store_true', help='as JSON')
     history.add_argument('--pick', action='store_true', help='choose one in fzf and show it again')
+    stats = add_command(commands, 'stats', 'count the history per app and rule, by how they ended (expired: nobody '
+                        'clicked), to see what needs a rule')
+    stats.add_argument('--since', metavar='DURATION', help='of the last DURATION (12h, 30m)')
+    stats.add_argument('--json', action='store_true', help='as JSON')
     listing = add_command(commands, 'list', 'show open notifications: on screen, waiting, held back')
     listing.add_argument('--hidden', action='store_true', help='only the hidden ones')
     listing.add_argument('--json', action='store_true', help='as JSON')

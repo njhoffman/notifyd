@@ -89,9 +89,21 @@ def pango_view(text):
     return _A_TAG.sub(swap, text) if '<a' in text.lower() else text
 
 
+_NON_ASCII = re.compile('[^\\x00-\\x7f]')
+
+
+def _parse(text):
+    """Pango.parse_markup of TEXT; GLib.Error when it is not valid. GLib can cut a tag's name in the middle of a
+    character in the error's text, which PyGObject then fails to read and raises as something else. Tags and
+    entities are ASCII, so whether TEXT is valid shows with its other characters replaced."""
+    if not text.isascii():
+        Pango.parse_markup(_NON_ASCII.sub('_', text), -1, '\0')
+    return Pango.parse_markup(text, -1, '\0')
+
+
 def parses(text):
     try:
-        Pango.parse_markup(pango_view(text), -1, '\0')
+        _parse(pango_view(text))
         return True
     except GLib.Error:
         return False
@@ -103,7 +115,7 @@ _TAG = re.compile(r'<[^<>]*>')
 def plain_text(markup):
     """The text of MARKUP without tags (also when it is not valid markup)."""
     try:
-        return Pango.parse_markup(pango_view(markup), -1, '\0')[2]
+        return _parse(pango_view(markup))[2]
     except GLib.Error:
         return html.unescape(_TAG.sub('', markup))
 
@@ -170,7 +182,7 @@ def split_action_links(markup):
     if not keys:
         return markup, []
     try:
-        text = Pango.parse_markup(pango_view(marked), -1, '\0')[2]
+        text = _parse(pango_view(marked))[2]
     except GLib.Error:
         return markup, []
     ranges, offset, index, start = [], 0, 0, None
@@ -244,7 +256,7 @@ def markup_error(text, mode='full', classes=None):
     if mode == 'plain' or not text or ('<' not in text and '&' not in text):
         return ''
     try:
-        Pango.parse_markup(pango_view(_normalize(text, classes)), -1, '\0')
+        _parse(pango_view(_normalize(text, classes)))
         return ''
     except GLib.Error as exc:
         return exc.message or 'invalid markup'

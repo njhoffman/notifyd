@@ -1,4 +1,4 @@
-.TH NOTIFYD 1 2026-12-11 "notifyd 0.68.0" "User Commands"
+.TH NOTIFYD 1 2026-12-11 "notifyd 0.69.0" "User Commands"
 .SH NAME
 notifyd \- desktop notification daemon for X11 with rules, presets and a colorful log
 .SH SYNOPSIS
@@ -169,7 +169,7 @@ Urgency.
 How long to show it; 0 until closed. A rule's timeout wins over it.
 .TP
 .BR \-i ", " \-\-icon " \fIicon\fR"
-App icon: an icon name or a path.
+App icon: an icon name or a path (a relative one is taken from the current directory).
 .TP
 .BR \-c ", " \-\-category " \fItype\fR"
 The category hint, e.g. email.arrived.
@@ -330,6 +330,10 @@ narrow it;
 chooses one in
 .BR fzf (1)
 and shows it again.
+.TP
+.BR stats " [\fB\-\-since\fR \fIduration\fR] [\fB\-\-json\fR]"
+Count the history per app and per rule, the most frequent first, by how the notifications ended: expired
+(nobody clicked), dismissed, closed by the sender, or suppressed. Shows which apps could use a rule.
 .TP
 .BR forget " \fIid\fR | \fB\-\-all\fR | \fB\-\-undo\fR"
 Remove a notification from the history, or clear it;

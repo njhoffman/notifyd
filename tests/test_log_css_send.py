@@ -381,3 +381,16 @@ def test_control_characters_never_reach_the_terminal():
     choices = action_choices([{'id': 1, 'app': 'a\x1b', 'summary': 's\x1b', 'actions': ['k'],
                                'action_labels': {'k': 'L\x1b'}}])
     assert '\x1b' not in choices[0][2]
+
+
+def test_icon_source_makes_relative_paths_absolute(tmp_path, monkeypatch):
+    from notifyd.send import icon_source
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv('HOME', str(tmp_path))
+    (tmp_path / 'icon.png').touch()
+    (tmp_path / 'firefox').touch()                                   # a file called as an icon is
+    for given in ('./icon.png', 'icon.png', '~/icon.png'):
+        assert icon_source(given) == str(tmp_path / 'icon.png')
+    assert icon_source('sub/x.png') == str(tmp_path / 'sub' / 'x.png')
+    for same in ('', 'firefox', 'missing.png', 'org.gnome.Nautilus', '/x/y.png', 'file:///x.png'):
+        assert icon_source(same) == same
