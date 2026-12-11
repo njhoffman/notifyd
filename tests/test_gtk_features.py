@@ -522,6 +522,56 @@ def test_a_popup_opened_under_a_resting_pointer_keeps_its_clock(display):
     """)
 
 
+@pytest.mark.skipif(not shutil.which('xdotool'), reason='needs xdotool')
+def test_buttons_reached_from_below_stay_where_they_are(display):
+    run_gtk(display, """
+        import subprocess
+        from gi.repository import GLib
+        manager, renderer = setup('position: {follow: none}\\nbody: {max-lines: 2}\\ntimeout: never')
+        clicked = []
+        manager.on_action = lambda nid, key: clicked.append(key)
+
+        def spin(ms=150):
+            end = GLib.get_monotonic_time() + ms * 1000
+            while GLib.get_monotonic_time() < end:
+                Gtk.main_iteration_do(False)
+
+        def pointer(x, y, *more):
+            subprocess.run(['xdotool', 'mousemove', str(x), str(y), *more], check=True)
+            spin()
+
+        pointer(5, 1000)
+        body = '\\n'.join(f'line {i}' for i in range(12))
+        nid = manager.notify('KDE Connect', summary='Gmail', body=body, actions=['1', 'Archive', '2', 'Reply'])
+        spin(300)
+        window = renderer.windows[nid]
+        (left, top), (width, height) = window.get_position(), window.get_size()
+        x = left + width // 4
+        for y in range(top + height + 10, top + height - 22, -2):    # up from below, to the button's middle
+            pointer(x, y)
+            assert nid not in renderer.expanded, y
+        assert nid in manager.hovered                                # but its clock has stopped
+        for y in range(top + height + 10, top + height - 22, -4):    # and again, after leaving it
+            pointer(x, y)
+        assert nid not in renderer.expanded and window.get_size()[1] == height
+        pointer(x, top + 25)                                         # on the text
+        pointer(x, top + 27)
+        assert nid in renderer.expanded and window.get_size()[1] > height + 50
+        tall = window.get_size()[1]
+        for y in range(top + 25, top + tall - 22, 8):                # down to the button from the top
+            pointer(x, y)
+        assert nid in renderer.expanded and window.get_size()[1] == tall
+        pointer(x, top + height + tall)                              # off it: capped again
+        assert nid not in renderer.expanded and nid not in manager.hovered
+        pointer(x, top + height - 24)                                # straight onto the button
+        pointer(x + 2, top + height - 24)
+        assert nid in manager.hovered and nid not in renderer.expanded
+        pointer(x, top + height - 24, 'click', '1')
+        assert clicked == ['1'], clicked
+        pointer(5, 1000)
+    """)
+
+
 def test_black_glyph_is_drawn_in_the_text_color(display):
     """A black icon from a phone (KDE Connect) shows on a dark popup, and on its closed card in the center."""
     run_gtk(display, r"""

@@ -517,6 +517,7 @@ class GtkRenderer:
         if window is None:
             self.show(n)
             return
+        expanded = n.id in self.expanded          # fill() forgets it
         child = window.get_child()
         if child:
             window.remove(child)
@@ -526,7 +527,7 @@ class GtkRenderer:
         window.show_all()
         window.resize(1, 1)   # shrink to the new content
         self.layout()
-        if n.id in self.manager.hovered:          # held under the pointer: the new body shows in full too
+        if expanded and n.id in self.manager.hovered:   # under the pointer: the new body shows in full too
             self.expand(n.id, True)
 
     def close(self, nid):
@@ -612,6 +613,10 @@ class GtkRenderer:
         self.waiting_labels[n.id] = waiting
         if parts['body'] is not None and parts['body'][1]:
             self.bodies[n.id] = parts['body']             # hovering shows the rest (expand)
+        for button in parts['buttons'].get_children() if parts['buttons'] is not None else ():
+            # GTK tells only the button of a pointer that comes straight onto it; the popup is held then too
+            button.add_events(Gdk.EventMask.POINTER_MOTION_MASK)
+            button.connect('enter-notify-event', self.on_enter, n.id)
         self.stop_timeout_bar(n.id)
         if settings.get('timeout-bar') and n.timeout > 0:
             look = {**TIMEOUT_BAR_DEFAULTS, **(style.get('timeout-bar') or {})}
@@ -642,7 +647,7 @@ class GtkRenderer:
         """N's card, the same in a popup and in the center: header (icon, app, count, time, markup
         flag, HEADER_END such as the center's close button), picture, title, body capped at
         BODY_LINES (default: its max-lines; 0 for all of it), progress and action buttons.
-        Returns (card, {'header': box, 'body': (label, lines, full, capped) or None})."""
+        Returns (card, {'header': box, 'body': (label, lines, full, capped) or None, 'buttons': box or None, ...})."""
         settings = n.settings
         hide = set(settings.get('hide') or [])
         classes = style.get('classes') or {}
@@ -753,6 +758,7 @@ class GtkRenderer:
         card.pack_start(content, False, False, 0)
 
         buttons = [(key, label) for key, label in n.actions if key != 'default'] if actions else []
+        row = None
         reply_entry = None
         if reply is not None and n.can_reply and 'actions' not in hide:
             # in the center: a text field takes the reply in place of its button
@@ -774,7 +780,7 @@ class GtkRenderer:
                 button.connect('clicked', lambda _b, k=key, nid=n.id: self.manager.invoke(nid, k))
                 row.pack_start(button, True, True, 0)
             card.pack_start(row, False, False, 0)
-        return card, {'header': header, 'body': body_part, 'reply': reply_entry}
+        return card, {'header': header, 'body': body_part, 'reply': reply_entry, 'buttons': row}
 
     def reply_row(self, n, submit):
         """A text field and a send button for N's inline reply; SUBMIT(nid, text) sends it (Enter too).
@@ -1070,8 +1076,21 @@ class GtkRenderer:
         if start is not None and (event.x_root, event.y_root) != start:
             del self.entered[nid]
             self.manager.hold(nid)
+        if nid in self.manager.hovered and not self.below_text(nid, event):
             self.expand(nid, True)
         return False
+
+    def below_text(self, nid, event):
+        """Whether EVENT's pointer is under the body of a popup with buttons, on them or around them. The body
+        does not expand there: that pushes the buttons down, away from a pointer that came for one from below."""
+        window, n = self.windows.get(nid), self.manager.active.get(nid)
+        if window is None or n is None or nid not in self.bodies \
+                or all(key == 'default' for key, _label in n.actions) \
+                or 'actions' in (n.settings.get('hide') or []):
+            return False
+        label = self.bodies[nid][0]
+        _x, bottom = label.translate_coordinates(window, 0, label.get_allocated_height()) or (0, 0)
+        return event.y_root >= window.get_position()[1] + bottom
 
     def on_leave(self, _widget, event, nid):
         if event.detail == Gdk.NotifyType.INFERIOR or self.pointer_inside(nid, event):

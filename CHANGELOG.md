@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.66.2] - 2026-12-10
+
+### Fixed
+
+- Reaching for a popup's button from below no longer expands the body, which pushed the button out from under
+  the pointer. Only the pointer on the text expands it; over the buttons it keeps its size.
+- A pointer that comes straight onto a popup's button stops the popup's clock, as elsewhere on it.
+
 ## [0.66.1] - 2026-12-09
 
 ### Changed
