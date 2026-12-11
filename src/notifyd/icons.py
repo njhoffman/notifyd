@@ -17,6 +17,8 @@ gi.require_version('Gtk', '3.0')
 gi.require_version('GdkPixbuf', '2.0')
 from gi.repository import GdkPixbuf, Gio, GLib, Gtk  # noqa: E402
 
+from notifyd.images import file_too_large  # noqa: E402
+
 FALLBACK_THEME = 'hicolor'
 
 
@@ -116,9 +118,11 @@ def why_missing(source, theme=None, theme_name=None):
         if not os.path.isfile(path):
             return 'not a file'
         try:
-            image_format = GdkPixbuf.Pixbuf.get_file_info(path)[0]
+            image_format, width, height = GdkPixbuf.Pixbuf.get_file_info(path)
         except GLib.Error as exc:
             return f'not readable ({exc.message})'
+        if file_too_large(image_format, width, height):
+            return f'too large ({width}x{height} pixels)'
         return None if image_format is not None else 'not an image GdkPixbuf can read'
     if theme is None:
         theme, theme_name = icon_theme()

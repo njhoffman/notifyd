@@ -1288,3 +1288,9 @@ def test_ctl_hide_and_unhide(bus, daemon):
     assert run(bus, 'ctl', 'hide', nid, '--for', '1', check=False).returncode == 2
     run(bus, 'ctl', 'hide', nid)
     assert run(bus, 'ctl', 'unhide').stdout == '1\n' and run(bus, 'ctl', 'unhide').stdout == '0\n'
+
+
+def test_notifyd_send_takes_bytes_that_are_not_utf8(bus, daemon, tmp_path):
+    daemon('', '--renderer', 'none')
+    subprocess.run([*NOTIFYD_SEND, b'a\xffb'], env=bus, check=True, timeout=20)
+    assert [e['n']['summary'] for e in events(tmp_path) if e['event'] == 'shown'][-1] == 'a\ufffdb'

@@ -39,6 +39,7 @@ SCROLL_PRIORITY = GLib.PRIORITY_HIGH_IDLE + 15
 CARDS = 20          # history cards shown at first, and how many more each "show more" adds
 GRAB_TRIES, GRAB_RETRY = 10, 50   # i3 can still hold the keyboard right after its binding ran
 VOLUME_STEP = 5
+TICK = 10           # seconds between updates of the clock, the volume and the brightness while it is open
 
 # key name -> Center method name (and argument)
 # the center's keys: (key names, what they read as in the help, method and arguments); the help
@@ -95,6 +96,10 @@ def toggle_key_matches(accelerator, keyval, state):
     return Gdk.keyval_to_lower(keyval) == Gdk.keyval_to_lower(want) and (state & _MODS) == (mods & _MODS)
 
 
+# with one of these a key is the window manager's or another's, not the center's
+NOT_OURS = Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.MOD1_MASK | Gdk.ModifierType.MOD4_MASK \
+    | Gdk.ModifierType.SUPER_MASK
+
 DETAIL_CHARS = 400   # longest value `i` shows in full
 # what `i` shows of a card, in this order (empty ones are left out)
 DETAIL_FIELDS = ('app', 'summary', 'body', 'app_icon', 'image', 'thumb', 'urgency', 'category', 'stack_tag',
@@ -138,6 +143,8 @@ class Center:
         self.selected_index = None # its place among the open or the closed cards, for its neighbor once gone
         self.more = None           # the next limit when "show more" is there
         self.scroll = None
+        self.keep_place = True     # the next rebuild keeps the list where it is scrolled to
+        self.ticker = None         # the timer that keeps the clock and the levels current while it is open
         self.grabbed = False
         renderer.log.listeners.append(self.on_event)
         self.bus = None
@@ -207,10 +214,13 @@ class Center:
             self.select_first()
         self.place()
         self.window.show_all()
+        if self.ticker is None:
+            self.ticker = GLib.timeout_add_seconds(TICK, self.tick)
         self.grab_keyboard()
         self.renderer.log.emit('info', message='center shown')
 
     def hide(self):
+        self.dragging = False                      # a slider held down now never says it was let go
         self.hide_help()
         self.ungrab_keyboard()
         if self.window is not None:
@@ -221,6 +231,17 @@ class Center:
         if self.search_text is not None:   # so does a search
             self.end_search(refresh=False)
             self.dirty = True
+
+    def tick(self):
+        """While it is open: the clock, and what other programs did to the volume and the brightness."""
+        if not self.visible:
+            self.ticker = None
+            return False
+        self.clock.set_text(time.strftime('%H:%M'))
+        if not self.dragging and self.volume_timer is None and self.brightness_timer is None:
+            self.request_volume()
+            self.request_brightness()
+        return True
 
     def grab_keyboard(self, tries=GRAB_TRIES):
         if not self.visible or self.grabbed or not self.settings().get('keyboard', True):
@@ -374,6 +395,7 @@ class Center:
         scope, style = self.scope()
         self.dirty = False
         self.built = (scope, playing)
+        place = self.scroll_place()
         context = self.window.get_style_context()
         for name in [c for c in context.list_classes() if c.startswith('nd-')]:
             context.remove_class(name)
@@ -474,7 +496,11 @@ class Center:
         scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         scroll.add(rows)
         self.scroll = scroll
-        self.restore_selection()
+        if place is not None:
+            # once the cards have their places: before, the list cannot be scrolled
+            handler = rows.connect_after('size-allocate', lambda *_a: (rows.disconnect(handler),
+                                                                       self.scroll_back(scroll, place)))
+        self.restore_selection(stay=place is not None)
         panel.pack_start(scroll, True, True, 0)
         self.window.add(panel)
         if self.search_focus and self.search_entry is not None:
@@ -483,6 +509,35 @@ class Center:
             self.focus_reply(self.reply_focus)
         elif self.reply_focus is not None:         # its card went (replied elsewhere, closed)
             self.reply_focus = None
+
+    def scroll_place(self):
+        """Where the open list is scrolled to, for scroll_back() after a rebuild: (px, the topmost card in view,
+        how far it is scrolled past), or None to go to the selected card."""
+        keep, self.keep_place = self.keep_place, True
+        if not keep or not self.visible or self.scroll is None:
+            return None
+        value = self.scroll.get_vadjustment().get_value()
+        if value > 0:
+            for box, entry, opened in self.cards:
+                top = self.card_top(box)
+                if top is not None and top + box.get_allocated_height() > value:
+                    return value, card_key(entry, opened), value - top
+        return value, None, 0
+
+    def card_top(self, box):
+        rows = self.scroll.get_child()
+        rows = rows.get_child() if isinstance(rows, Gtk.Viewport) else rows
+        position = box.translate_coordinates(rows, 0, 0)
+        return position[1] if position else None
+
+    def scroll_back(self, scroll, place):
+        if scroll is not self.scroll:
+            return
+        value, key, past = place
+        for box, entry, opened in self.cards if key else ():
+            if card_key(entry, opened) == key and (top := self.card_top(box)) is not None:
+                value = top + past
+        scroll.get_vadjustment().set_value(value)
 
     def grouped_history(self, rows, entries, limit, style):
         """center.group: history in one group per app, newest app first; a group shows its newest card
@@ -526,6 +581,7 @@ class Center:
         return bool(self.settings().get('group'))
 
     def toggle_grouping(self):
+        self.keep_place = False
         self.group_override = not self.grouped()
         self.dirty = True
         self.refresh()
@@ -822,10 +878,25 @@ class Center:
             events.connect('button-release-event', self.renderer.action_link_hit)
         else:
             events.connect('button-release-event',
-                           lambda _w, e: e.time != self.renderer.link_clicked and self.manager.pop(entry=entry)
-                           and False)
+                           lambda _w, e: self.on_history_click(entry, e) and False)
         self.cards.append((events, entry, opened))
         return events
+
+    def on_history_click(self, entry, event):
+        """A click on a closed card: left shows it again, middle forgets it, right shows its details."""
+        if event.time == self.renderer.link_clicked:
+            return
+        if self.help_window is not None:           # a click closes them, as a key does
+            self.hide_help()
+        elif event.button == 1:
+            self.manager.pop(entry=entry)
+        elif event.button == 2:
+            self.forget(entry)
+        elif event.button == 3:
+            keys = [card_key(card, opened) for _box, card, opened in self.cards]
+            if card_key(entry, False) in keys:
+                self.select(keys.index(card_key(entry, False)))
+                self.show_details()
 
     # -- inline reply ---------------------------------------------------------
     def keep_reply(self, nid, entry):
@@ -917,7 +988,7 @@ class Center:
         if name == 'Escape':
             self.hide()
             return True
-        if found is None or event.state & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.MOD1_MASK):
+        if found is None or event.state & NOT_OURS:
             return False
         getattr(self, found[0])(*found[1:])
         return True
@@ -926,7 +997,7 @@ class Center:
         keys = [card_key(entry, opened) for _box, entry, opened in self.cards]
         return keys.index(self.selected) if self.selected in keys else None
 
-    def select(self, index):
+    def select(self, index, scroll=True):
         for number, (box, _entry, _opened) in enumerate(self.cards):
             context = box.get_child().get_style_context()
             (context.add_class if number == index else context.remove_class)('selected')
@@ -936,16 +1007,14 @@ class Center:
         box, entry, opened = self.cards[index]
         group = [number for number, card in enumerate(self.cards) if card[2] == opened]
         self.selected, self.selected_index = card_key(entry, opened), group.index(index)
-        GLib.idle_add(self.scroll_to, box, priority=SCROLL_PRIORITY)
+        if scroll:
+            GLib.idle_add(self.scroll_to, box, priority=SCROLL_PRIORITY)
 
     def scroll_to(self, box):
         if self.scroll is None or box.get_parent() is None:
             return False
-        rows = self.scroll.get_child()
-        rows = rows.get_child() if isinstance(rows, Gtk.Viewport) else rows
-        position = box.translate_coordinates(rows, 0, 0)
-        if position:
-            top = position[1]
+        top = self.card_top(box)
+        if top is not None:
             self.scroll.get_vadjustment().clamp_page(top, top + box.get_allocated_height())
         return False
 
@@ -955,18 +1024,20 @@ class Center:
         self.select(0 if self.cards else None)
         self.scroll.get_vadjustment().set_value(0)
 
-    def restore_selection(self):
-        """The selected card after a rebuild: the same one, else the one now in its place."""
+    def restore_selection(self, stay=False):
+        """The selected card after a rebuild: the same one (scrolled to, unless STAY), else the one now in its
+        place."""
         if self.selected is None or not self.cards:
             self.select(None)
             return
         index = self.index()
+        stay = stay and index is not None
         if index is None:
             # gone (closed, forgotten, shown again): the card now in its place in the same group
             group = [number for number, card in enumerate(self.cards) if card[2] == self.selected[0]]
             group = group or list(range(len(self.cards)))
             index = group[min(self.selected_index or 0, len(group) - 1)]
-        self.select(index)
+        self.select(index, scroll=not stay)
 
     def move(self, delta):
         if not self.cards:
@@ -1017,11 +1088,13 @@ class Center:
         self.on_event({'event': 'shown'})          # rebuild with the field, which then takes the keyboard
 
     def on_search_changed(self, entry):
+        self.keep_place = False
         self.search_text = entry.get_text()
         self.limit = None                          # the first page of the matches
         self.on_event({'event': 'shown'})
 
     def end_search(self, refresh=True):
+        self.keep_place = False
         self.search_text = None
         self.search_focus = False
         if self.search_entry is not None:

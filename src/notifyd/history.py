@@ -13,15 +13,26 @@ def default_path():
     return Path(state) / 'notifyd' / 'history.jsonl'
 
 
+MAX_TIME = 1e11      # seconds since 1970: past it the time functions fail
 URGENCIES = ('low', 'normal', 'critical')
 
 
 def valid_entry(entry):
     """Whether ENTRY (from the history file) is one the center and `pop` can use: an object with a
-    whole-number id, text fields that are text and a known urgency."""
+    whole-number id, text fields that are text, times and counts that are numbers and a known urgency."""
+    def number(value):
+        return isinstance(value, (int, float)) and not isinstance(value, bool) and abs(value) < MAX_TIME
+
+    def texts(values):
+        return all(isinstance(value, str) for value in values)
     return (isinstance(entry, dict) and isinstance(entry.get('id'), int) and not isinstance(entry['id'], bool)
             and all(isinstance(entry.get(key, ''), str) for key in ('app', 'summary', 'body', 'app_icon'))
-            and entry.get('urgency', 'normal') in URGENCIES)
+            and entry.get('urgency', 'normal') in URGENCIES
+            and all(number(entry[key]) for key in ('received', 'closed_at', 'duplicates', 'timeout')
+                    if entry.get(key) is not None)
+            and isinstance(entry.get('closed') or '', str)
+            and isinstance(entry.get('rules') or [], list) and texts(entry.get('rules') or [])
+            and isinstance(entry.get('sender') or {}, dict))
 
 
 class History:

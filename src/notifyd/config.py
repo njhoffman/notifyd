@@ -5,6 +5,7 @@ notifications it matches, so the keys below are also what a rule can set.
 """
 
 import copy
+import math
 import os
 import re
 from dataclasses import dataclass, field
@@ -112,30 +113,31 @@ def deep_merge(base, over):
     return out
 
 
-_DURATION = re.compile(r'^\s*(\d+(?:\.\d+)?)\s*(ms|s|m|h)?\s*$')
+_DURATION = re.compile(r'^\s*(\d+(?:\.\d+)?)\s*(ms|s|m|h|d|w)?\s*$')
 
 
-def _whole_ms(value, key):
-    if not value <= MAX_DURATION:                # also what is not a number
-        raise ConfigError(f'{key}: a duration is at most {MAX_DURATION // 86400_000} days')
+def _whole_ms(value, key, most):
+    if not value <= most:                        # also what is not a number
+        raise ConfigError(f'{key}: a duration is at most {most // 86400_000} days')
     return int(value)
 
 
-def parse_duration(value, key='timeout'):
-    """Milliseconds from 8000, '8s', '1500ms', '2m', '1h', 'never' (0) or 0."""
+def parse_duration(value, key='timeout', most=MAX_DURATION):
+    """Milliseconds (at most MOST) from 8000, '8s', '1500ms', '2m', '1h', '7d', '2w', 'never' (0) or 0."""
     if isinstance(value, bool):
         raise ConfigError(f'{key}: expected a duration such as 8s, got {value!r}')
     if isinstance(value, (int, float)):
         if value < 0:
             raise ConfigError(f'{key}: a duration cannot be negative ({value})')
-        return _whole_ms(value, key)
+        return _whole_ms(value, key, most)
     if isinstance(value, str):
         if value.strip() == 'never':
             return 0
         found = _DURATION.match(value)
         if found:
             number, unit = float(found.group(1)), found.group(2) or 'ms'
-            return _whole_ms(number * {'ms': 1, 's': 1000, 'm': 60000, 'h': 3600000}[unit], key)
+            return _whole_ms(number * {'ms': 1, 's': 1000, 'm': 60000, 'h': 3600000, 'd': 86400_000,
+                                       'w': 7 * 86400_000}[unit], key, most)
     raise ConfigError(f'{key}: expected a duration such as 8s, 1500ms or never, got {value!r}')
 
 
@@ -157,6 +159,8 @@ NUMBER_KEYS = ((('width',), False), (('height',), False), (('max-width',), False
                (('position', 'monitor'), False), (('history', 'size'), False), (('max-visible',), False),
                (('center', 'width'), False), (('center', 'cards'), False),
                (('position', 'gap'), True))
+# of those, the ones that an empty value (`gap:` and nothing) does not unset
+NUMBERS_NEEDED = (('position', 'gap'), ('image', 'margin-right'))
 
 
 def _check_numbers(settings, where):
@@ -164,7 +168,9 @@ def _check_numbers(settings, where):
         parent = settings
         for key in path[:-1]:
             parent = parent.get(key) if isinstance(parent, dict) else None
-        if not isinstance(parent, dict) or parent.get(path[-1]) is None:
+        if not isinstance(parent, dict) or path[-1] not in parent:
+            continue
+        if parent[path[-1]] is None and path not in NUMBERS_NEEDED:
             continue
         value = parent[path[-1]]
         if path == ('position', 'monitor') and isinstance(value, str) and not value.lstrip('-').isdigit():
@@ -421,7 +427,7 @@ def _check_shapes(settings, where):
     if present:
         values = margin if isinstance(margin, list) else [margin]
         if not 1 <= len(values) <= 2 or not all(isinstance(v, (int, float)) and not isinstance(v, bool)
-                                                 for v in values):
+                                                 and math.isfinite(v) for v in values):
             raise ConfigError(f'{where}: position.margin: expected a number or [vertical, horizontal], '
                               f'got {margin!r}')
     click = settings.get('click')
@@ -469,7 +475,7 @@ def load_config(path=None, text=None):
             raise ConfigError(f'{path}: not UTF-8 text (byte {exc.start})') from exc
     try:
         user = yaml.safe_load(text) or {}
-    except yaml.YAMLError as exc:
+    except (yaml.YAMLError, ValueError, RecursionError) as exc:   # ValueError: a date such as 2026-13-45
         raise ConfigError(f'{path or "config"}: {exc}') from exc
     if not isinstance(user, dict):
         raise ConfigError(f'{path or "config"}: expected a mapping at the top level')
@@ -521,6 +527,8 @@ def load_preset(name):
                 raise ConfigError(f'preset {name}: {exc}') from exc
             except (OSError, UnicodeDecodeError) as exc:   # unreadable: a ConfigError, so callers fall back
                 raise ConfigError(f'preset {name}: {path}: {getattr(exc, "strerror", None) or exc}') from exc
+            except (ValueError, RecursionError) as exc:    # a date such as 2026-13-45
+                raise ConfigError(f'preset {name}: {exc}') from exc
             if not isinstance(data, dict) or not isinstance(data.get('style', {}), dict):
                 raise ConfigError(f'preset {name}: expected a mapping with a style mapping')
             check_style(data.get('style') or {}, f'preset {name}: style')

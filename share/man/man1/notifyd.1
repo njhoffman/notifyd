@@ -1,4 +1,4 @@
-.TH NOTIFYD 1 2026-12-11 "notifyd 0.69.1" "User Commands"
+.TH NOTIFYD 1 2026-12-11 "notifyd 0.70.0" "User Commands"
 .SH NAME
 notifyd \- desktop notification daemon for X11 with rules, presets and a colorful log
 .SH SYNOPSIS
@@ -345,7 +345,8 @@ The notification center: a full\-height panel with a do\-not\-disturb toggle, a 
 (normal and the modes rules match on), a clear button, what a media player plays (MPRIS, with
 previous, play/pause and next), the volume and mute of the default output (pactl), the screen
 brightness (brightnessctl, when there is a backlight), the open
-notifications and the history (click one to show it again, \(mu to forget it).
+notifications and the history (click one to show it again, middle\-click or \(mu to forget it, right\-click
+for its details).
 SIGUSR1 toggles it too, as it did deadd's.
 While it is open it takes the keyboard:
 .BR j / k
@@ -666,7 +667,7 @@ YAML; every key is optional and an empty file gives the deadd look. The main key
 (overrides of the preset's keys),
 .BR width ,
 .B timeout
-(8000, 8s, 1500ms, 2m or never),
+(8000, 8s, 1500ms, 2m, 1h, 2d, 1w or never),
 .BR timeout\-critical ,
 .BR max\-visible ,
 .B stack\-duplicates

@@ -2427,3 +2427,16 @@ def test_closing_one_hidden_for_a_while_ends_its_timer(make_manager):
     m.hide(nid, 60)
     m.close(nid)
     assert m.hide_timers == {} and m.hidden == []
+
+
+def test_the_default_action_is_never_snooze_or_copy(make_manager):
+    manager, _s, _r, _events, closed, actions = make_manager(
+        'click: {right: default-action}\nsnooze-buttons: [10m]')
+    nid = manager.notify('a', 0, '', 'Your code is 123456', '', ['yes', 'Yes'], {})
+    assert manager.main_action(manager.active[nid]) == 'yes'
+    manager.click(nid, 'right')
+    assert actions == [(nid, 'yes')]
+    nid = manager.notify('a', 0, '', 'Your code is 123456', '', [], {})
+    assert manager.main_action(manager.active[nid]) == ''
+    manager.click(nid, 'right')                              # nothing to do: closed, as without buttons
+    assert nid not in manager.active and closed[-1][0] == nid

@@ -636,6 +636,13 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
             self.close(nid, DISMISSED)
         return True
 
+    @staticmethod
+    def main_action(n):
+        """The key of N's main action: `default`, else its first one but notifyd's own Snooze and Copy; '' for none."""
+        keys = [key for key, _label in n.actions
+                if key and key != COPY_CODE_ACTION and not key.startswith(SNOOZE_ACTION)]
+        return 'default' if 'default' in keys else keys[0] if keys else ''
+
     def default_target(self):
         """(id, action key) of the newest notification on screen (by arrival: one that waited for room
         does not outrank later ones) that has a default action, or exactly one action of its sender's
@@ -722,10 +729,9 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
         elif what == 'dismiss-all':
             self.close_all()
         elif what == 'default-action':
-            if n.action_label('default') is not None:
-                self.invoke(nid, 'default')
-            elif n.actions:
-                self.invoke(nid, n.actions[0][0])
+            key = self.main_action(n)
+            if key:
+                self.invoke(nid, key)
             else:
                 self.close(nid, DISMISSED)
 

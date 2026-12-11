@@ -54,3 +54,12 @@ def test_history_file_is_private(tmp_path):
         history.append({'id': i, 'body': 'code 123456'})
     assert mode(path) == 0o600 and mode(path.parent) == 0o700
     assert [e['id'] for e in History(2, path).entries] == [4, 5]
+
+
+@pytest.mark.parametrize('bad', [{'received': 'x'}, {'sender': 5}, {'duplicates': 'x'}, {'closed_at': 1e30},
+                                 {'rules': 3}, {'rules': [4]}, {'closed': 5}, {'received': float('nan')}])
+def test_a_damaged_history_entry_is_left_out(bad):
+    from notifyd.history import valid_entry
+    entry = {'id': 1, 'summary': 's', 'received': 1.5, 'closed_at': 2, 'duplicates': 1, 'rules': ['a'], 'sender': {},
+             'closed': 'expired', 'timeout': 0}
+    assert valid_entry(entry) and not valid_entry({**entry, **bad})

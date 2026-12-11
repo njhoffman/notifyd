@@ -73,3 +73,7 @@ def test_mpris_pick_prefers_playing_and_passes_over_ignored_players():
     assert pick([firefox], ignore=['firefox']) is None
     assert pick([player('mpv', 'Stopped'), player('vlc', 'Playing', title='')]) is None   # stopped, no title
     assert pick([None, spotify]) is spotify                        # a player that did not answer
+
+
+def test_a_restart_leaves_what_it_started():
+    assert service()['KillMode'] == 'process'

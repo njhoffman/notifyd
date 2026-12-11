@@ -33,6 +33,7 @@ from notifyd.icons import current_theme_name, why_missing  # noqa: E402
 from notifyd.images import (  # noqa: E402, F401
     MAX_IMAGE_SIDE,
     desktop_icon,
+    file_too_large,
     image_data_problem,
     pixbuf_from_image_data,
     visible_glyph,
@@ -98,10 +99,11 @@ def load_pixbuf(source, size, color=None, enlarge=None):
     path = file_path(source)
     try:
         if path:
-            if enlarge is not None:
-                kind, width, height = GdkPixbuf.Pixbuf.get_file_info(path)
-                if kind is not None and not kind.is_scalable():
-                    size = min(size, max(width, height, 1) * enlarge)
+            kind, width, height = GdkPixbuf.Pixbuf.get_file_info(path)
+            if file_too_large(kind, width, height):
+                return None
+            if enlarge is not None and kind is not None and not kind.is_scalable():
+                size = min(size, max(width, height, 1) * enlarge)
             return GdkPixbuf.Pixbuf.new_from_file_at_scale(path, size, size, True)
         info = Gtk.IconTheme.get_default().lookup_icon(
             source, size, Gtk.IconLookupFlags.FORCE_SIZE | Gtk.IconLookupFlags.GENERIC_FALLBACK)
@@ -281,7 +283,7 @@ def line_spacing(value):
     """Px between the lines of a label from a style's `line-spacing` (2, '2px'); 0 when unset or invalid."""
     try:
         return max(int(float(str(value or 0).removesuffix('px'))), 0)
-    except ValueError:
+    except (ValueError, OverflowError):
         return 0
 
 

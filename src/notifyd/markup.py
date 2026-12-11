@@ -125,11 +125,13 @@ def one_time_code(text):
     space or dash) right after a word such as code, OTP, PIN, passcode or verification, after "is"
     later in that sentence, or before "is/as your ... code" or "to verify". A zip, error or status code
     is not one."""
-    text = text or ''
+    # each run of whitespace as one character: the patterns' \s* take quadratic time in a long one
+    text = re.sub(r'\s+', lambda run: '\n' if '\n' in run.group() else ' ', text or '')
     for pattern in (_CODE_NEXT, _CODE_IS, _CODE_BEFORE, _CODE_TO):
         for found in pattern.finditer(text):
             starts_at_word = pattern in (_CODE_NEXT, _CODE_IS)
-            if starts_at_word and _NOT_A_CODE.search(text[:found.start()]):   # "Zip code 90210"
+            before = text[max(found.start() - 40, 0):found.start()]
+            if starts_at_word and _NOT_A_CODE.search(before):   # "Zip code 90210"
                 continue
             digits = re.sub(r'\D', '', found.group(1))
             if 4 <= len(digits) <= 8:

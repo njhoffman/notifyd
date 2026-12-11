@@ -52,23 +52,22 @@ def usage_error(message):
     raise SystemExit(2)
 
 
-def duration_seconds(value, where):
-    """Whole seconds of a --for DURATION (30m, 1h, 90s, 500ms rounds up), or None when not given."""
+def duration_seconds(value, where, most=30):
+    """Whole seconds of a DURATION (30m, 1h, 90s, 500ms rounds up) of at most MOST days, or None when not given."""
     if value is None:
         return None
     from notifyd.config import ConfigError, parse_duration
     if str(value).strip() == 'never':
-        usage_error(f'notifyd ctl {where}: give how long (30m, 1h); for no end, leave --for out')
+        option = where.split()[-1]
+        usage_error(f'notifyd ctl {where}: give how long (30m, 1h); for no end, leave {option} out')
     if str(value).strip().replace('.', '', 1).isdigit():
         usage_error(f'notifyd ctl {where}: give a unit, e.g. {value}m or {value}s')
     try:
-        ms = parse_duration(value, where)
+        ms = parse_duration(value, where, most * 86400_000)
     except ConfigError as exc:
         usage_error(f'notifyd ctl {exc}')
     if ms <= 0:
         usage_error(f'notifyd ctl {where}: expected a duration above 0, got {value!r}')
-    if ms > 30 * 86400 * 1000:
-        usage_error(f'notifyd ctl {where}: at most 30 days (720h), got {value!r}')
     return -(-ms // 1000)
 
 
@@ -136,7 +135,7 @@ def ctl(args):
                                      'n': entry}, color))
     elif command == 'stats':
         entries = json.loads(control_call('History', GLib.Variant('(u)', (0,))))
-        stats = history_stats(history_matching(entries, since=args.since))
+        stats = history_stats(history_matching(entries, since=args.since, command='stats'))
         if args.json:
             print(json.dumps(stats, ensure_ascii=False, indent=2))
         else:
@@ -289,13 +288,13 @@ def ctl(args):
     return 0
 
 
-def history_matching(entries, app=None, grep=None, since=None):
+def history_matching(entries, app=None, grep=None, since=None, command='history'):
     """The ENTRIES from APP (its name, or /regex/) whose title or body holds GREP (any case, or /regex/) and that
     came at most SINCE (a duration) ago."""
     from notifyd.config import ConfigError
     from notifyd.markup import plain_text
     from notifyd.rules import _value_matcher
-    seconds = duration_seconds(since, 'history --since')
+    seconds = duration_seconds(since, f'{command} --since', most=3650)
     start = time.time() - seconds if seconds else 0
     try:
         app_matches = _value_matcher(app, 'history --app') if app is not None else None
@@ -597,7 +596,13 @@ def watch(as_json):
 # -- presets ---------------------------------------------------------------------
 
 def presets(args):
-    from notifyd.config import load_preset, preset_names
+    from notifyd.config import ConfigError, load_preset, preset_names
+
+    def description(name):
+        try:
+            return load_preset(name)['description']
+        except ConfigError as exc:               # one broken preset does not take the list with it
+            return f'(broken: {" ".join(str(exc).split())})'
     names = preset_names()
     if args.names:
         print('\n'.join(names))
@@ -605,12 +610,12 @@ def presets(args):
     if not args.pick:
         width = max(map(len, names))
         for name in names:
-            print(f'{name:<{width}}  {load_preset(name)["description"]}')
+            print(f'{name:<{width}}  {description(name)}')
         return 0
     if not shutil.which('fzf'):
         raise SystemExit('notifyd presets --pick needs fzf')
     me = shlex.quote(os.path.realpath(sys.argv[0])) if sys.argv[0].endswith('notifyd') else 'notifyd'
-    lines = '\n'.join(f'{name}\t{load_preset(name)["description"]}' for name in names)
+    lines = '\n'.join(f'{name}\t{description(name)}' for name in names)
     result = subprocess.run(
         ['fzf', '--delimiter', '\t', '--with-nth', '1,2', '--prompt', 'preset> ',
          '--header', 'moving previews the preset; enter makes it current (until the next reload)',

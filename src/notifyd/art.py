@@ -7,10 +7,10 @@ Notification images never come from the network: a sender cannot make the daemon
 """
 
 import hashlib
+import http.client
 import os
 import threading
 import time
-import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -21,7 +21,10 @@ MAX_BYTES = 2 * 1024 * 1024
 KEEP = 200
 USER_AGENT = 'notifyd'
 
+RETRY = 300            # seconds before a URL that failed is tried again
+
 _pending = set()       # URLs being fetched
+_failed = {}           # URL -> when fetching it failed (time.monotonic())
 _lock = threading.Lock()
 _prune_lock = threading.Lock()
 
@@ -59,7 +62,7 @@ def fetch(url, on_done, deliver=GLib.idle_add):
     if path:
         return path
     with _lock:
-        if url in _pending:
+        if url in _pending or time.monotonic() - _failed.get(url, -RETRY) < RETRY:
             return None
         _pending.add(url)
     threading.Thread(target=_download, args=(url, on_done, deliver), daemon=True).start()
@@ -73,14 +76,19 @@ def _download(url, on_done, deliver):
     finally:
         with _lock:
             _pending.discard(url)
+            _failed.pop(url, None)
+            if path is None:
+                _failed[url] = time.monotonic()
+                if len(_failed) > KEEP:
+                    del _failed[next(iter(_failed))]        # the oldest
         deliver(lambda: on_done(path) and False)
 
 
 def _get(url):
-    request = urllib.request.Request(url, headers={'User-Agent': USER_AGENT})
     deadline = time.monotonic() + TIMEOUT
     chunks, size = [], 0
     try:
+        request = urllib.request.Request(url, headers={'User-Agent': USER_AGENT})
         with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
             # read1 returns what has arrived, so a server that sends a byte now and then still meets
             # the deadline (the socket timeout alone applies to each read, not to the whole download)
@@ -92,7 +100,7 @@ def _get(url):
                     break
                 chunks.append(chunk)
                 size += len(chunk)
-    except (urllib.error.URLError, OSError, ValueError):
+    except (OSError, ValueError, http.client.HTTPException):   # a URLError is an OSError
         return None
     data = b''.join(chunks)
     if not data or len(data) > MAX_BYTES:

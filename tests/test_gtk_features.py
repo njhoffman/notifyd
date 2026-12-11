@@ -891,3 +891,88 @@ def test_long_button_labels_do_not_widen_the_popup_off_the_screen(display):
         assert all(b.get_tooltip_text() is None for b in widgets(window, Gtk.Button))
         assert all(b.get_child().get_ellipsize() == 0 for b in widgets(window, Gtk.Button))
     """)
+
+
+def test_a_huge_picture_file_is_not_decoded(display, tmp_path):
+    run_gtk(display, """
+    import os, struct, zlib
+    def chunk(kind, data):
+        return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
+    path = os.environ['PICTURE']
+    with open(path, 'wb') as out:          # the header says 20000x20000; the rest is never read
+        out.write(b'\\x89PNG\\r\\n\\x1a\\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 20000, 20000, 8, 2, 0, 0, 0))
+                  + chunk(b'IDAT', zlib.compress(bytes(1000))) + chunk(b'IEND', b''))
+    manager, renderer = setup()
+    nid = manager.notify('a', summary='s', hints={'image-path': path})
+    assert nid in renderer.windows
+    assert 'too large (20000x20000 pixels)' in stream.getvalue(), stream.getvalue()
+    """, PICTURE=str(tmp_path / 'huge.png'))
+
+
+def test_the_center_keeps_its_place_and_its_keys(display):
+    run_gtk(display, """
+    import time
+    manager, renderer = setup('history: {persist: false}\\nposition: {follow: none}')
+    center = renderer.center
+    for i in range(30):
+        manager.close(manager.notify('a', summary=f's{i}', body='one\\ntwo'), 2)
+    def pump(seconds=0.4):
+        end = time.time() + seconds
+        while time.time() < end:
+            while Gtk.events_pending():
+                Gtk.main_iteration_do(False)
+            time.sleep(0.01)
+    def top_card():                                # (summary, px scrolled past it) of the first in view
+        value = center.scroll.get_vadjustment().get_value()
+        return next((entry['summary'], value - center.card_top(box)) for box, entry, _o in center.cards
+                    if center.card_top(box) + box.get_allocated_height() > value)
+    center.toggle('show')
+    pump()
+    center.scroll.get_vadjustment().set_value(400)
+    pump()
+    before = top_card()
+    manager.notify('a', summary='new')             # above what is in view
+    pump()
+    assert top_card() == before, (before, top_card())
+    center.scroll.get_vadjustment().set_value(0)
+    pump()
+    manager.notify('a', summary='newer')
+    pump()
+    assert center.scroll.get_vadjustment().get_value() == 0     # at the top it stays there: the new one shows
+
+    # a key with Super is the window manager's
+    count, shown = len(manager.history), list(manager.displayed)
+    center.select(len(center.cards) - 1)
+    event = Gdk.Event.new(Gdk.EventType.KEY_PRESS)
+    event.keyval, event.state = Gdk.KEY_d, Gdk.ModifierType.MOD4_MASK
+    assert center.on_key(None, event) is False and len(manager.history) == count
+    event.state = Gdk.ModifierType(0)
+    assert center.on_key(None, event) is True and len(manager.history) == count - 1
+
+    # clicks on a closed card: middle forgets it, right shows its details, a click closes those, left shows it
+    class Click:
+        def __init__(self, button):
+            self.button, self.time = button, -1
+    closed = [entry for _b, entry, opened in center.cards if not opened]
+    center.on_history_click(closed[0], Click(2))
+    assert closed[0] not in list(manager.history)
+    center.on_history_click(closed[1], Click(3))
+    assert center.help_window is not None
+    center.on_history_click(closed[1], Click(1))
+    assert center.help_window is None and list(manager.displayed) == shown
+    center.on_history_click(closed[1], Click(1))
+    assert len(manager.displayed) == len(shown) + 1
+
+    # hidden in the middle of a drag: it is built again all the same
+    center.dragging = True
+    center.hide()
+    assert center.dragging is False
+    asked = []
+    center.request_volume = lambda: asked.append(1)
+    center.tick()
+    assert center.ticker is None and not asked     # closed: the clock's timer ends
+    center.show()
+    center.clock.set_text('old')
+    asked.clear()
+    assert center.tick() is True and asked == [1] and center.clock.get_text() != 'old'
+    """)

@@ -287,3 +287,25 @@ def test_a_preset_with_a_broken_style_is_an_error(tmp_path, monkeypatch):
 @pytest.mark.parametrize('name', preset_names())
 def test_every_preset_loads(name):
     assert load_preset(name)['style']
+
+
+@pytest.mark.parametrize('text', ['x: 2026-13-45', 'a: ' + '[' * 3000, 'position: {gap: }', 'image: {margin-right: }',
+                                  'position: {margin: .inf}', 'position: {margin: [.nan, 3]}'])
+def test_yaml_that_python_or_the_drawing_cannot_take_is_a_config_error(text):
+    with pytest.raises(ConfigError):
+        load_config(text=text)
+
+
+def test_a_preset_with_a_bad_date_is_a_config_error(tmp_path, monkeypatch):
+    from notifyd.config import load_preset
+    monkeypatch.setenv('XDG_CONFIG_HOME', str(tmp_path))
+    (tmp_path / 'notifyd' / 'presets').mkdir(parents=True)
+    (tmp_path / 'notifyd' / 'presets' / 'odd.yaml').write_text('x: 2026-13-45')
+    with pytest.raises(ConfigError, match='preset odd'):
+        load_preset('odd')
+
+
+def test_days_and_weeks():
+    assert parse_duration('7d') == 7 * 86400_000 and parse_duration('2w') == 14 * 86400_000
+    with pytest.raises(ConfigError, match='at most 49 days'):
+        parse_duration('8w')

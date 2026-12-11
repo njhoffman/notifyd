@@ -114,7 +114,7 @@ class EventLog:
         self.color = use_color(color, self.stream)
         self.level = LEVELS.get(level, 1)
         path = os.path.expanduser(file) if file else None
-        if path != self.file_path:
+        if path or self.file_path:               # the same one too: log rotation may have moved it away
             if self.file:
                 self.file.close()
             self.file, self.file_path = None, path
@@ -142,7 +142,7 @@ class EventLog:
         line = json.dumps(event, ensure_ascii=False) if as_json else format_pretty(event, self.color)
         try:
             print(line, file=self.stream, flush=True)
-        except (BrokenPipeError, ValueError):
+        except (OSError, ValueError):            # its reader gone, its disk full: the notification still counts
             pass
         if self.file:
             try:

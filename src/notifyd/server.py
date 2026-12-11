@@ -356,8 +356,7 @@ class Server:
                 n = m.active.get(nid)
                 if n is None:
                     return GLib.Variant('(b)', (False,))
-                if not key:
-                    key = 'default' if n.action_label('default') is not None else (n.actions[0][0] if n.actions else '')
+                key = key or m.main_action(n)
                 return GLib.Variant('(b)', (bool(key) and m.invoke(nid, key),))
             if method == 'InvokeDefault':
                 return GLib.Variant('(u)', (m.invoke_default(),))

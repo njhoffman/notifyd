@@ -493,7 +493,10 @@ class Waiter:
 def main(argv=None, out=None, err=None, prog='notifyd send', standalone=False):
     out, err = out or sys.stdout, err or sys.stderr      # looked up now, so a redirected stdout counts
     parser = build_parser(prog, standalone)
-    args = parser.parse_args(expand_multi(sys.argv[1:] if argv is None else list(argv)))
+    argv = sys.argv[1:] if argv is None else list(argv)
+    # D-Bus takes UTF-8 only: bytes that are not (a file name in a script) become U+FFFD
+    argv = [arg.encode('utf-8', 'surrogateescape').decode('utf-8', 'replace') for arg in argv]
+    args = parser.parse_args(expand_multi(argv))
     if getattr(args, 'completion', None):
         from notifyd.completion import script
         out.write(script(args.completion, parser, name=prog))

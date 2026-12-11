@@ -253,3 +253,18 @@ def test_a_long_non_ascii_tag_is_only_invalid(text):      # its error's text is 
     assert not parses(text)
     assert parses(prepare(text)) and isinstance(plain_text(text), str)
     assert parses('<b>日本語</b> &lt;é') and plain_text('<b>日本語</b>') == '日本語'
+
+
+@pytest.mark.parametrize('text', ['code' + ' ' * 15_000 + 'x', 'code\n' * 3000, 'zip code 90210 ' * 1000])
+def test_one_time_code_is_quick_on_any_text(text):
+    import time
+
+    from notifyd.markup import one_time_code
+    start = time.process_time()
+    assert one_time_code(text) is None
+    assert time.process_time() - start < 0.5
+
+
+def test_one_time_code_over_wide_spaces():
+    from notifyd.markup import one_time_code
+    assert one_time_code('Your code' + ' ' * 50 + 'is' + '\t' * 50 + '482913') == '482913'

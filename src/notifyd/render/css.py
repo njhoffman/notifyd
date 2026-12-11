@@ -25,6 +25,7 @@ picking another preset, a preview) can be on screen together.
 
 import hashlib
 import json
+import math
 import re
 
 from notifyd.config import deep_merge
@@ -131,7 +132,8 @@ def plain_progress(look):
 
 def _number(value, default, low):
     try:
-        return max(float(str(value).removesuffix('px')), low) if value is not None else default
+        number = float(str(value).removesuffix('px')) if value is not None else default
+        return max(number, low) if math.isfinite(number) else default
     except ValueError:
         return default
 

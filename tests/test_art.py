@@ -149,3 +149,20 @@ def test_cache_hits_count_as_use(server, monkeypatch):
     fetched(f'{server}/ok-c')
     assert sorted(p.name for p in art.cache_dir().iterdir()) == sorted(
         art.cache_path(f'{server}/ok-{name}').name for name in ('a', 'c'))     # b, least used, went
+
+
+def test_a_url_that_failed_is_left_alone_for_a_while(server, monkeypatch):
+    monkeypatch.setattr(art, '_failed', {})
+    url = f'{server}/missing'
+    fetched(url)
+    hits = len(Handler.hits)
+    assert art.fetch(url, lambda _p: pytest.fail('fetched again')) is None
+    assert len(Handler.hits) == hits
+    monkeypatch.setattr(art, 'RETRY', 0)                     # later
+    fetched(url)
+    assert len(Handler.hits) == hits + 1
+
+
+@pytest.mark.parametrize('url', ['http://a b/c', 'http://[bad', 'http://x\x01y/'])
+def test_a_malformed_url_is_nothing(url):
+    assert art._get(url) is None

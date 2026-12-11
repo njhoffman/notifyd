@@ -27,7 +27,8 @@ FUZZ = """
               '</a>', '<a href="action:yes">', '<br>', '<img src="x" alt="y">', '&amp;', '&', '&nbsp;', '&#0;',
               '&#x110000;', '&#xd800;', '<', '>', '<!--', ']]>', '"', "'", '{', '}', '{0}', '{app}', '%%s', '\\\\n',
               chr(10), chr(13), chr(9), chr(1), chr(27) + '[31m', chr(0x202e) + 'rtl', chr(0x5d0) * 5, chr(0x1f600),
-              'e' + chr(0x301) * 40, chr(0xfffd), chr(0xfffe), 'word ', 'your code is 123456 ', 'W' * 300, 'a b ' * 200]
+              'e' + chr(0x301) * 40, chr(0xfffd), chr(0xfffe), 'word ', 'your code is 123456 ', 'W' * 300, 'a b ' * 200,
+              'code' + ' ' * 4000, 'zip code 90210 ' * 100]
     SCALARS = [0, 1, -1, 2, 99, 100, 2**31 - 1, -2**31, True, False, 0.5, float('nan'), float('inf'), '', ' ', '50',
                'true', '#fff', '#12345', 'nope', 'top-center', '100,200', '-5,x', 'dialog-information',
                '/nonexistent.png', 'file:///%%ff', 'title,body,image,actions', '500', '99999999']

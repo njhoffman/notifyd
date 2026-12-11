@@ -17,6 +17,9 @@ ExecStart=%h/.local/bin/notifyd daemon
 ExecReload=/bin/kill -HUP $MAINPID
 Restart=on-failure
 RestartSec=5
+# What it starts (a link's browser, `run:` and button commands) is in this unit's control group: a
+# restart of the daemon must not take those down with it.
+KillMode=process
 
 [Install]
 # With the X session, not the user manager: before X there is no display to draw on.

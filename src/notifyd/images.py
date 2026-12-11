@@ -20,6 +20,12 @@ IMAGE_HINTS = ('image-data', 'image_data', 'icon_data')
 THUMB_SIZE, MAX_THUMB_SIZE = 64, 512
 
 MAX_IMAGE_SIDE = 4096
+MAX_FILE_PIXELS = 64 * 1024 * 1024   # of a picture file: GdkPixbuf decodes all of it before scaling it down
+
+
+def file_too_large(kind, width, height):
+    """Whether a picture file (what Pixbuf.get_file_info says of it) has too many pixels to decode."""
+    return kind is not None and not kind.is_scalable() and width * height > MAX_FILE_PIXELS
 
 
 def image_data_problem(data):

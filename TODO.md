@@ -10,61 +10,6 @@ center after popups + history) are under Completed.
 
 Reviewed: 2026-12-11
 
-## 36. Robustness
-
-- [ ] **A message can freeze the daemon.** (p1) [bug] (added 2026-12-11) `one_time_code` takes time quadratic in a run of
-      spaces after a word such as "code": a body of 16,000 of them took `notify()` 32 s. `copy-code` is on by
-      default, so any chat message reaches it. Collapse whitespace first and bound the `\s*` runs; many "zip code
-      90210" take 0.8 s, since each match searches the text from its start again. Add both to the fuzz test.
-- [ ] **Restarting notifyd kills what it started.** (p1) [bug] (added 2026-12-11) The unit's `KillMode` is the default
-      `control-group`, so a browser opened by a link or a program from `run:`, a button or `click: exec:` dies with a
-      `systemctl --user restart` (their own session does not help). `KillMode=process`, or start them in a scope.
-- [ ] **A huge picture file is decoded whole.** (p2) [bug] (added 2026-12-11) `MAX_IMAGE_SIDE` guards image-data only: a 17 KB
-      PNG of 12000x12000 as `image-path` takes 1.3 s and 670 MB. Check `get_file_info` before loading, for cover art too.
-- [ ] **A bad date in the config is a traceback.** (p2) [bug] (added 2026-12-11) `x: 2026-13-45` makes PyYAML raise ValueError,
-      which `load_config` and `load_preset` let through: `check` and the daemon's start crash, and a reload raises
-      instead of keeping the old config.
-- [ ] **An empty `gap:` or `margin-right:` breaks drawing.** (p2) [bug] (added 2026-12-11) `position: {gap: }` passes `check`,
-      then no popup is drawn; `image: {margin-right: }` fails the same way for those with a picture. So do `.inf`
-      for `position.margin` and `line-spacing`. Reject them in the config, as `position.margin: ` is.
-- [ ] **A failing log stream loses notifications.** (p2) [bug] (added 2026-12-11) `EventLog.emit` catches a broken pipe but no
-      other OSError: with stderr on a full disk or a terminal that is gone, the error goes up through `notify()`.
-- [ ] **One damaged history entry breaks the center.** (p3) [bug] (added 2026-12-11) `valid_entry` does not look at `received`,
-      `sender` or `duplicates`; a line with a wrong type in one makes every opening of the center fail.
-- [ ] **Cover art that fails is fetched again and again.** (p3) [bug] (added 2026-12-11) Each rebuild of the center starts a
-      thread and a request for it; remember failures for a while. A malformed URL is also a traceback in the log
-      (`InvalidURL` and `ValueError` are not caught).
-- [ ] **`log.file` cannot be rotated.** (p3) [bug] (added 2026-12-11) It is reopened only when its path changes, so after a
-      rename lines go on into the old file. Reopen on reload.
-
-## 37. The center and clicks
-
-- [ ] **The list jumps while it is being read.** (p2) [bug] (added 2026-12-11) Any event rebuilds the panel, and the new list
-      scrolls to the selected card: scroll down with the wheel, and the next notification or progress update throws
-      it back to the top. Keep the scroll position unless the selection moved.
-- [ ] **Super+key acts on a card.** (p2) [bug] (added 2026-12-11) `on_key` leaves out Ctrl and Alt but not Super: with the
-      keyboard grabbed, a WM binding such as Super+d forgets the selected card, and Super+Shift+c clears everything.
-- [ ] **`default-action` can press notifyd's own button.** (p2) [bug] (added 2026-12-11) A right click (and `ctl action ID`)
-      without a default action takes the first one: on a message with a code and `snooze-buttons` it snoozes it.
-      Use the rule `ctl action` without an id has (`default_target`).
-- [ ] **Hiding the center during a slider drag stops its updates.** (p3) [bug] (added 2026-12-11) `dragging` stays set, as the
-      release never comes, so nothing is rebuilt while it is open again. Reset it in `hide()`.
-- [ ] **Any button on a history card shows it again.** (p3) [feature] (added 2026-12-11) Right and middle click do what left does.
-      Let middle forget it, and right do nothing or show its details (`i`).
-- [ ] **The center's clock and volume stand still.** (p3) [feature] (added 2026-12-11) Both are read when it opens; left open
-      (`hide-on-leave: false`) they go stale. Tick the clock each minute, and read the volume again now and then.
-
-## 38. Command line
-
-- [ ] **`notifyd-send` with bytes that are not UTF-8 is a traceback.** (p3) [bug] (added 2026-12-11) Scripts pass file names:
-      `notifyd-send $'a\xff'` raises UnicodeEncodeError and sends nothing. Replace the bytes.
-- [ ] **One broken preset breaks `notifyd presets`.** (p3) [bug] (added 2026-12-11) A user preset with a YAML error is a traceback
-      instead of the list. Print the error beside its name.
-- [ ] **Days in durations.** (p3) [feature] (added 2026-12-11) `7d` is not understood, though limits are told in days. Add `d`
-      (and `w`). `--since` also refuses more than 30 days, and `ctl stats --since` names `history --since` in its errors.
-- [ ] **Say that at most 12 buttons are drawn.** (p3) [docs] (added 2026-12-11) Neither `docs/config.md` nor the man page has that,
-      or that long labels are cut.
-
 ## Completed
 
 ### 1. Decisions (completed 2026-11-10)
@@ -1089,3 +1034,58 @@ Found in a review on 2026-11-26 of the code and of dunst, deadd, mako, swaync an
       through `Server.dispatch` to a drawn popup: no exception, under 200 ms each. It would have found six of the
       items above.
 - [x] **Add a LICENSE.** (p3) [chore] (added 2026-12-11) (done 2026-12-11 11:44) The repository is public and has none.
+
+### 36. Robustness (completed 2026-12-11)
+
+- [x] **A message can freeze the daemon.** (p1) [bug] (added 2026-12-11) (done 2026-12-11 12:18) `one_time_code` takes time quadratic in a run of
+      spaces after a word such as "code": a body of 16,000 of them took `notify()` 32 s. `copy-code` is on by
+      default, so any chat message reaches it. Collapse whitespace first and bound the `\s*` runs; many "zip code
+      90210" take 0.8 s, since each match searches the text from its start again. Add both to the fuzz test.
+- [x] **Restarting notifyd kills what it started.** (p1) [bug] (added 2026-12-11) (done 2026-12-11 12:18) The unit's `KillMode` is the default
+      `control-group`, so a browser opened by a link or a program from `run:`, a button or `click: exec:` dies with a
+      `systemctl --user restart` (their own session does not help). `KillMode=process`, or start them in a scope.
+- [x] **A huge picture file is decoded whole.** (p2) [bug] (added 2026-12-11) (done 2026-12-11 12:18) `MAX_IMAGE_SIDE` guards image-data only: a 17 KB
+      PNG of 12000x12000 as `image-path` takes 1.3 s and 670 MB. Check `get_file_info` before loading, for cover art too.
+- [x] **A bad date in the config is a traceback.** (p2) [bug] (added 2026-12-11) (done 2026-12-11 12:18) `x: 2026-13-45` makes PyYAML raise ValueError,
+      which `load_config` and `load_preset` let through: `check` and the daemon's start crash, and a reload raises
+      instead of keeping the old config.
+- [x] **An empty `gap:` or `margin-right:` breaks drawing.** (p2) [bug] (added 2026-12-11) (done 2026-12-11 12:18) `position: {gap: }` passes `check`,
+      then no popup is drawn; `image: {margin-right: }` fails the same way for those with a picture. So do `.inf`
+      for `position.margin` and `line-spacing`. Reject them in the config, as `position.margin: ` is.
+- [x] **A failing log stream loses notifications.** (p2) [bug] (added 2026-12-11) (done 2026-12-11 12:18) `EventLog.emit` catches a broken pipe but no
+      other OSError: with stderr on a full disk or a terminal that is gone, the error goes up through `notify()`.
+- [x] **One damaged history entry breaks the center.** (p3) [bug] (added 2026-12-11) (done 2026-12-11 12:18) `valid_entry` does not look at `received`,
+      `sender` or `duplicates`; a line with a wrong type in one makes every opening of the center fail.
+- [x] **Cover art that fails is fetched again and again.** (p3) [bug] (added 2026-12-11) (done 2026-12-11 12:18) Each rebuild of the center starts a
+      thread and a request for it; remember failures for a while. A malformed URL is also a traceback in the log
+      (`InvalidURL` and `ValueError` are not caught).
+- [x] **`log.file` cannot be rotated.** (p3) [bug] (added 2026-12-11) (done 2026-12-11 12:18) It is reopened only when its path changes, so after a
+      rename lines go on into the old file. Reopen on reload.
+
+### 37. The center and clicks (completed 2026-12-11)
+
+- [x] **The list jumps while it is being read.** (p2) [bug] (added 2026-12-11) (done 2026-12-11 12:18) Any event rebuilds the panel, and the new list
+      scrolls to the selected card: scroll down with the wheel, and the next notification or progress update throws
+      it back to the top. Keep the scroll position unless the selection moved.
+- [x] **Super+key acts on a card.** (p2) [bug] (added 2026-12-11) (done 2026-12-11 12:18) `on_key` leaves out Ctrl and Alt but not Super: with the
+      keyboard grabbed, a WM binding such as Super+d forgets the selected card, and Super+Shift+c clears everything.
+- [x] **`default-action` can press notifyd's own button.** (p2) [bug] (added 2026-12-11) (done 2026-12-11 12:18) A right click (and `ctl action ID`)
+      without a default action takes the first one: on a message with a code and `snooze-buttons` it snoozes it.
+      Use the rule `ctl action` without an id has (`default_target`).
+- [x] **Hiding the center during a slider drag stops its updates.** (p3) [bug] (added 2026-12-11) (done 2026-12-11 12:18) `dragging` stays set, as the
+      release never comes, so nothing is rebuilt while it is open again. Reset it in `hide()`.
+- [x] **Any button on a history card shows it again.** (p3) [feature] (added 2026-12-11) (done 2026-12-11 12:18) Right and middle click do what left does.
+      Let middle forget it, and right do nothing or show its details (`i`).
+- [x] **The center's clock and volume stand still.** (p3) [feature] (added 2026-12-11) (done 2026-12-11 12:18) Both are read when it opens; left open
+      (`hide-on-leave: false`) they go stale. Tick the clock each minute, and read the volume again now and then.
+
+### 38. Command line (completed 2026-12-11)
+
+- [x] **`notifyd-send` with bytes that are not UTF-8 is a traceback.** (p3) [bug] (added 2026-12-11) (done 2026-12-11 12:18) Scripts pass file names:
+      `notifyd-send $'a\xff'` raises UnicodeEncodeError and sends nothing. Replace the bytes.
+- [x] **One broken preset breaks `notifyd presets`.** (p3) [bug] (added 2026-12-11) (done 2026-12-11 12:18) A user preset with a YAML error is a traceback
+      instead of the list. Print the error beside its name.
+- [x] **Days in durations.** (p3) [feature] (added 2026-12-11) (done 2026-12-11 12:18) `7d` is not understood, though limits are told in days. Add `d`
+      (and `w`). `--since` also refuses more than 30 days, and `ctl stats --since` names `history --since` in its errors.
+- [x] **Say that at most 12 buttons are drawn.** (p3) [docs] (added 2026-12-11) (done 2026-12-11 12:18) Neither `docs/config.md` nor the man page has that,
+      or that long labels are cut.

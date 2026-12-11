@@ -6,6 +6,37 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.70.0] - 2026-12-11
+
+### Added
+
+- Durations take days and weeks (`7d`, `2w`), and `ctl history --since` and `ctl stats --since` go back further than
+  30 days.
+- In the center, a middle click on a closed notification forgets it and a right click shows its details.
+- The center's clock, volume and brightness stay current while it is open.
+
+### Changed
+
+- Restarting the daemon no longer stops what it started: a browser opened from a link, a program from a button or a
+  `run:` command.
+- `default-action` (a click, `ctl action ID`) never presses notifyd's own Snooze or Copy button.
+
+### Fixed
+
+- A message with a long run of spaces after a word such as "code" froze the daemon for half a minute.
+- A picture file of more than 64 megapixels is left out instead of taking seconds and gigabytes to draw.
+- The center's list stays where it was scrolled to when a notification comes or changes.
+- A window manager binding with Super pressed over the open center acted on a card (Super+d forgot it).
+- Hiding the center in the middle of a slider drag stopped its updates.
+- A date that does not exist in the config or a preset is a config error, not a traceback; so is an empty `gap:` or
+  `margin-right:`, with which no popup was drawn.
+- Notifications are no longer lost when the log cannot be written (a full disk, a closed terminal).
+- `log.file` is opened again on a reload, so it can be rotated.
+- A damaged entry in the history file no longer keeps the center from opening.
+- Cover art that could not be fetched is left alone for five minutes instead of being asked for on every change.
+- `notifyd-send` sends text that is not UTF-8 (with U+FFFD for the bad bytes), and one broken preset no longer
+  breaks `notifyd presets`.
+
 ## [0.69.1] - 2026-12-11
 
 ### Added

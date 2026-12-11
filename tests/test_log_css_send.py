@@ -394,3 +394,31 @@ def test_icon_source_makes_relative_paths_absolute(tmp_path, monkeypatch):
     assert icon_source('sub/x.png') == str(tmp_path / 'sub' / 'x.png')
     for same in ('', 'firefox', 'missing.png', 'org.gnome.Nautilus', '/x/y.png', 'file:///x.png'):
         assert icon_source(same) == same
+
+
+def test_a_log_stream_that_fails_does_not_lose_notifications():
+    class Full(io.StringIO):
+        def write(self, _text):
+            raise OSError(28, 'No space left on device')
+    log = EventLog(stream=Full(), color='never')
+    seen = []
+    log.listeners.append(seen.append)
+    log.info('x')
+    assert [event['message'] for event in seen] == ['x']
+
+
+def test_a_reload_reopens_a_rotated_log_file(tmp_path):
+    path = tmp_path / 'log'
+    log = EventLog(stream=io.StringIO(), color='never')
+    log.configure(file=str(path))
+    log.info('one')
+    path.rename(tmp_path / 'log.1')
+    log.configure(file=str(path))
+    log.info('two')
+    assert 'one' in (tmp_path / 'log.1').read_text() and 'two' not in (tmp_path / 'log.1').read_text()
+    assert 'two' in path.read_text()
+
+
+def test_an_endless_progress_height_is_the_default():
+    from notifyd.render.css import PROGRESS_DEFAULTS, progress_look
+    assert progress_look({'progress': {'height': float('inf')}})['height'] == PROGRESS_DEFAULTS['height']

@@ -431,3 +431,25 @@ def test_history_stats(capsys):
     assert lines[4] == '' and lines[5].startswith('rule ') and lines[6].split()[:2] == ['r', '2']
     print_stats(history_stats([]))
     assert capsys.readouterr().out == ''
+
+
+def test_since_takes_days_and_names_its_command(capsys):
+    import time
+
+    from notifyd.cli import history_matching
+    entries = [{'id': 1, 'received': time.time() - 40 * 86400}, {'id': 2, 'received': time.time() - 3 * 86400}]
+    assert [e['id'] for e in history_matching(entries, since='7d')] == [2]
+    assert [e['id'] for e in history_matching(entries, since='8w')] == [1, 2]
+    with pytest.raises(SystemExit):
+        history_matching(entries, since='soon', command='stats')
+    assert 'stats --since' in capsys.readouterr().err
+
+
+def test_a_broken_preset_is_named_in_the_list(tmp_path, monkeypatch, capsys):
+    from notifyd.cli import main
+    monkeypatch.setenv('XDG_CONFIG_HOME', str(tmp_path))
+    (tmp_path / 'notifyd' / 'presets').mkdir(parents=True)
+    (tmp_path / 'notifyd' / 'presets' / 'odd.yaml').write_text('a: [')
+    assert main(['presets']) == 0
+    out = capsys.readouterr().out
+    assert '(broken: preset odd' in out and 'deadd ' in out
