@@ -1089,3 +1089,14 @@ Found in a review on 2026-11-26 of the code and of dunst, deadd, mako, swaync an
       (and `w`). `--since` also refuses more than 30 days, and `ctl stats --since` names `history --since` in its errors.
 - [x] **Say that at most 12 buttons are drawn.** (p3) [docs] (added 2026-12-11) (done 2026-12-11 12:18) Neither `docs/config.md` nor the man page has that,
       or that long labels are cut.
+
+### 39. Docs, help, completions and the demo (completed 2026-12-11)
+
+- [x] **The demo shows the features since 0.55.** (p2) [docs] (added 2026-12-11) (done 2026-12-11 14:06) Snooze, do not disturb (pause
+      --for, inhibit), flood control (rate-limit), the history tools (history --grep, stats, pop, forget --undo),
+      ctl rule on/off, the Copy button for codes and --body-end are not in `just demo`.
+- [x] **Completions for apps, modes, history ids and durations.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 14:06) `--app`,
+      `ctl mode`, `rules --mode`, `ctl pop`/`forget`, `rules --id`, `--for`/`--since`, `--position` and
+      `--hide-parts` complete nothing.
+- [x] **The man page and --help catch up.** (p3) [docs] (added 2026-12-11) (done 2026-12-11 14:06) What `check` checks, days and weeks in
+      durations, the unit file and thumbnail cache under FILES, newer examples.

@@ -69,8 +69,9 @@ notifyd ctl rule slack-quiet off             # turn a rule off in the running da
 ```
 
 `notifyd help [COMMAND]` and `man notifyd` cover every command; `notifyd completion zsh|bash|fish`
-and `notifyd-send --completion zsh|bash|fish` print completion scripts. `just demo` tours the
-fields, markup, styles, rules and presets on a private daemon (its own bus and history, shown on your
+and `notifyd-send --completion zsh|bash|fish` print completion scripts (`just completions` installs
+them); ids, app names, rules and modes complete from the running daemon. `just demo` tours the
+fields, markup, styles, rules, snooze, do not disturb, flood control, the history and presets on a private daemon (its own bus and history, shown on your
 display); `just demo --step` waits for Enter between sections, `--section NAME` runs one. `docs/config.md` describes the config, rules, styles and markup;
 `docs/presets.md` shows the presets; `examples/config.yaml` is this desktop's deadd setup with longer song and wallpaper notifications.
 

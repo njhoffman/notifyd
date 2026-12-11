@@ -118,6 +118,9 @@ def ctl(args):
         note = older_daemon(status)
         if note:
             print(note, file=sys.stderr)
+    elif command == 'history' and args.apps:
+        print('\n'.join(app_names(json.loads(control_call('History', GLib.Variant('(u)', (0,)))),
+                                   json.loads(control_call('List')))))
     elif command == 'history':
         narrowed = args.app is not None or args.grep is not None or args.since is not None
         entries = json.loads(control_call('History', GLib.Variant('(u)', (0 if narrowed else args.n,))))
@@ -128,6 +131,9 @@ def ctl(args):
             return pick_history(entries)
         if args.json:
             print(json.dumps(entries, ensure_ascii=False, indent=2))
+        elif args.ids:
+            for entry in reversed(entries):
+                print(f'{entry["id"]}\t{one_line(entry["app"], 60)}: {one_line(entry["summary"], 60)}')
         else:
             color = use_color('auto', sys.stdout)
             for entry in entries:
@@ -184,6 +190,10 @@ def ctl(args):
         if not nid:
             raise SystemExit('nothing in history' if not args.id else f'no notification {args.id} in history')
         print(nid)
+    elif command == 'mode' and args.names:
+        if args.name or args.for_:
+            usage_error('notifyd ctl mode --names: no NAME or --for with it')
+        print('\n'.join(json.loads(control_call('Status')).get('modes') or ()))
     elif command == 'mode':
         seconds = duration_seconds(args.for_, 'mode --for')
         if seconds and not args.name:
@@ -286,6 +296,21 @@ def ctl(args):
     elif command == 'bar':
         return bar(args)
     return 0
+
+
+def app_names(history, open_entries):
+    """The app names of the open notifications and the history, the most frequent first (for completion)."""
+    counts = {}
+    for entry in (*open_entries, *history):
+        app = one_line_app(entry.get('app'))
+        if app:
+            counts[app] = counts.get(app, 0) + 1
+    return sorted(counts, key=lambda app: (-counts[app], app))
+
+
+def one_line_app(app):
+    """An app name fit for a completion list: on one line, without tabs, else ''."""
+    return ' '.join(str(app).split()) if isinstance(app, str) else ''
 
 
 def history_matching(entries, app=None, grep=None, since=None, command='history'):
@@ -952,10 +977,25 @@ EPILOG = """examples:
   notifyd daemon --replace              take over from the running notification daemon
   notifyd send 'Hello' '<b>world</b>'   send a notification
   notifyd ctl watch                     follow the daemon's event log
+  notifyd ctl center                    open the notification center (? there lists its keys)
+  notifyd ctl pause --for 1h            do not disturb for an hour
   notifyd presets --pick                pick a preset with a live preview
+  notifyd rules --app Mail              which rules a notification from Mail meets
   notifyd help ctl                      help for a command
 
-config: ~/.config/notifyd/config.yaml (notifyd check validates it); see notifyd(1)."""
+config: ~/.config/notifyd/config.yaml (notifyd check validates it); see notifyd(1).
+completion: notifyd completion zsh|bash|fish."""
+
+CTL_EPILOG = """examples:
+  notifyd ctl history --app Slack --grep deploy --since 7d
+  notifyd ctl stats --since 1w          what each app sent, and how it ended
+  notifyd ctl hide --app Discord --for 2h
+  notifyd ctl snooze 42 1h              show notification 42 again in an hour
+  notifyd ctl inhibit -- obs            hold notifications back while obs runs
+  notifyd ctl rule songs off            turn the rule named songs off
+  notifyd ctl bar --follow              a status line for polybar
+
+Durations: 90s, 30m, 1h, 1d, 2w (also 1500ms; snooze and --for up to 30 days)."""
 
 
 class Formatter(argparse.RawDescriptionHelpFormatter):
@@ -975,6 +1015,7 @@ def config_option(parser):
 
 
 def build_parser():
+    from notifyd.completion import DURATIONS
     from notifyd.send import build_parser as send_parser
     parser = argparse.ArgumentParser(prog='notifyd', description=DESCRIPTION, epilog=EPILOG, formatter_class=Formatter)
     parser.add_argument('-V', '--version', action='version', version=f'notifyd {__version__}')
@@ -996,38 +1037,43 @@ def build_parser():
     sub.add_parser('send', help='send a notification (notify-send flags)', description=send.description,
                    epilog=send.epilog, parents=[send], add_help=False, formatter_class=Formatter)
 
-    control = add_command(sub, 'ctl', 'control the running daemon')
+    control = add_command(sub, 'ctl', 'control the running daemon', epilog=CTL_EPILOG)
     commands = control.add_subparsers(dest='command', required=True, metavar='COMMAND', title='commands')
     add_command(commands, 'status', 'show paused state, counts, preset and config')
     history = add_command(commands, 'history', 'show closed notifications, oldest first')
     history.add_argument('-n', type=COUNT, default=20, metavar='N', help='the last N (0: all; default: 20)')
-    history.add_argument('--app', metavar='NAME', help="this app's: its name, or /regex/")
+    history.add_argument('--app', metavar='NAME', help="this app's: its name, or /regex/").complete = 'apps'
     history.add_argument('--grep', metavar='TEXT', help='with TEXT (any case), or /regex/, in the title or body')
-    history.add_argument('--since', metavar='DURATION', help='of the last DURATION (2h, 30m)')
-    history.add_argument('--json', action='store_true', help='as JSON')
-    history.add_argument('--pick', action='store_true', help='choose one in fzf and show it again')
+    history.add_argument('--since', metavar='DURATION', help='of the last DURATION (2h, 30m, 7d)').complete = DURATIONS
+    shown = history.add_mutually_exclusive_group()
+    shown.add_argument('--json', action='store_true', help='as JSON')
+    shown.add_argument('--pick', action='store_true', help='choose one in fzf and show it again')
+    shown.add_argument('--ids', action='store_true', help='id, a tab, app and summary, newest first (for scripts)')
+    shown.add_argument('--apps', action='store_true',
+                       help='the app names, open ones too, the most frequent first (for completion)')
     stats = add_command(commands, 'stats', 'count the history per app and rule, by how they ended (expired: nobody '
                         'clicked), to see what needs a rule')
-    stats.add_argument('--since', metavar='DURATION', help='of the last DURATION (12h, 30m)')
+    stats.add_argument('--since', metavar='DURATION', help='of the last DURATION (12h, 7d)').complete = DURATIONS
     stats.add_argument('--json', action='store_true', help='as JSON')
     listing = add_command(commands, 'list', 'show open notifications: on screen, waiting, held back')
     listing.add_argument('--hidden', action='store_true', help='only the hidden ones')
     listing.add_argument('--json', action='store_true', help='as JSON')
     listing.add_argument('--ids', action='store_true', help='id, a tab, app and summary (for scripts)')
     forget = add_command(commands, 'forget', 'remove a notification from history, or all of it')
-    forget.add_argument('id', type=EXISTING_ID, nargs='?', help='its id in notifyd ctl history')
+    forget.add_argument('id', type=EXISTING_ID, nargs='?', help='its id in notifyd ctl history').complete = 'history'
     forget.add_argument('--all', action='store_true', help='clear the whole history')
     forget.add_argument('--undo', action='store_true', help='put back what was last forgotten (until notifyd restarts)')
     center = add_command(commands, 'center', 'show or hide the notification center (SIGUSR1 toggles it too)')
     center.add_argument('what', nargs='?', choices=('toggle', 'show', 'hide'), default='toggle',
                         help='default: toggle')
     pop = add_command(commands, 'pop', 'show a closed notification again (the last one, or ID)')
-    pop.add_argument('id', type=EXISTING_ID, nargs='?', help='its id in notifyd ctl history')
+    pop.add_argument('id', type=EXISTING_ID, nargs='?', help='its id in notifyd ctl history').complete = 'history'
     close = add_command(commands, 'close', 'close a notification, or every open one whose fields match')
     close.add_argument('id', type=EXISTING_ID, nargs='?',
                        help='notification id (notifyd ctl list shows them)').complete = 'ids'
     for field in CLOSE_FIELDS:
-        close.add_argument(f'--{field}', metavar='TEXT', help=f'its {field} is TEXT, or matches /regex/')
+        option = close.add_argument(f'--{field}', metavar='TEXT', help=f'its {field} is TEXT, or matches /regex/')
+        option.complete = {'app': 'apps', 'urgency': ['low', 'normal', 'critical']}.get(field)
     action = add_command(commands, 'action', 'invoke an action of a notification; without an id, the default '
                          'action of the newest one on screen that has one (for a key binding)')
     action.add_argument('id', type=EXISTING_ID, nargs='?',
@@ -1045,16 +1091,18 @@ def build_parser():
     add_command(commands, 'close-all', 'close every notification on screen or waiting')
     pause_parser = add_command(commands, 'pause', 'hold back all but critical notifications (do not disturb)')
     pause_parser.add_argument('--for', dest='for_', metavar='DURATION',
-                              help='resume on its own after DURATION (30m, 1h, 90s)')
+                              help='resume on its own after DURATION (30m, 1h, 1d)').complete = DURATIONS
     add_command(commands, 'resume', 'show what was held back, and new ones again')
     toggle_parser = add_command(commands, 'toggle', 'pause or resume')
     toggle_parser.add_argument('--for', dest='for_', metavar='DURATION',
-                               help='when it pauses: resume on its own after DURATION')
+                               help='when it pauses: resume on its own after DURATION').complete = DURATIONS
     add_command(commands, 'reload', 'reload the config file')
     mode = add_command(commands, 'mode', 'show or set the mode rules can match on (match: {mode: NAME})')
-    mode.add_argument('name', nargs='?', help='e.g. dnd, presentation, normal (the default)')
+    mode.add_argument('name', nargs='?', help='e.g. dnd, presentation, normal (the default)').complete = 'modes'
     mode.add_argument('--for', dest='for_', metavar='DURATION',
-                      help='switch back to the mode before it after DURATION (30m, 1h)')
+                      help='switch back to the mode before it after DURATION (30m, 1h)').complete = DURATIONS
+    mode.add_argument('--names', action='store_true',
+                      help='only the modes the rules know, one per line (for scripts)')
     rule = add_command(commands, 'rule', 'list the rules with on/off, or turn one on or off (kept across '
                        'restarts)')
     rule.add_argument('name', nargs='?', help='the rule\'s name (its `name`; else its app or ruleN)').complete = 'rules'
@@ -1063,18 +1111,22 @@ def build_parser():
     snooze = add_command(commands, 'snooze', 'hide an open notification and show it again later, as itself '
                          '(its actions still work)')
     snooze.add_argument('id', type=EXISTING_ID, help='notification id').complete = 'ids'
-    snooze.add_argument('duration', nargs='?', help='for how long, e.g. 10m or 1h (default: snooze-default)')
+    snooze.add_argument('duration', nargs='?', help='for how long, e.g. 10m or 1h (default: snooze-default)'
+                        ).complete = DURATIONS
     unsnooze = add_command(commands, 'unsnooze', 'show a snoozed notification now (without an id: every one)')
     unsnooze.add_argument('id', type=EXISTING_ID, nargs='?', help='notification id').complete = 'ids'
     hide = add_command(commands, 'hide', 'take a notification off the screen and keep it open: its updates and '
                        'replacements stay hidden too, until it turns critical or unhide')
     hide.add_argument('id', type=EXISTING_ID, nargs='?', help='notification id').complete = 'ids'
-    hide.add_argument('--app', metavar='NAME', help="every one of this app's, new ones too (kept across restarts)")
-    hide.add_argument('--for', dest='for_', metavar='DURATION', help='show it again on its own after DURATION (1h)')
+    hide.add_argument('--app', metavar='NAME', help="every one of this app's, new ones too (kept across restarts)"
+                      ).complete = 'apps'
+    hide.add_argument('--for', dest='for_', metavar='DURATION', help='show it again on its own after DURATION (1h)'
+                      ).complete = DURATIONS
     unhide = add_command(commands, 'unhide', 'show a hidden notification again (without arguments: everything '
                          'hidden, apps too)')
     unhide.add_argument('id', type=EXISTING_ID, nargs='?', help='notification id').complete = 'ids'
-    unhide.add_argument('--app', metavar='NAME', help="this app's notifications, and no longer hide new ones")
+    unhide.add_argument('--app', metavar='NAME', help="this app's notifications, and no longer hide new ones"
+                        ).complete = 'apps'
     inhibit_parser = add_command(commands, 'inhibit', 'run a command and hold notifications back (as pause) '
                                  'until it exits; a plain resume ends it early')
     inhibit_parser.add_argument('--reason', help='shown in status and the log (default: the command name)')
@@ -1143,12 +1195,13 @@ def build_parser():
 
     rules = add_command(sub, 'rules', 'show which rules match a notification, and the result')
     config_option(rules)
-    rules.add_argument('--app', default='', help='app name')
+    rules.add_argument('--app', default='', help='app name').complete = 'apps'
     rules.add_argument('--summary', default='', help='summary (title)')
     rules.add_argument('--body', default='', help='body')
-    rules.add_argument('--id', type=EXISTING_ID, help='take one from the running daemon, open or in its history')
+    rules.add_argument('--id', type=EXISTING_ID, help='take one from the running daemon, open or in its history'
+                       ).complete = 'history'
     rules.add_argument('--urgency', choices=('low', 'normal', 'critical'), help='urgency (default: normal)')
-    rules.add_argument('--mode', help='the mode (default: the running daemon\'s)')
+    rules.add_argument('--mode', help='the mode (default: the running daemon\'s)').complete = 'modes'
     rules.add_argument('--category', help='category')
     rules.add_argument('--icon', help='app icon')
     rules.add_argument('--stack-tag', help='stack tag')

@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 # A tour of notifyd, sent with notifyd-send: the fields of a notification, urgency, markup, pictures,
-# progress, actions, replacing, stacking, styles, rules, presets and the center. It runs a private
+# progress, actions, replacing, stacking, flood control, hiding, snooze, do not disturb, styles, rules,
+# the history, presets and the center. It runs a private
 # daemon (its own session bus, examples/demo.yaml, a temporary history) on your display, so the daemon
 # you use and its history are not touched. `tools/demo.sh --help` for the options.
 set -uo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
-SECTIONS=(fields urgency markup pictures progress actions replacing stacking sizes hiding styles rules presets center)
-NEEDS_RULES=(stacking sizes styles rules)       # use examples/demo.yaml's rules: skipped with --live
+SECTIONS=(fields urgency markup pictures progress actions replacing stacking flood sizes hiding snooze dnd styles
+          rules history presets center)
+# skipped with --live: they use examples/demo.yaml's rules, or would change your daemon's pause or history
+PRIVATE_ONLY=(stacking flood sizes snooze dnd styles rules history)
 
 usage() {
   cat <<EOF
@@ -20,7 +23,7 @@ run and its history are not touched.
   --step            wait for Enter after each section
   --fast            no pauses (for tests; nothing stays up long enough to read)
   --section NAME    run only this section (repeatable, or comma-separated); --list names them
-  --live            send to the daemon you run instead (skips: ${NEEDS_RULES[*]})
+  --live            send to the daemon you run instead (skips: ${PRIVATE_ONLY[*]})
   --renderer NAME   the private daemon's renderer: gtk (default) or none (log only, no display needed)
   --log FILE        keep the private daemon's event log (JSON lines) in FILE
   --list            list the sections and exit
@@ -137,6 +140,9 @@ pictures() {
   "$send" -a demo --image dialog-information 'An icon name as the picture' '--image takes a file, a URI or an icon name.'
   pause 2
   "$send" -a demo --desktop-entry org.gnome.Nautilus 'The app icon from a .desktop file' '--desktop-entry, with no -i'
+  pause 2
+  shell "notifyd-send --body-end '3 of 5' 'Uploading' ..."
+  "$send" -a demo --body-end '<span class="muted">3 of 5</span>' 'Uploading' 'holiday-photos.zip'
   pause 4
 }
 
@@ -183,7 +189,10 @@ actions() {
   local chosen
   chosen=$(sed -n 2p "$work/action.out")
   say "${green}notifyd-send printed: ${chosen:-nothing (it closed without an action)}$reset"
-  pause 2
+  pause 1
+  say 'a one-time code in the text gets a Copy button (copy-code; it leaves the clipboard after a minute)'
+  "$send" -a demo-sms 'Your sign-in code' 'Use 482913 to sign in. It expires in 10 minutes.'
+  pause 4
 }
 
 replacing() {
@@ -221,6 +230,16 @@ stacking() {
   pause 4
 }
 
+flood() {
+  title 'Flood control'
+  say "a rule's rate-limit: {count: 3, per: 10s}: past 3 from one app, the rest fold into one card (×N)"
+  shell "for i in 1..8; notifyd-send -a demo-flood \"Message \$i\""
+  local i
+  for i in 1 2 3 4 5 6 7 8; do "$send" -a demo-flood "Message $i" 'from a chatty app'; pause 0.2; done
+  say 'each one the card stands for is kept in the history'
+  pause 4
+}
+
 sizes() {
   title 'Sizes and places'
   shell "notifyd-send --position top-right --width 600 'Wide' ..."
@@ -255,6 +274,47 @@ hiding() {
   pause 2
 }
 
+snooze() {
+  title 'Snooze'
+  say "a rule's snooze-buttons: [10m, 1h] puts Snooze buttons on the popup; z in the center snoozes too"
+  local id
+  id=$("$send" -p -a demo-snooze -t 0 'Stand-up in 15 minutes' 'Room 4 · snoozed ones come back as themselves')
+  pause 2
+  shell "notifyd ctl snooze $id 3s"
+  "$notifyd" ctl snooze "$id" 3s >/dev/null
+  say "a status bar shows it: $("$notifyd" ctl bar --format '{snoozed} snoozed')"
+  pause 4                                             # it comes back by itself
+  [[ -n $fast ]] && "$notifyd" ctl unsnooze "$id" >/dev/null 2>&1
+  say "${green}back: $("$notifyd" ctl list --ids | grep -c "^$id"$'\t') notification$reset"
+  "$notifyd" ctl close "$id" >/dev/null 2>&1
+  pause 1
+}
+
+dnd() {
+  title 'Do not disturb'
+  shell 'notifyd ctl pause --for 10m'
+  "$notifyd" ctl pause --for 10m >/dev/null
+  "$send" -a demo 'Held back' 'shows when notifications resume'
+  "$send" -a demo -u critical 'Critical gets through' 'even while paused'
+  say "a status bar shows it: $("$notifyd" ctl bar --format '{paused} {held} held')"
+  pause 3
+  shell 'notifyd ctl resume'
+  "$notifyd" ctl resume >/dev/null
+  pause 3
+  clear_all
+  say 'ctl inhibit holds them back while a command runs (a recording, a game), then shows what waited'
+  shell "notifyd ctl inhibit --reason 'a screen recording' -- sleep 3"
+  local seconds=3
+  [[ -n $fast ]] && seconds=1
+  "$notifyd" ctl inhibit --reason 'a screen recording' -- sleep "$seconds" &
+  local inhibitor=$!
+  for _ in $(seq 100); do [[ -n $("$notifyd" ctl bar --format '{inhibit}') ]] && break; sleep 0.05; done
+  "$send" -a demo 'Waited for the recording' 'shown when ctl inhibit ended'
+  say "held back for: $("$notifyd" ctl bar --format '{inhibit}')"
+  wait "$inhibitor"
+  pause 3
+}
+
 styles() {
   title 'Styles'
   shell "notifyd-send --fg '#1a1b26' --bg '#e0af68' --frame '#ff9e64' ..."
@@ -277,6 +337,12 @@ rules() {
     sed -n '1,3s/^/    /p'
   "$send" -a demo-battery 'power: 7% left' 'on battery'
   pause 2
+  say 'turn a rule off and on, by name, in the running daemon (kept across restarts):'
+  shell 'notifyd ctl rule battery off'
+  "$notifyd" ctl rule battery off >/dev/null
+  "$send" -a demo-battery 'power: 6% left' 'the battery rule is off: as sent'
+  "$notifyd" ctl rule battery on >/dev/null
+  pause 2
   say 'buttons from a rule run commands (try Shuffle)'
   "$send" -a demo-player -i media-playback-start 'Now playing' 'Rule buttons: Shuffle and Next.'
   pause 3
@@ -294,6 +360,27 @@ rules() {
   pause 4
 }
 
+history() {
+  title 'History'
+  "$send" -a demo-ci -t 0 'Deploy finished' 'staging · closed into the history'
+  "$send" -a demo-ci -t 0 'Deploy finished' 'production · closed into the history'
+  "$send" -a demo-mail -t 0 'New mail' 'closed into the history'
+  "$notifyd" ctl close-all >/dev/null
+  shell "notifyd ctl history --grep deploy --since 7d"
+  "$notifyd" ctl history --grep deploy --since 7d | sed 's/^/    /'
+  shell 'notifyd ctl stats'
+  "$notifyd" ctl stats | sed -n '1,3s/^/    /p'
+  shell 'notifyd ctl pop'
+  "$notifyd" ctl pop >/dev/null
+  pause 2
+  local last
+  last=$("$notifyd" ctl history --ids -n 1 | cut -f1)
+  shell "notifyd ctl forget $last && notifyd ctl forget --undo"
+  "$notifyd" ctl forget "$last" >/dev/null
+  say "${green}$("$notifyd" ctl forget --undo)$reset"
+  pause 2
+}
+
 presets() {
   title 'Presets'
   local preset
@@ -308,6 +395,7 @@ presets() {
 center() {
   title 'The notification center'
   say 'the history, now playing, volume, modes: notifyd ctl center (j/k move, ? shows the keys)'
+  say '/ searches, z snoozes, h hides a card and H its app, u undoes a clear; a right click shows the details'
   shell 'notifyd ctl center show'
   "$notifyd" ctl center show >/dev/null 2>&1
   pause 5
@@ -320,8 +408,8 @@ printf '%snotifyd demo%s %s\n' "$bold" "$reset" \
   "$([[ -n $live ]] && echo '(on the daemon you run)' || echo "(private daemon, $renderer)")"
 for name in "${SECTIONS[@]}"; do
   ((${#only[@]})) && [[ " ${only[*]} " != *" $name "* ]] && continue
-  if [[ -n $live && " ${NEEDS_RULES[*]} " == *" $name "* ]]; then
-    title "$name"; say "skipped: needs examples/demo.yaml's rules (run without --live)"; continue
+  if [[ -n $live && " ${PRIVATE_ONLY[*]} " == *" $name "* ]]; then
+    title "$name"; say "skipped: needs the private daemon (run without --live)"; continue
   fi
   clear_all
   "$name"

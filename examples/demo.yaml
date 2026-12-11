@@ -50,6 +50,16 @@ rules:
     match: { app: demo-download }
     stack-tag: download
 
+  # flood control: past 3 new ones in 10s from the app, the rest fold into one card that counts them
+  - name: flood
+    match: { app: demo-flood }
+    rate-limit: { count: 3, per: 10s }
+
+  # snooze: Snooze buttons on the popup
+  - name: snooze
+    match: { app: demo-snooze }
+    snooze-buttons: [10m, 1h]
+
   # sizes: a size, a place and hidden parts for one app
   - name: osd
     match: { app: demo-osd }

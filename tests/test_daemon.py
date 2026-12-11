@@ -1294,3 +1294,17 @@ def test_notifyd_send_takes_bytes_that_are_not_utf8(bus, daemon, tmp_path):
     daemon('', '--renderer', 'none')
     subprocess.run([*NOTIFYD_SEND, b'a\xffb'], env=bus, check=True, timeout=20)
     assert [e['n']['summary'] for e in events(tmp_path) if e['event'] == 'shown'][-1] == 'a\ufffdb'
+
+
+def test_completion_lists_apps_modes_and_history_ids(bus, daemon, tmp_path):
+    daemon('rules:\n- {match: {mode: dnd}, skip: true}\n- {match: {mode: [focus]}}\n', '--renderer', 'none')
+    first = run(bus, 'send', '-p', '-a', 'mail app', 'one').stdout.strip()
+    run(bus, 'send', '-p', '-a', 'chat', 'two')
+    run(bus, 'send', '-p', '-a', 'chat', '-t', '0', 'still open')
+    run(bus, 'ctl', 'close', first)
+    assert run(bus, 'ctl', 'mode', '--names').stdout.split() == ['normal', 'dnd', 'focus']
+    assert run(bus, 'ctl', 'mode', 'dnd', '--names', check=False).returncode == 2
+    assert run(bus, 'ctl', 'history', '--ids').stdout == f'{first}\tmail app: one\n'
+    assert run(bus, 'ctl', 'history', '--apps').stdout.splitlines()[0] == 'chat'
+    assert 'mail app' in run(bus, 'ctl', 'history', '--apps').stdout.splitlines()
+    assert run(bus, 'ctl', 'history', '--ids', '--json', check=False).returncode == 2

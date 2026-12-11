@@ -1,4 +1,4 @@
-.TH NOTIFYD 1 2026-12-11 "notifyd 0.70.0" "User Commands"
+.TH NOTIFYD 1 2026-12-11 "notifyd 0.71.0" "User Commands"
 .SH NAME
 notifyd \- desktop notification daemon for X11 with rules, presets and a colorful log
 .SH SYNOPSIS
@@ -308,7 +308,7 @@ Control the running daemon over its
 interface.
 .TP
 .B status
-Paused state (and until when, for a timed pause), whether the screen counts as locked, the mode (and until when), how many expired unseen (missed), are shown, waiting, held back, waiting for a fullscreen window to go (deferred), snoozed and kept in history, the rules turned off (rules_off), what holds notifications back with ctl inhibit (inhibited_by), the preset and the config file.
+Paused state (and until when, for a timed pause), whether the screen counts as locked, the mode (and until when), how many expired unseen (missed), are shown, waiting, held back, waiting for a fullscreen window to go (deferred), snoozed and kept in history, the rules turned off (rules_off), the modes the rules know (modes), what holds notifications back with ctl inhibit (inhibited_by), the preset and the config file.
 .TP
 .BR list " [\fB\-\-hidden\fR] [\fB\-\-json\fR | \fB\-\-ids\fR]"
 Open notifications: on screen (newest first), waiting for room, held back by pause, waiting for a fullscreen window to go (fullscreen: delay), snoozed, and new ones still in their filter. With \fB\-\-json\fR each has a state: shown, waiting, held, fullscreen, snoozed (with snoozed_until) or filtering, and its action_labels.
@@ -317,7 +317,7 @@ prints the id, a tab, the app and the summary, for scripts and completion;
 .B \-\-hidden
 leaves only the hidden ones.
 .TP
-.BR history " [\fB\-n\fR \fIn\fR] [\fB\-\-app\fR \fIname\fR] [\fB\-\-grep\fR \fItext\fR] [\fB\-\-since\fR \fIduration\fR] [\fB\-\-json\fR | \fB\-\-pick\fR]"
+.BR history " [\fB\-n\fR \fIn\fR] [\fB\-\-app\fR \fIname\fR] [\fB\-\-grep\fR \fItext\fR] [\fB\-\-since\fR \fIduration\fR] [\fB\-\-json\fR | \fB\-\-pick\fR | \fB\-\-ids\fR | \fB\-\-apps\fR]"
 The last
 .I n
 closed notifications (default 20, 0 for all), oldest first;
@@ -329,7 +329,16 @@ narrow it;
 .B \-\-pick
 chooses one in
 .BR fzf (1)
-and shows it again.
+and shows it again;
+.B \-\-ids
+prints the id, a tab, the app and the summary, newest first, and
+.B \-\-apps
+the app names of the history and the open notifications, the most frequent first (for scripts and
+completion).
+.I duration
+goes up to 10 years
+.RB ( 7d ,
+.BR 2w ).
 .TP
 .BR stats " [\fB\-\-since\fR \fIduration\fR] [\fB\-\-json\fR]"
 Count the history per app and per rule, the most frequent first, by how the notifications ended: expired
@@ -440,10 +449,12 @@ Hold back all but critical notifications; resume shows what was held back. The p
 (30m, 1h, 90s; at most 30 days) resumes on its own after that long, also across a restart; a plain pause or resume
 replaces it.
 .TP
-.BR mode " [\fIname\fR] [\fB\-\-for\fR \fIduration\fR]"
+.BR mode " [\fIname\fR] [\fB\-\-for\fR \fIduration\fR] [\fB\-\-names\fR]"
 Show the mode, or set it;
 .B \-\-for
-switches back to the mode before it after that long. Rules match on it with
+switches back to the mode before it after that long;
+.B \-\-names
+prints normal and every mode the rules match on by name, for scripts and completion. Rules match on it with
 .BR "match: {mode: \fIname\fB}" ,
 e.g. to suppress all but critical notifications in a
 .B dnd
@@ -615,8 +626,11 @@ and prints the config, or writes it with
 overwrites). Style values that equal the deadd preset are left out; notes on what has no
 equivalent go to standard error.
 .SS check
-Validate the config, including icon.name and image.path settings that would not draw (in the
-config and its rules). Exits 1 when there are warnings, 2 on errors.
+Validate the config: unknown keys (also inside a section, such as
+.BR "position: {anchr: top\-left}" ),
+values of the wrong kind, durations, regexes, icon.name and image.path settings that would not draw,
+and the styles of the config, its preset and each rule, tried on GTK, which names the line it refuses.
+Exits 1 when there are warnings, 2 on errors.
 .SS rules
 Show which rules match a notification and what it would get:
 .BR \-\-app ,
@@ -648,8 +662,16 @@ Print a completion script for
 .BR zsh ,
 .B bash
 or
-.BR fish .
-Preset names complete live from the installed presets.
+.BR fish
+.RB ( "just completions"
+in the source tree writes them where each shell looks). Presets complete from the installed ones;
+notification ids, app names, rule names, modes and history ids from the running daemon
+.RB ( "ctl list \-\-ids" ,
+.BR "ctl history \-\-apps" ,
+.BR "ctl rule \-\-names" ,
+.BR "ctl mode \-\-names" ,
+.BR "ctl history \-\-ids" );
+durations, anchors and parts offer common values.
 .SS help, version
 .B notifyd help
 .RI [ command ...]
@@ -748,7 +770,8 @@ urgency, progress, hints or skip),
 .BR history.size / keep / persist ,
 .BR log.format / color / level / file ,
 .B click.left / middle / right
-(dismiss, dismiss\-all, default\-action, hide, hide\-app, none, or
+(dismiss, dismiss\-all, default\-action (the sender's default action, else its first; never
+notifyd's own Snooze or Copy button), hide, hide\-app, none, or
 .BI "exec: " command ,
 which runs it and dismisses) and
 .BR rules .
@@ -822,6 +845,21 @@ removed when it stops.
 .I $XDG_RUNTIME_DIR/notifyd/send\-ids.json
 Ids for
 .BR "notifyd send \-\-replace\-name" .
+.TP
+.I $XDG_CACHE_HOME/notifyd/thumbs
+Thumbnails of image\-data pictures, for the center and
+.BR "ctl pop" ;
+pruned with the history.
+.TP
+.I share/systemd/notifyd.service
+The systemd user unit
+.RB ( "just install"
+links it). It has
+.BR KillMode=process ,
+so a restart leaves alone what notifyd started: a browser opened from a link, a program from a button
+or a
+.B run
+command.
 .PP
 Commands from
 .B run
@@ -886,6 +924,14 @@ notifyd presets \-\-pick
 notifyd import deadd \-o config
 notifyd import dunst > dunst\-converted.yaml
 notifyd ctl pop
+notifyd ctl history \-\-app Slack \-\-grep deploy \-\-since 7d
+notifyd ctl stats \-\-since 1w
+notifyd ctl hide \-\-app Discord \-\-for 2h
+notifyd ctl snooze 42 1h
+notifyd ctl pause \-\-for 30m
+notifyd ctl inhibit \-\-reason recording \-\- obs
+notifyd ctl rule songs off
+notifyd rules \-\-app Mail \-\-summary \(aqNew mail\(aq
 notifyd completion zsh > ~/.local/share/zsh/site-functions/_notifyd
 .fi
 .SH COMPLIANCE

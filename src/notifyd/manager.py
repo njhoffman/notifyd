@@ -30,7 +30,16 @@ from notifyd.model import (
     actions_from_list,
 )
 from notifyd.parked import ParkedMixin
-from notifyd.rules import MATCH_FIELDS, _normalize_actual, _value_matcher, apply_filter, drop_actions, resolve, settle
+from notifyd.rules import (
+    MATCH_FIELDS,
+    _normalize_actual,
+    _value_matcher,
+    apply_filter,
+    drop_actions,
+    known_modes,
+    resolve,
+    settle,
+)
 from notifyd.state import StateMixin
 from notifyd.timed import REINHIBIT_WAIT, TimedMixin
 
@@ -1091,6 +1100,7 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
             'deferred': len(self.deferred),
             'history': len(self.history),
             'rules_off': [e['name'] for e in self.rule_listing() if not e['on']],
+            'modes': known_modes(self.config.rules, self.mode),
             'inhibited_by': [reason for reason, _owner in self.inhibitors.values()],
             'preset': self.config.settings['preset'],
             'config': str(self.config.path) if self.config.path else None,

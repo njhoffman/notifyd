@@ -52,8 +52,8 @@ def test_the_tour_runs_every_section(tour):
     result, log, tmp_path = tour
     assert result.returncode == 0, result.stdout + result.stderr
     for title in ('Fields', 'Urgency', 'Markup', 'Pictures', 'Progress', 'Actions', 'Replacing', 'Stacking',
-                  'Sizes and places', 'Hiding',
-                  'Styles', 'Rules', 'Presets', 'notification center'):
+                  'Flood control', 'Sizes and places', 'Hiding', 'Snooze', 'Do not disturb',
+                  'Styles', 'Rules', 'History', 'Presets', 'notification center'):
         assert title in result.stdout
     assert result.stdout.count('\ndone') == PARTS
     assert 'gvfs' not in result.stderr and "can't be made" not in result.stderr
@@ -63,6 +63,25 @@ def test_the_tour_runs_every_section(tour):
     assert shown['Night Drive']['title_end'].endswith('★★★★☆') and shown['Night Drive']['image'].startswith('file://')
     assert [shown[s]['urgency'] for s in ('Low urgency', 'Normal urgency', 'Critical urgency')] == \
         ['low', 'normal', 'critical']
+    assert shown['Uploading']['body_end'].endswith('3 of 5</span>')
+    assert 'notifyd-copy-code' in shown['Your sign-in code']['actions']
+
+
+@pytest.mark.xdist_group('tour')
+@needs_bus
+def test_the_tour_snoozes_holds_back_and_reads_the_history(tour):
+    result, log, _ = tour
+    flood = [e['n'] for e in log
+             if e.get('n') and e['n']['app'] == 'demo-flood' and e['event'] in ('shown', 'replaced')]
+    assert len(flood) == 8 and flood[-1]['duplicates'] == 5             # 3 cards, then one that counts 5
+    snooze = [e['event'] for e in log if e.get('n') and e['n']['app'] == 'demo-snooze']
+    assert snooze[:3] == ['shown', 'snoozed', 'shown'] and '1 snoozed' in result.stdout and 'back: 1 ' in result.stdout
+    assert 'dnd 1 held' in result.stdout and 'held back for: a screen recording' in result.stdout
+    held = [e['event'] for e in log if e.get('n') and e['n']['summary'] in ('Held back', 'Waited for the recording')]
+    assert held.count('shown') == 2
+    assert [e['n']['summary'] for e in log if e['event'] == 'shown' and e['n']['app'] == 'demo-battery'] == \
+        ['Battery at 7%', 'power: 6% left']                              # ctl rule battery off, then on
+    assert result.stdout.count('Deploy finished') == 2 and 'demo-ci' in result.stdout and '1 back' in result.stdout
 
 
 @pytest.mark.xdist_group('tour')
@@ -71,7 +90,7 @@ def test_the_tour_fires_every_rule(tour):
     result, log, _ = tour
     fired = {rule for e in log if e.get('n') for rule in e['n']['rules']}
     assert fired == {'battery', 'player', 'hook', 'do-not-disturb', 'chat', 'downloads', 'osd', 'quick', 'card',
-                     'styled', 'bar-gradient', 'bar-shimmer', 'bar-flow', 'bar-pulse'}
+                     'styled', 'bar-gradient', 'bar-shimmer', 'bar-flow', 'bar-pulse', 'flood', 'snooze'}
     battery = next(e['n'] for e in log if e['event'] == 'shown' and e['n']['rules'] == ['battery'])
     assert battery['summary'] == 'Battery at 7%' and battery['urgency'] == 'critical'
     assert [e['n']['summary'] for e in log if e['event'] == 'suppressed'] == ['You will not see this']

@@ -254,6 +254,12 @@ Rules may override the timeout, urgency and look; `notifyd rules --app NAME` sho
 """
 
 
+# for completion; config.ANCHORS and config.HIDE_PARTS, which notifyd-send does not import to start fast
+ANCHORS = ['top-left', 'top-center', 'top-right', 'center-left', 'center', 'center-right', 'bottom-left',
+           'bottom-center', 'bottom-right']
+HIDE_PARTS = ['app-icon', 'app-name', 'time', 'title', 'body', 'image', 'actions', 'progress']
+
+
 def position(text):
     """--position's argparse type."""
     from notifyd.config import ConfigError, parse_position
@@ -286,7 +292,7 @@ def build_parser(prog='notifyd send', standalone=False):
 
     note = parser.add_argument_group('notification')
     note.add_argument('-a', '--app-name', default=None, metavar='NAME',
-                      help='the sending application (rules match on it; default notifyd-send)')
+                      help='the sending application (rules match on it; default notifyd-send)').complete = 'apps'
     note.add_argument('-u', '--urgency', choices=sorted(URGENCIES), default=None, help='low, normal or critical')
     note.add_argument('-t', '--expire-time', type=EXPIRE_MS, default=-1, metavar='MS',
                       help='how long to show it, ms (0: until closed; rules may override)')
@@ -334,9 +340,10 @@ def build_parser(prog='notifyd send', standalone=False):
     look.add_argument('--position', type=position, default=None, metavar='WHERE',
                       help='top-left, top-center, top-right, center-left, center, center-right, bottom-left, '
                            'bottom-center, bottom-right, or X,Y in pixels on the monitor (negative: from the '
-                           'right or bottom)')
+                           'right or bottom)').complete = ANCHORS
     look.add_argument('--hide-parts', type=hide_parts, default=None, metavar='LIST',
-                      help='leave out parts, e.g. app-name,time (also app-icon, title, body, image, actions, progress)')
+                      help='leave out parts, e.g. app-name,time (also app-icon, title, body, image, actions, progress)'
+                      ).complete = HIDE_PARTS
     look.add_argument('--click-hide', action='store_true',
                       help='a left click hides it, and its updates (ctl unhide or the center bring it back)')
 
@@ -355,7 +362,7 @@ def build_parser(prog='notifyd send', standalone=False):
     listen.complete = 'ids'
     acting.add_argument('-r', '--replace-id', '--replaces-id', dest='replace_id', type=NOTIFICATION_ID, default=0,
                         metavar='ID',
-                        help='replace notification ID')
+                        help='replace notification ID').complete = 'ids'
     acting.add_argument('--replace-name', '--replaces-process', dest='replace_name', default=None, metavar='NAME',
                         help='replace the last notification sent with this NAME')
     acting.add_argument('-p', '--print-id', action='store_true', help='print the notification id')

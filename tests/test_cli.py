@@ -167,7 +167,8 @@ def test_completion_command(capsys):
     assert capsys.readouterr().out.startswith('#compdef notifyd')
 
 
-def bash_complete(tmp_path, *words):
+def bash_complete(tmp_path, *words, fake=None):
+    """What bash completes for WORDS; FAKE is the script of a `notifyd` the completion asks for its lists."""
     path = tmp_path / 'c.bash'
     if words[0] == 'notifyd-send':
         path.write_text(script('bash', send_parser('notifyd-send', standalone=True), name='notifyd-send'))
@@ -178,9 +179,45 @@ def bash_complete(tmp_path, *words):
     code = (f'source {path}; COMP_WORDS=({quoted}); COMP_CWORD=$((${{#COMP_WORDS[@]}}-1)); {function}; '
             'printf "%s\\n" "${COMPREPLY[@]}"')
     env = {'PATH': f'{ROOT / "bin"}:/usr/bin:/bin', 'HOME': str(tmp_path)}
+    if fake:
+        (tmp_path / 'fake').mkdir(exist_ok=True)
+        (tmp_path / 'fake' / 'notifyd').write_text('#!/bin/sh\n' + fake)
+        (tmp_path / 'fake' / 'notifyd').chmod(0o755)
+        env['PATH'] = f'{tmp_path / "fake"}:{env["PATH"]}'
     result = subprocess.run(['bash', '-c', code], capture_output=True, text=True, env=env, check=False, cwd=tmp_path)
     assert result.returncode == 0, result.stderr
-    return result.stdout.split()
+    return result.stdout.split() if not fake else result.stdout.splitlines()
+
+
+FAKE_DAEMON = '''case "$*" in
+  'ctl history --apps') printf 'mail app\\nchat\\n' ;;
+  'ctl history --ids') printf '12\\tchat: hi\\n9\\tmail app: one\\n' ;;
+  'ctl list --ids') printf '20\\tchat: open\\n' ;;
+  'ctl mode --names') printf 'normal\\ndnd\\nfocus\\n' ;;
+esac
+'''
+
+
+@pytest.mark.skipif(not shutil.which('bash'), reason='needs bash')
+@pytest.mark.parametrize('words, expected', [
+    (['notifyd', 'ctl', 'hide', '--app', 'ma'], ['mail app']),           # a name with a space stays one
+    (['notifyd', 'ctl', 'history', '--app', ''], ['mail app', 'chat']),
+    (['notifyd', 'ctl', 'pop', '1'], ['12']),
+    (['notifyd', 'ctl', 'forget', ''], ['12', '9']),
+    (['notifyd', 'ctl', 'mode', ''], ['normal', 'dnd', 'focus']),
+    (['notifyd', 'rules', '--mode', 'f'], ['focus']),
+    (['notifyd', 'rules', '--id', '9'], ['9']),
+    (['notifyd-send', '-a', 'c'], ['chat']),
+    (['notifyd-send', '-r', ''], ['20']),
+])
+def test_bash_completes_from_the_daemon(tmp_path, words, expected):
+    assert bash_complete(tmp_path, *words, fake=FAKE_DAEMON) == expected
+
+
+def test_app_names_most_frequent_first():
+    from notifyd.cli import app_names
+    history = [{'app': 'mail'}, {'app': 'chat'}, {'app': 'chat'}, {'app': ''}, {'app': None}, {'app': 'a\tb\nc'}]
+    assert app_names(history, [{'app': 'mail'}, {'app': 'mail'}]) == ['mail', 'chat', 'a b c']
 
 
 @pytest.mark.skipif(not shutil.which('bash'), reason='needs bash')
@@ -194,7 +231,13 @@ def bash_complete(tmp_path, *words):
     (['notifyd', 'send', '--prog'], ['--progress']),
     (['notifyd', 'completion', ''], ['zsh', 'bash', 'fish']),
     (['notifyd', 'help', 'c'], ['ctl', 'check', 'completion']),
-    (['notifyd', 'ctl', 'history', '-n', '5', '--'], ['--help', '--app', '--grep', '--since', '--json', '--pick']),
+    (['notifyd', 'ctl', 'history', '-n', '5', '--'], ['--help', '--app', '--grep', '--since', '--json', '--pick',
+                                                       '--ids', '--apps']),
+    (['notifyd', 'ctl', 'hide', '--for', '1'], ['10m', '1h', '1d', '1w']),
+    (['notifyd', 'ctl', 'snooze', '3', '1'], ['10m', '1h', '1d', '1w']),
+    (['notifyd', 'ctl', 'close', '--urgency', 'c'], ['critical']),
+    (['notifyd-send', '--position', 'top-'], ['top-left', 'top-center', 'top-right']),
+    (['notifyd-send', '--hide-parts', 'app'], ['app-icon', 'app-name']),
     (['notifyd-send', '--comp'], ['--completion']),
     (['notifyd-send', '--completion', ''], ['zsh', 'bash', 'fish']),
     (['notifyd-send', '-u', 'l'], ['low']),
@@ -453,3 +496,9 @@ def test_a_broken_preset_is_named_in_the_list(tmp_path, monkeypatch, capsys):
     assert main(['presets']) == 0
     out = capsys.readouterr().out
     assert '(broken: preset odd' in out and 'deadd ' in out
+
+
+def test_send_completes_the_anchors_and_parts_config_takes():
+    from notifyd import config, send
+    assert sorted(send.ANCHORS) == sorted(config.ANCHORS)      # send's in screen order
+    assert set(send.HIDE_PARTS) == config.HIDE_PARTS

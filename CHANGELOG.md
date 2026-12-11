@@ -6,6 +6,23 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.71.0] - 2026-12-11
+
+### Added
+
+- Shell completion offers app names (`--app`, `notifyd-send -a`), modes (`ctl mode`, `rules --mode`), the ids in the
+  history (`ctl pop`, `ctl forget`, `rules --id`), common durations (`--for`, `--since`, `ctl snooze`), the anchors
+  of `--position` and the parts of `--hide-parts`.
+- `notifyd ctl history --ids` and `--apps`, and `notifyd ctl mode --names`, list them for scripts; `ctl status`
+  shows `modes`.
+- `just demo` shows flood control, snooze, do not disturb (`pause --for`, `inhibit`), the history (`--grep`,
+  `stats`, `pop`, `forget --undo`), `ctl rule` on and off, the Copy button for codes and `--body-end`.
+
+### Changed
+
+- The man page says what `notifyd check` checks, lists the unit file and the thumbnail cache, and has examples of
+  the newer commands; `notifyd --help` and `notifyd ctl --help` have more examples.
+
 ## [0.70.0] - 2026-12-11
 
 ### Added
