@@ -678,7 +678,7 @@ class GtkRenderer:
         body.set_ellipsize(Pango.EllipsizeMode.END)
         for lines in range(max(limit // line, 1), 0, -1):
             capped = cap_lines(full, lines)
-            body.set_markup(split_action_links(capped or full)[0])
+            self.set_markup(body, capped or full)
             body.set_lines(lines)
             self.bodies[n.id] = (body, lines, full, capped)
             if not tall():
@@ -971,19 +971,26 @@ class GtkRenderer:
             self.log.warn(f'link {uri}: {exc.message}')
         return True
 
+    def set_markup(self, label, markup):
+        """MARKUP in LABEL (one of label()'s), its action links taken out and remembered."""
+        markup, actions = split_action_links(markup)
+        label.set_markup(markup)
+        if actions and label.link_nid is not None:
+            self.action_labels[label] = (label.link_nid, actions)
+        else:
+            self.action_labels.pop(label, None)
+
     def label(self, markup, css_class, wrap=True, nid=None, spacing=0):
         """A label of MARKUP; NID is the notification whose actions its `action:` links invoke. Those links
         are not GtkLabel links (drawn in the theme's link color and underlined, over the sender's styling):
         their text keeps the sender's look, and action_link_hit() finds a click on it. SPACING is px
         between its lines (SpacedLabel)."""
         label = SpacedLabel(spacing) if spacing else Gtk.Label()
-        markup, actions = split_action_links(markup)
-        label.set_markup(markup)
-        if '<a ' in markup:
-            label.connect('activate-link', self.on_link, nid)
-        if actions and nid is not None:
-            self.action_labels[label] = (nid, actions)
-            label.connect('destroy', lambda widget: self.action_labels.pop(widget, None))
+        label.link_nid = nid
+        # always: a body cut short may get its links only when it is expanded, and without this GTK opens any URI
+        label.connect('activate-link', self.on_link, nid)
+        label.connect('destroy', lambda widget: self.action_labels.pop(widget, None))
+        self.set_markup(label, markup)
         label.set_xalign(0)
         if wrap:
             label.set_line_wrap(True)
@@ -1242,13 +1249,13 @@ class GtkRenderer:
         if on and nid not in self.expanded and (capped is not None or label.get_layout().is_ellipsized()):
             self.expanded.add(nid)
             if capped is not None:
-                label.set_markup(full)
+                self.set_markup(label, full)
             label.set_lines(-1)
             label.set_ellipsize(Pango.EllipsizeMode.NONE)
         elif not on and nid in self.expanded:
             self.expanded.discard(nid)
             if capped is not None:
-                label.set_markup(capped)
+                self.set_markup(label, capped)
             label.set_lines(lines)
             label.set_ellipsize(Pango.EllipsizeMode.END)
             window.resize(1, 1)                    # shrink back to the capped body

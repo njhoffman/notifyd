@@ -757,3 +757,24 @@ def test_the_users_gtk_css_does_not_take_over(display, tmp_path, monkeypatch):
         color = context.get_property('background-color', Gtk.StateFlags.NORMAL)
         assert (color.red, color.green) == (1, 0), color.to_string()
     """)
+
+
+def test_links_past_the_cap_go_through_notifyd(display):
+    run_gtk(display, """
+        for config, hints in (('body: {max-lines: 1}', {}), ('body: {max-lines: 0}', {'x-notifyd-max-height': 60})):
+            manager, renderer = setup('position: {follow: none}\\n' + config)
+            body = 'one\\n<a href="file:///x">two</a>\\n<a href="action:go">three</a>\\nfour\\nfive\\nsix\\nseven'
+            nid = manager.notify('a', summary='s', body=body, actions=['go', 'Go'], hints=hints)
+            label = renderer.bodies[nid][0]
+            assert 'three' not in label.get_text(), label.get_text()
+            renderer.expand(nid, True)
+            assert 'three' in label.get_text()
+            assert 'action:' not in label.get_label()                   # its look is the sender's, not a link's
+            assert [key for key, _start, _end in renderer.action_labels[label][1]] == ['go']
+            stream.truncate(0)
+            assert label.emit('activate-link', 'file:///x') is True     # handled: GTK does not open it
+            assert 'link not opened' in stream.getvalue()
+            renderer.expand(nid, False)
+            assert label not in renderer.action_labels
+            manager.close_all()
+    """)
