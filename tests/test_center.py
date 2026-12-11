@@ -434,8 +434,7 @@ for i in range(5):
 center.toggle('show')
 spin(100)
 assert center.grabbed
-assert selected() is None
-assert press('j') and selected() == 'h4'
+assert selected() == 'h4'                        # opens on the newest
 assert 'selected' in center.cards[0][0].get_child().get_style_context().list_classes()
 press('j'); press('Down')
 assert selected() == 'h2'
@@ -530,6 +529,45 @@ press('d')                                          # forgets that one entry, no
 spin(100)
 assert [e['summary'] for e in manager.history] == ['w1', 'w2', 'w3']
 manager.config.settings['center']['keyboard'] = False
+
+# each opening starts at the top, on the newest card, however it was left
+center.hide()
+for i in range(12):
+    manager.close(manager.notify('tall', summary=f't{i}', body='line<br>' * 3))
+manager.config.settings['center'].update(cards=20)
+center.toggle('show')
+spin(150)
+scrolled = lambda: center.scroll.get_vadjustment().get_value()
+assert selected() == 't11' and scrolled() == 0
+center.window.resize(400, 300)                   # too low for every card
+center.scroll.set_size_request(-1, 200)
+spin(100)
+press('G')
+assert wait_for(lambda: scrolled() > 0)
+left = selected()
+center.toggle('show')                            # already open: nothing moves
+spin(100)
+assert selected() == left and scrolled() > 0
+panel = center.window.get_child()
+center.hide()
+center.toggle('show')                            # the same panel again
+spin(100)
+assert center.window.get_child() is panel and selected() == 't11' and scrolled() == 0
+press('j')
+center.hide()
+manager.close(manager.notify('tall', summary='newer'))   # came while it was closed
+center.toggle('show')
+spin(100)
+assert selected() == 'newer' and scrolled() == 0
+press('j')
+manager.close(manager.notify('tall', summary='newest'))  # came while it is open: the selection stays
+assert wait_for(lambda: center.cards[0][1]['summary'] == 'newest')
+assert selected() == 't11'
+center.hide()
+manager.forget(entry=[e for e in manager.history if e['app'] == 'tall'])
+center.toggle('show')
+spin(100)
+assert selected() == 'w3'
 
 # ? and ctrl+/ open the key help, built from the same table as the keys; any key closes it, unused
 from notifyd.render.center import BINDINGS

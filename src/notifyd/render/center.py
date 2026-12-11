@@ -13,8 +13,8 @@ preset. What changes silently (the clock, the volume) is updated in place on eac
 history shows the newest center.cards entries, with a button for more.
 
 While it is open it grabs the keyboard (it is an override-redirect popup, so it cannot take focus
-the usual way): j/k move between cards and scroll them into view, Enter acts like a left click,
-d removes one; see KEYS. center.keyboard: false leaves the keyboard alone.
+the usual way): it opens at the top with the newest card selected, j/k move between cards and scroll
+them into view, Enter acts like a left click, d removes one; see KEYS. center.keyboard: false leaves the keyboard alone.
 """
 
 import time
@@ -174,6 +174,7 @@ class Center:
 
     # -- window ---------------------------------------------------------------
     def show(self):
+        opening = not self.visible
         if self.window is None:
             self.window = Gtk.Window(type=Gtk.WindowType.POPUP)
             self.window.set_title('notifyd center')
@@ -194,6 +195,8 @@ class Center:
             self.rebuild(playing)
         else:
             self.update_live()
+        if opening:
+            self.select_first()
         self.place()
         self.window.show_all()
         self.grab_keyboard()
@@ -913,6 +916,12 @@ class Center:
             top = position[1]
             self.scroll.get_vadjustment().clamp_page(top, top + box.get_allocated_height())
         return False
+
+    def select_first(self):
+        """The newest card selected and the list at its top, as each opening starts: the panel is kept between
+        openings, and would come back where it was left, with what came since out of sight above."""
+        self.select(0 if self.cards else None)
+        self.scroll.get_vadjustment().set_value(0)
 
     def restore_selection(self):
         """The selected card after a rebuild: the same one, else the one now in its place."""

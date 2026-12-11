@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.66.3] - 2026-12-11
+
+### Fixed
+
+- The notification center always opens at the top with the newest notification selected. It came back where it was
+  left, so newer ones could be out of sight above.
+
 ## [0.66.2] - 2026-12-10
 
 ### Fixed
