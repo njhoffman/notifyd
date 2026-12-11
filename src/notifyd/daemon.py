@@ -8,11 +8,12 @@ from pathlib import Path
 from gi.repository import Gio, GLib
 
 from notifyd import __version__, art
+from notifyd.clock import GLibScheduler
 from notifyd.config import ConfigError, default_path, load_config, load_preset, preset_dirs
 from notifyd.effects import Filter, LockState, Runner, SoundPlayer, XIdle
 from notifyd.history import default_path as history_default_path
 from notifyd.log import EventLog
-from notifyd.manager import GLibScheduler, Manager
+from notifyd.manager import Manager
 from notifyd.server import BUS_NAME, CONTROL_NAME, Server, name_owner, owner_description
 from notifyd.unixsignal import signal_add
 

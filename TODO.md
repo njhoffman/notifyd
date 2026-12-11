@@ -10,20 +10,6 @@ center after popups + history) are under Completed.
 
 Reviewed: 2026-12-11
 
-## 35. Upkeep
-
-- [x] **README and examples for 0.67.0.** (p2) [docs] (added 2026-12-11) (done 2026-12-11 11:39) Neither mentions hiding, sizes, or positions
-      per notification; add them to the README, `examples/demo.yaml` and `docs/design.md`.
-- [~] **Split `manager.py`.** (p3) [refactor] (added 2026-12-11) 1600 lines: move the saved state, the timed
-      pause/mode/schedule, and snooze/hide into modules of their own. The lock and pause bugs above come from each
-      path asking for itself whether one may show; make that one function first.
-- [x] **Prune `arrivals`.** (p3) [perf] (added 2026-12-11) (done 2026-12-11 11:39) `rate-limit` keeps an entry for every app name ever seen; a
-      sender that makes up names grows it without end.
-- [x] **Fuzz the sender's side.** (p3) [test] (added 2026-12-11) (done 2026-12-11 11:39) Feed random markup, hints, actions and filter output
-      through `Server.dispatch` to a drawn popup: no exception, under 200 ms each. It would have found six of the
-      items above.
-- [x] **Add a LICENSE.** (p3) [chore] (added 2026-12-11) (done 2026-12-11 11:44) The repository is public and has none.
-
 ## Completed
 
 ### 1. Decisions (completed 2026-11-10)
@@ -1034,3 +1020,17 @@ Found in a review on 2026-11-26 of the code and of dunst, deadd, mako, swaync an
       unclicked and suppressed, over the history: says what to write a rule for.
 - [x] **`notifyd-send -i ./icon.png` works.** (p3) [feature] (added 2026-12-11) (done 2026-12-11 11:39) The daemon refuses relative paths;
       resolve them in the sender, as `--image` does.
+
+### 35. Upkeep (completed 2026-12-11)
+
+- [x] **README and examples for 0.67.0.** (p2) [docs] (added 2026-12-11) (done 2026-12-11 11:39) Neither mentions hiding, sizes, or positions
+      per notification; add them to the README, `examples/demo.yaml` and `docs/design.md`.
+- [x] **Split `manager.py`.** (p3) [refactor] (added 2026-12-11) (done 2026-12-11 11:47) 1600 lines: move the saved state, the timed
+      pause/mode/schedule, and snooze/hide into modules of their own. The lock and pause bugs above come from each
+      path asking for itself whether one may show; make that one function first.
+- [x] **Prune `arrivals`.** (p3) [perf] (added 2026-12-11) (done 2026-12-11 11:39) `rate-limit` keeps an entry for every app name ever seen; a
+      sender that makes up names grows it without end.
+- [x] **Fuzz the sender's side.** (p3) [test] (added 2026-12-11) (done 2026-12-11 11:39) Feed random markup, hints, actions and filter output
+      through `Server.dispatch` to a drawn popup: no exception, under 200 ms each. It would have found six of the
+      items above.
+- [x] **Add a LICENSE.** (p3) [chore] (added 2026-12-11) (done 2026-12-11 11:44) The repository is public and has none.

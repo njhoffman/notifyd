@@ -2419,3 +2419,11 @@ def test_one_shown_again_is_held_only_by_the_lock(make_manager):
     assert again in m.held_back
     m.set_locked(False)
     assert again in m.displayed and m.why_held(m.active[again]) == ''
+
+
+def test_closing_one_hidden_for_a_while_ends_its_timer(make_manager):
+    m, *_ = make_manager('timeout: never')
+    nid = m.notify('a', summary='s')
+    m.hide(nid, 60)
+    m.close(nid)
+    assert m.hide_timers == {} and m.hidden == []

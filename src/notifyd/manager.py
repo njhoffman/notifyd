@@ -5,16 +5,14 @@ told to show and reports clicks and hovers back, and timers come from a schedule
 thing runs in tests with fakes.
 """
 
-import datetime
 import itertools
-import json
 import time
 from pathlib import Path
 
+from notifyd.clock import MIN_RESUME_MS, _span
 from notifyd.config import ConfigError
 from notifyd.effects import sound_for
-from notifyd.files import write_private
-from notifyd.history import History, valid_entry
+from notifyd.history import History
 from notifyd.images import MAX_THUMB_SIZE, THUMB_SIZE, prune_thumbnails, save_thumbnail
 from notifyd.markup import cut, markup_error, one_time_code, plain_text
 from notifyd.model import (
@@ -31,75 +29,17 @@ from notifyd.model import (
     Notification,
     actions_from_list,
 )
+from notifyd.parked import ParkedMixin
 from notifyd.rules import MATCH_FIELDS, _normalize_actual, _value_matcher, apply_filter, drop_actions, resolve, settle
-
-
-def _span(seconds):
-    """SECONDS as a short duration: 90 -> 1m30s, 3600 -> 1h."""
-    seconds = int(seconds)
-    hours, rest = divmod(seconds, 3600)
-    minutes, secs = divmod(rest, 60)
-    return ''.join(f'{v}{u}' for v, u in ((hours, 'h'), (minutes, 'm'), (secs, 's')) if v) or '0s'
-
+from notifyd.state import StateMixin
+from notifyd.timed import REINHIBIT_WAIT, TimedMixin
 
 SNOOZE_ACTION = 'notifyd-snooze-'   # + seconds: a snooze-buttons button (notifyd's own, the sender never hears)
-REINHIBIT_WAIT = 10_000   # ms after a restart for `ctl inhibit` clients to register again
-MAX_TIMED = 30 * 86400   # s: the longest timed pause or mode (GLib timers end at about 49 days)
 MAX_ARRIVAL_APPS = 1000   # apps whose recent arrivals rate-limit remembers
 # the most of a notification's text taken (characters, and lines of the body): what it costs to parse and lay
 # out grows faster than its length, and the main loop waits for it
 MAX_SUMMARY, MAX_BODY, MAX_BODY_LINES = 1000, 16_000, 500
-MIN_RESUME_MS = 1000   # a notification left by the pointer stays at least this long
-WALL_CHECK_MS = 60_000   # a wall-clock timer looks at the clock this often (a suspend moves it on)
-OPEN_SAVE_MS = 100       # what is open is saved this long after a change, so a burst is one write
 IDLE_RECHECK_MS = 2000  # while the user is idle, expiry is asked again this often
-
-
-class GLibScheduler:
-    def __init__(self):
-        from gi.repository import GLib
-        self.GLib = GLib
-
-    def now(self):
-        return time.monotonic() * 1000
-
-    def call_later(self, ms, fn):
-        def fire():
-            fn()
-            return False
-        return self.GLib.timeout_add(max(int(ms), 0), fire)
-
-    def cancel(self, handle):
-        source = self.GLib.main_context_default().find_source_by_id(handle)
-        if source and not source.is_destroyed():
-            source.destroy()
-
-
-class WallTimer:
-    """Calls FN at UNTIL (wall-clock time). GLib's timers stop while the machine sleeps, so one long timer
-    would fire that much late: this looks at the clock again at least every WALL_CHECK_MS. It also fires
-    once the time there was to wait has run, so a clock set back does not put the end off."""
-
-    def __init__(self, scheduler, until, fn):
-        self.scheduler, self.until, self.fn = scheduler, until, fn
-        self.deadline = scheduler.now() + max(until - time.time(), 0) * 1000
-        self._wait()
-
-    def _wait(self):
-        left = min((self.until - time.time()) * 1000, self.deadline - self.scheduler.now())
-        self.handle = self.scheduler.call_later(min(max(left, 0), WALL_CHECK_MS), self._check)
-
-    def _check(self):
-        self.handle = None
-        if time.time() >= self.until or self.scheduler.now() >= self.deadline:
-            self.fn()
-        else:
-            self._wait()
-
-    def cancel(self):
-        if self.handle is not None:
-            self.scheduler.cancel(self.handle)
-            self.handle = None
 
 
 class NullRenderer:
@@ -115,7 +55,8 @@ class NullRenderer:
         pass
 
 
-class Manager:
+class Manager(StateMixin, TimedMixin, ParkedMixin):
+    # state.py, timed.py and parked.py hold the parts of it; what they share is set here
     def __init__(self, config, log, scheduler, renderer=None, on_closed=None, on_action=None, history_path=None,
                  state_path=None, runner=None, sound=None, idle=None, thumbs_path=None, filter_runner=None,
                  load_saved=True):
@@ -180,50 +121,6 @@ class Manager:
         self.loaded = False
         if load_saved:
             self.load_saved()
-
-    def load_saved(self):
-        """Read the history and state files: the daemon does it once it owns the bus name, so a daemon it
-        replaces (--replace) has written its last entries and state by then."""
-        if self.loaded:
-            return
-        self.loaded = True
-        self.history = History(self.config.settings['history']['size'], self.history_path, self.log)
-        for entry in self.history:                # a picture deleted meanwhile: its card is drawn without
-            for key in ('thumb', 'image'):
-                path = Path(str(entry.get(key) or ''))
-                if self.thumbs_path and path.parent == self.thumbs_path and not path.exists():
-                    del entry[key]
-        state = self._load_state()
-        self.mode = state.get('mode') or 'normal'
-        rules = state.get('rules')
-        self.rule_overrides = {str(k): v for k, v in rules.items() if isinstance(v, bool)} \
-            if isinstance(rules, dict) else {}
-        self._prune_rule_overrides()
-        apps = state.get('hidden_apps')
-        self.hidden_apps = [app for app in apps if isinstance(app, str)] if isinstance(apps, list) else []
-        ends = state.get('hidden_until') if isinstance(state.get('hidden_until'), dict) else {}
-        for app in list(self.hidden_apps):
-            until = ends.get(app.casefold())
-            if isinstance(until, (int, float)) and not isinstance(until, bool):
-                if until <= time.time():          # its time came while notifyd was down
-                    self.hidden_apps.remove(app)
-                else:
-                    self._hide_until(app.casefold(), until)
-        opened = state.get('schedule')
-        self.schedule_opened = {str(k): v for k, v in opened.items() if isinstance(v, (int, float))} \
-            if isinstance(opened, dict) else {}
-        self.missed = state.get('missed') if isinstance(state.get('missed'), int) else 0
-        self._remember_crashed()
-        # ids go on from the kept history, so pop and forget never mix up an old one with a new one
-        self.next_id = max((e.get('id', 0) for e in self.history), default=0) % 0xFFFFFFFF + 1
-        saved_id = state.get('next_id')           # also past those cleared from it, whose ids scripts may hold
-        if isinstance(saved_id, int) and self.next_id < saved_id <= 0xFFFFFFFF:
-            self.next_id = saved_id
-        if state.get('paused') is True:
-            self._restore_held(state.get('held'))
-            self.inhibit_paused = state.get('inhibited') is True
-        self.saved_timers = state                 # start() picks a timed pause or mode up again
-        self._prune_thumbnails()                  # of entries that did not survive the restart
 
     # -- incoming -------------------------------------------------------
     def notify(self, app='', replaces_id=0, app_icon='', summary='', body='', actions=(), hints=None,
@@ -651,6 +548,7 @@ class Manager:
         shown = nid in self.displayed
         held = nid in self.held_back or nid in self.snoozed
         self._unpark(nid)
+        self._end_hide_timer(nid)
         for queue in (self.displayed, self.waiting, self.held_back, self.deferred, self.hidden):
             if nid in queue:
                 queue.remove(nid)
@@ -831,40 +729,7 @@ class Manager:
             else:
                 self.close(nid, DISMISSED)
 
-    # -- pause, reload, history ------------------------------------------
-    def pause(self, on=True, seconds=None):
-        """Pause (do not disturb) or resume; SECONDS ends a pause on its own after that long. Any pause or
-        resume replaces a timed one."""
-        if seconds and not 0 < seconds <= MAX_TIMED:
-            raise ValueError(f'pause --for: at most {MAX_TIMED // 86400} days')
-        self._cancel_timer_handle('inhibit_wait')
-        # a pause by hand (or the schedule) outlasts the inhibitors
-        theirs, self.inhibit_paused = self.inhibit_paused, False
-        if not on and self.inhibitors:            # and a resume ends them
-            self.log.emit('inhibit', message=f'ended by resume: {self._inhibit_reasons()}')
-            self.inhibitors.clear()
-        timed = self.pause_until is not None
-        self._cancel_pause_timer()
-        if on and seconds:
-            self._time_pause(time.time() + seconds)
-        if on == self.paused:
-            if timed or theirs or self.pause_until is not None:
-                self._save_state()
-            return self.paused
-        self.paused = on
-        self.log.emit('paused' if on else 'resumed', message=f'{len(self.held_back)} held back' if not on
-                      else f'for {_span(seconds)}' if self.pause_until is not None else '')
-        if on:                                    # what waits for room does not come out either
-            for nid in [nid for nid in self.waiting if self.why_held(self.active[nid]) == 'paused']:
-                self.waiting.remove(nid)
-                self.held_back.append(nid)
-                self.log.emit('queued', self.active[nid], reason='paused')
-            self._waiting_changed()
-        else:
-            self._release_held()
-        self._save_state()
-        return self.paused
-
+    # -- lock, reload, history ------------------------------------------
     def set_locked(self, on):
         """The screen locked or unlocked (lock.pause): while locked everything is held back, critical
         ones too, and what is on screen goes, since popups can stack above an X locker. Unlocking shows
@@ -938,67 +803,6 @@ class Manager:
         self._save_open()                         # nothing is open any more: the next start finds no crash
         return count
 
-    @staticmethod
-    def _held_record(n):
-        """N as JSON for state.json: what notify() needs to bring it back (image-data bytes are not kept)."""
-        def plain(value):
-            return isinstance(value, (str, int, float, bool)) or value is None
-        actions = [[key, label] for key, label in n.actions if not key.startswith('notifyd-')]   # ours come back
-        text, hints = {'app': n.app, 'summary': n.summary, 'body': n.body}, n.hints
-        if n.sent and not n.filtered:       # as it was sent: the rules rewrite it again when it comes back
-            text = {key: n.sent[key] for key in text}
-            hints = {**n.sent['hints'], **{k: hints[k] for k in ('action-icons',) if k in hints}}
-        return {**text, 'app_icon': n.app_icon,
-                'actions': actions, 'hints': {k: v for k, v in hints.items() if plain(v)},
-                'timeout': n.requested_timeout, 'sender': n.sender, 'received': n.received}
-
-    def _restore_held(self, records):
-        """Pause again and hold back what was held when the daemon stopped (new ids; rules apply again,
-        but their `run:` commands ran when these first arrived)."""
-        self.paused = True
-        restored = 0
-        for record in records if isinstance(records, list) else []:
-            if isinstance(record, dict) and self._restore_record(record, 'held-back'):
-                restored += 1
-        self.log.emit('paused', message=f'restored, {restored} held back' if restored else 'restored')
-
-    def _restore_record(self, record, what):
-        """Bring back a notification _held_record() kept; its new id, or 0 when the record is broken."""
-        try:
-            actions = [item for pair in record.get('actions') or [] for item in pair]
-            nid = self.notify(app=str(record.get('app', '')), summary=str(record.get('summary', '')),
-                              body=str(record.get('body', '')), app_icon=str(record.get('app_icon', '')),
-                              actions=actions, hints=dict(record.get('hints') or {}),
-                              timeout=int(record.get('timeout', -1)),
-                              extra={'run': None, 'filter': None, 'rate-limit': None},   # not a flood: they came before
-                              sender=record.get('sender') or {})
-        except (TypeError, ValueError, AttributeError) as exc:
-            self.log.warn(f'state: a {what} notification could not be restored: {exc}')
-            return 0
-        n = self.active.get(nid)
-        if n is not None and isinstance(record.get('received'), (int, float)):
-            n.received = record['received']
-        return nid
-
-    def set_mode(self, mode, seconds=None):
-        """Switch to MODE; SECONDS switches back to the mode before it after that long (the one before a
-        timed mode when one is running). Any switch replaces a timed one."""
-        if seconds and not 0 < seconds <= MAX_TIMED:
-            raise ValueError(f'mode --for: at most {MAX_TIMED // 86400} days')
-        after = self.mode_after if self.mode_until is not None else self.mode
-        timed = self.mode_until is not None
-        self._cancel_timer_handle('mode_timer')
-        self.mode_until = self.mode_after = None
-        if seconds and mode != after:
-            self._time_mode(time.time() + seconds, after)
-        if mode != self.mode:
-            self.mode = mode
-            self.log.emit('mode', message=mode + (f' for {_span(seconds)}' if self.mode_until else ''))
-            self._save_state()
-        elif timed or self.mode_until is not None:
-            self._save_state()
-        return self.mode
-
     # -- rules on and off -----------------------------------------------
     def rule_on(self, rule):
         """Whether RULE counts: as `ctl rule NAME on|off` set it, else its `enabled` (true unless the config
@@ -1039,329 +843,7 @@ class Manager:
             del self.rule_overrides[name]
         return bool(stale)
 
-    # -- schedule -------------------------------------------------------
-    def _check_schedule(self):
-        """Open the schedule windows that are open now and have not acted on this opening yet, then look
-        again when the next one opens (at least every minute: a suspend or a clock change moves time)."""
-        self._cancel_timer_handle('schedule_timer')
-        windows = self.config.settings.get('schedule') or []
-        now_ts = time.time()
-        now = datetime.datetime.fromtimestamp(now_ts)
-        changed = False
-        for window in windows:
-            found = window.around(now)
-            if found is None or self.schedule_opened.get(window.key) == found[0].timestamp():
-                continue
-            self.schedule_opened[window.key] = found[0].timestamp()
-            changed = True
-            self._open_window(window, found[1], now_ts)
-        keys = {window.key for window in windows}
-        for key in [k for k in self.schedule_opened if k not in keys]:
-            del self.schedule_opened[key]
-            changed = True
-        if changed:
-            self._save_state()
-        if windows:
-            wait = min(window.next_open(now) for window in windows).timestamp() - now_ts
-            self.schedule_timer = self.scheduler.call_later(min(max(wait, 0), 60) * 1000, self._schedule_tick)
-
-    def _schedule_tick(self):
-        self.schedule_timer = None
-        self._check_schedule()
-
-    def _open_window(self, window, closes, now_ts):
-        """WINDOW opened: a pause or mode until CLOSES (a datetime), as `ctl pause --for` would start
-        one. A pause or mode already on with no end is left alone; a timed one that ends sooner runs on
-        to the window's end."""
-        seconds = closes.timestamp() - now_ts
-        until = f'{closes:%H:%M}'
-        if window.pause:
-            if self.paused and not self.inhibit_paused and (self.pause_until is None
-                                                            or self.pause_until >= closes.timestamp()):
-                self.log.info(f'schedule: {window.key}: already paused')
-                return
-            self.log.info(f'schedule: {window.key}: do not disturb until {until}')
-            self.pause(True, seconds)
-        else:
-            if self.mode == window.mode and (self.mode_until is None or self.mode_until >= closes.timestamp()):
-                self.log.info(f'schedule: {window.key}: already in {window.mode}')
-                return
-            self.log.info(f'schedule: {window.key}: mode {window.mode} until {until}')
-            self.set_mode(window.mode, seconds)
-
-    # -- timed pause and mode -------------------------------------------
-    def _cancel_timer_handle(self, name):
-        handle = getattr(self, name)
-        if handle is not None:
-            if isinstance(handle, WallTimer):
-                handle.cancel()
-            else:
-                self.scheduler.cancel(handle)
-            setattr(self, name, None)
-
-    def _cancel_pause_timer(self):
-        self._cancel_timer_handle('pause_timer')
-        self.pause_until = None
-
-    def _time_pause(self, until):
-        self.pause_timer = WallTimer(self.scheduler, until, self._pause_over)
-        self.pause_until = until
-
-    def _pause_over(self):
-        self.pause_timer = None
-        self.pause_until = None
-        if self.paused and self.inhibitors:       # the timed pause ends, but an inhibitor still holds on
-            self.inhibit_paused = True
-            self._save_state()
-        elif self.paused:
-            self.pause(False)
-
-    # -- snooze ----------------------------------------------------------
-    def snooze(self, nid, seconds=0):
-        """Hide open notification NID for SECONDS (0: snooze-default) and show it again then, as itself:
-        it stays open, so its sender's actions still work. Snoozing it again moves its time. False when
-        NID is not open."""
-        seconds = seconds or self.config.settings['snooze-default'] / 1000
-        if not 0 < seconds <= MAX_TIMED:
-            raise ValueError(f'snooze: at most {MAX_TIMED // 86400} days')
-        n = self.active.get(nid)
-        if n is None:
-            return False
-        self._cancel_timer(nid)
-        self.hovered.pop(nid, None)
-        shown = nid in self.displayed
-        for queue in (self.displayed, self.waiting, self.held_back, self.deferred, self.hidden):
-            if nid in queue:
-                queue.remove(nid)
-        if shown:
-            self._render('close', nid, nid)
-        self._unpark(nid)
-        self._park(n, time.time() + seconds)
-        self.log.emit('snoozed', n, reason=f'for {_span(seconds)}')
-        self._fill_waiting()
-        self._waiting_changed()
-        return True
-
-    def _park(self, n, until):
-        self.snoozed[n.id] = (WallTimer(self.scheduler, until, lambda: self._wake(n.id)), until)
-        self._save_state()
-
-    def _unpark(self, nid):
-        entry = self.snoozed.pop(nid, None)
-        if entry is not None:
-            entry[0].cancel()
-
-    def _wake(self, nid):
-        """NID's snooze is over: it comes back as a new arrival would (held back while paused)."""
-        if self.snoozed.pop(nid, None) is None:
-            return
-        n = self.active.get(nid)
-        if n is None:
-            return
-        self._hold_or_place(n)
-        self._save_state()
-
-    def unsnooze(self, nid=None):
-        """End NID's snooze (None: every one) now; how many ended."""
-        ids = [i for i in self.snoozed if nid is None or i == nid]
-        for i in ids:
-            self.snoozed[i][0].cancel()
-            self._wake(i)
-        return len(ids)
-
-    def _restore_snoozed(self, records):
-        """Snoozed ones from the state file: hidden again until their time (new ids, as held ones get)."""
-        for record in records if isinstance(records, list) else []:
-            until = record.get('until') if isinstance(record, dict) else None
-            if not isinstance(until, (int, float)):
-                continue
-            # one whose time came while notifyd was down shows now, as a new arrival
-            self.snooze_restore = until if until > time.time() else None
-            try:
-                self._restore_record(record, 'snoozed')
-            finally:
-                self.snooze_restore = None
-
-    # -- hiding (ctl hide, a click) -------------------------------------
-    def _app_hidden(self, n):
-        sent = n.sent.get('app', n.app)           # a rule may have rewritten the name: either one counts
-        return any(app.casefold() in (n.app.casefold(), sent.casefold()) for app in self.hidden_apps)
-
-    def _park_hidden(self, n, reason=None, ms=None):
-        """N, open and in no queue, hidden: its clock runs on (for MS, else its timeout)."""
-        self._end_hide_timer(n.id)
-        self.hidden.append(n.id)
-        self._start_timer(n, ms)
-        self.log.emit('hidden', n, **({'reason': reason} if reason else {}))
-
-    def _hide_until(self, key, until):
-        """Unhide KEY (an id, or an app's casefolded name) at UNTIL, wall-clock time."""
-        self._end_hide_timer(key)
-
-        def over():
-            self.hide_timers.pop(key, None)
-            if isinstance(key, str):
-                self.unhide_app(key)
-            elif key in self.hidden:
-                self.unhide(key)
-        self.hide_timers[key] = (WallTimer(self.scheduler, until, over), until)
-
-    def _end_hide_timer(self, key):
-        found = self.hide_timers.pop(key, None)
-        if found is not None:
-            found[0].cancel()
-
-    @staticmethod
-    def _check_hide(seconds):
-        if seconds and not 0 < seconds <= MAX_TIMED:
-            raise ValueError(f'hide --for: at most {MAX_TIMED // 86400} days')
-
-    def hide(self, nid, seconds=None):
-        """Take open notification NID off the screen and leave it open: updates and replacements of it stay
-        hidden too (one that turns critical shows), until unhide(), SECONDS from now or its time is up. False
-        when NID is not open."""
-        self._check_hide(seconds)
-        n = self.active.get(nid)
-        if n is None:
-            return False
-        if nid in self.hidden:
-            self._end_hide_timer(nid)
-            if seconds:
-                self._hide_until(nid, time.time() + seconds)
-            return True
-        timer = self._cancel_timer(nid)
-        left = max(timer[1] - self.scheduler.now(), 0) if timer else 0
-        left = max(left, self.hovered.pop(nid, 0))
-        shown, snoozed = nid in self.displayed, nid in self.snoozed
-        self._unpark(nid)
-        held = snoozed or nid in self.held_back
-        for queue in (self.displayed, self.waiting, self.held_back, self.deferred):
-            if nid in queue:
-                queue.remove(nid)
-        if shown:
-            self._render('close', nid, nid)
-        self._park_hidden(n, ms=max(left, MIN_RESUME_MS) if n.timeout > 0 and left else None)
-        if seconds:
-            self._hide_until(nid, time.time() + seconds)
-        if held:
-            self._save_state()
-        self._fill_waiting()
-        self._waiting_changed()
-        return True
-
-    def hide_app(self, app, seconds=None):
-        """Hide APP's open notifications and the ones still to come (critical ones show) until unhide_app() or
-        SECONDS from now, also over a restart. How many were open."""
-        self._check_hide(seconds)
-        if not app.strip():
-            raise ValueError('hide: an app name is needed')
-        if app.casefold() not in [a.casefold() for a in self.hidden_apps]:
-            self.hidden_apps.append(app)
-        self._end_hide_timer(app.casefold())
-        if seconds:
-            self._hide_until(app.casefold(), time.time() + seconds)
-        self._save_state()
-        ids = [nid for nid, n in self.active.items() if nid not in self.hidden and self._app_hidden(n)
-               and app.casefold() in (n.app.casefold(), n.sent.get('app', n.app).casefold())]
-        for nid in ids:
-            self.hide(nid)
-        self.log.emit('hidden', message=f'app {app}' + (f' for {_span(seconds)}' if seconds else ''))
-        return len(ids)
-
-    def unhide(self, nid=None):
-        """Show hidden notification NID again (None: every one, and no app stays hidden), as a new arrival;
-        how many came back."""
-        ids = [i for i in self.hidden if nid is None or i == nid]
-        if nid is None and self.hidden_apps:
-            for app in self.hidden_apps:
-                self._end_hide_timer(app.casefold())
-            self.hidden_apps = []
-            self._save_state()
-            self.log.emit('unhidden', message='every app')
-        for i in ids:
-            self.hidden.remove(i)
-            self._end_hide_timer(i)
-            self._cancel_timer(i)                 # its time starts again once it shows
-            n = self.active[i]
-            self.log.emit('unhidden', n)
-            self._hold_or_place(n)
-        if self.held_back:
-            self._save_state()
-        return len(ids)
-
-    def hidden_until(self):
-        """The apps hidden for a while: casefolded name -> when they show again."""
-        return {key: until for key, (_timer, until) in self.hide_timers.items() if isinstance(key, str)}
-
-    def unhide_app(self, app):
-        """APP's notifications show again, the hidden ones now; how many came back, None when neither the app
-        nor one of its notifications was hidden."""
-        name = app.casefold()
-        ids = [i for i in self.hidden if name in (self.active[i].app.casefold(),
-                                                  self.active[i].sent.get('app', '').casefold())]
-        was = [a for a in self.hidden_apps if a.casefold() == name]
-        if not was and not ids:
-            return None
-        self.hidden_apps = [a for a in self.hidden_apps if a not in was]
-        self._end_hide_timer(name)
-        for i in ids:
-            self.unhide(i)
-        self._save_state()
-        self.log.emit('unhidden', message=f'app {app}')
-        return len(ids)
-
-    # -- inhibit (ctl inhibit -- CMD) -----------------------------------
-    def inhibit(self, reason, owner=None):
-        """Hold notifications back (as a pause) for REASON until uninhibit(cookie); the cookie. A pause
-        already on stays as it was when the last inhibitor ends."""
-        reason = str(reason or '').strip() or 'inhibit'
-        owned = self.inhibit_paused or not self.paused
-        self._cancel_timer_handle('inhibit_wait')
-        cookie = next(self.inhibit_cookies)
-        if not self.paused:
-            self.pause(True)
-        self.inhibitors[cookie] = (reason, owner)
-        self.inhibit_paused = owned
-        self.log.emit('inhibit', message=f'{reason} ({len(self.inhibitors)} holding)')
-        self._save_state()
-        return cookie
-
-    def uninhibit(self, cookie):
-        """End inhibitor COOKIE; the last one ends the pause it started. False when it is not there."""
-        entry = self.inhibitors.pop(cookie, None)
-        if entry is None:
-            return False
-        self.log.emit('inhibit', message=f'{entry[0]} ended ({len(self.inhibitors)} holding)')
-        if not self.inhibitors and self.inhibit_paused and self.paused:
-            self.pause(False)
-        return True
-
-    def uninhibit_owner(self, owner):
-        """OWNER (a bus name) went away: end its inhibitors; how many."""
-        cookies = [cookie for cookie, (_reason, who) in self.inhibitors.items() if who == owner]
-        for cookie in cookies:
-            self.uninhibit(cookie)
-        return len(cookies)
-
-    def _inhibit_reasons(self):
-        return ', '.join(reason for reason, _owner in self.inhibitors.values())
-
-    def _inhibitors_gone(self):
-        self.inhibit_wait = None
-        if not self.inhibitors and self.inhibit_paused and self.paused:
-            self.log.emit('inhibit', message='no inhibitor came back after the restart')
-            self.pause(False)
-
-    def _time_mode(self, until, after):
-        self.mode_timer = WallTimer(self.scheduler, until, self._mode_over)
-        self.mode_until, self.mode_after = until, after
-
-    def _mode_over(self):
-        after = self.mode_after or 'normal'
-        self.mode_timer = None
-        self.mode_until = self.mode_after = None
-        self.set_mode(after)
-
+    # -- starting -------------------------------------------------------
     def start(self):
         """The daemon is wired (renderer and server attached): pick up a timed pause or mode the state file
         kept. Ending one that ran out shows what was held back, which needs both: before them those
@@ -1377,124 +859,12 @@ class Manager:
             self.inhibit_wait = self.scheduler.call_later(REINHIBIT_WAIT, self._inhibitors_gone)
         self._check_schedule()                    # a window open now, also one that opened while notifyd was down
 
-    def _restore_timers(self, state):
-        """Pick up a timed pause or mode the state file kept: what ended while notifyd was down ends now."""
-        until = state.get('paused_until')
-        if isinstance(until, (int, float)) and until - time.time() > MAX_TIMED:
-            self.log.warn('state: a timed pause ends too far ahead (over 30 days); it ends now')
-            until = 0
-        if self.paused and isinstance(until, (int, float)):
-            if until <= time.time():
-                self.pause(False)
-            else:
-                self._time_pause(until)
-        until, after = state.get('mode_until'), state.get('mode_after')
-        if isinstance(until, (int, float)) and until - time.time() > MAX_TIMED:
-            self.log.warn('state: a timed mode ends too far ahead (over 30 days); it ends now')
-            until = 0
-        if isinstance(until, (int, float)) and isinstance(after, str):
-            if until <= time.time():
-                self.set_mode(after)
-            else:
-                self._time_mode(until, after)
-
-    # -- open ones over a crash -----------------------------------------
-    def _open_changed(self):
-        """Something opened, changed or closed: save what is open soon."""
-        if self.keep_open and self.open_path and self.started and self.open_timer is None:
-            self.open_timer = self.scheduler.call_later(OPEN_SAVE_MS, self._save_open)
-
-    def _save_open(self):
-        """What is open, for the next start should this daemon crash: not what state.json keeps (snoozed, held
-        back by a pause), nor what the history would not (transient, history.keep: false)."""
-        self._cancel_timer_handle('open_timer')
-        if not self.keep_open or not self.open_path or not self.started:
-            return
-        elsewhere = {*self.snoozed, *(self.held_back if self.paused else ())}
-        self._write_open([{'entry': self._entry(n), 'record': self._held_record(n), 'restored': n.restored}
-                          for nid, n in self.active.items() if nid not in elsewhere and self._kept(n)])
-
-    def _write_open(self, records):
-        try:
-            if records:
-                write_private(self.open_path, json.dumps(records))
-            else:
-                self.open_path.unlink(missing_ok=True)
-        except OSError as exc:
-            self.log.warn(f'state {self.open_path}: {exc.strerror}')
-
-    def _remember_crashed(self):
-        """What was open when the last daemon crashed (one that stops closes all it has) goes into the history,
-        as missed; the critical ones wait for start() to show them again. Only once: one shown again before
-        may be what crashed it."""
-        if not self.keep_open or not self.open_path:
-            return
-        try:
-            records = json.loads(self.open_path.read_text())
-        except FileNotFoundError:
-            return
-        except (OSError, ValueError) as exc:
-            self.log.warn(f'state {self.open_path}: {exc}')
-            return
-        missed = 0
-        for record in records if isinstance(records, list) else []:
-            entry = record.get('entry') if isinstance(record, dict) else None
-            if not valid_entry(entry):
-                continue
-            if entry.get('urgency') == 'critical' and not record.get('restored') \
-                    and isinstance(record.get('record'), dict):
-                self.crash_records.append({**record, 'restored': True})
-                continue
-            self.history.append({**entry, 'closed': 'crash', 'closed_at': time.time()})
-            missed += 1
-        self.missed += missed
-        if missed or self.crash_records:
-            self.log.warn(f'notifyd did not stop cleanly last time: of what was open, {missed} went to the history '
-                          f'and {len(self.crash_records)} critical shown again')
-
-    def _restore_crashed(self):
-        records, self.crash_records = self.crash_records, []
-        if self.open_path:
-            # marked as shown again before they are (see _remember_crashed); without a history to keep, removed
-            self._write_open(records)
-        for record in records:
-            n = self.active.get(self._restore_record(record['record'], 'critical'))
-            if n is not None:
-                n.restored = True
-        self._save_open()
-
     def seen(self):
         """The center opened: what was missed has been seen."""
         if self.missed:
             self.missed = 0
             self.log.emit('missed', level='debug', message='0')
             self._save_state()
-
-    def _load_state(self):
-        if not self.state_path:
-            return {}
-        try:
-            state = json.loads(self.state_path.read_text())
-        except (OSError, ValueError):
-            return {}
-        return state if isinstance(state, dict) else {}
-
-    def _save_state(self):
-        if not self.state_path:
-            return
-        try:
-            held = [self._held_record(self.active[nid]) for nid in self.held_back if nid in self.active]
-            write_private(self.state_path, json.dumps({
-                'mode': self.mode, 'paused': self.paused, 'held': held, 'missed': self.missed,
-                'paused_until': self.pause_until, 'mode_until': self.mode_until, 'mode_after': self.mode_after,
-                'hidden_apps': self.hidden_apps, 'hidden_until': self.hidden_until(),
-                'rules': self.rule_overrides, 'schedule': self.schedule_opened,
-                'inhibited': self.paused and self.inhibit_paused, 'next_id': self.next_id,
-                'snoozed': [{**self._held_record(self.active[nid]), 'until': until}
-                            for nid, (_handle, until) in self.snoozed.items() if nid in self.active]}))
-        except OSError as exc:
-            self.log.warn(f'state {self.state_path}: {exc.strerror}')
-        self._save_open()                         # one held or snoozed now is in one file, not both
 
     def forget(self, nid=None, entry=None):
         """Remove ENTRY (or a list of them), else NID's entries, else all of the history; how many entries went."""
