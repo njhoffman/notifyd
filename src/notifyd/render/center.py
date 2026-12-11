@@ -30,7 +30,7 @@ from notifyd.rules import known_modes
 VOLUME_DELAY = 50   # ms after the slider stops moving before pactl is run
 
 REFRESH_EVENTS = {'shown', 'replaced', 'expired', 'dismissed', 'closed', 'suppressed', 'paused', 'resumed', 'mode',
-                  'reload', 'history', 'queued', 'waiting', 'snoozed'}
+                  'reload', 'history', 'queued', 'waiting', 'snoozed', 'hidden', 'unhidden'}
 # Idle priorities around GTK's own (resize 110, redraw 120): a rebuild runs before them, since a
 # scrollbar fading out redraws for a second and would hold back anything at the default 200; the
 # scroll to a selected card runs between them, once the card has its place.
@@ -51,6 +51,7 @@ BINDINGS = [
     (('Return', 'KP_Enter'), 'enter', 'act on the card (shows a closed one again)', ('activate',)),
     (('d', 'Delete'), 'd / delete', 'close it, or forget it from history', ('remove',)),
     (('z',), 'z', 'snooze an open card (snooze-default, 10m), or end its snooze', ('snooze_selected',)),
+    (('h',), 'h', 'hide an open card (its updates too), or show a hidden one', ('hide_selected',)),
     (('slash',), '/', 'search the cards (enter keeps the filter, esc clears it)', ('start_search',)),
     (('e',), 'e', 'whole body of the card, or three lines', ('toggle_expand',)),
     (('i',), 'i', 'details of the card: app, icon, sender, rules, times', ('show_details',)),
@@ -427,6 +428,9 @@ class Center:
         if buttons is not None:
             top.pack_start(buttons, False, False, 0)
 
+        for app in self.manager.hidden_apps:
+            top.pack_start(self.hidden_app_row(app), False, False, 0)
+
         rows = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self.cards = []
         self.reply_entries = {}
@@ -605,6 +609,18 @@ class Center:
         self.rebuild()
         self.window.show_all()
 
+    def hidden_app_row(self, app):
+        """An app hidden with ctl hide --app, and the button that ends it."""
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        row.get_style_context().add_class('center-hidden')
+        text = GLib.markup_escape_text(f'{app} is hidden')
+        row.pack_start(self.renderer.label(text, 'appname', wrap=False), True, True, 0)
+        button = Gtk.Button(label='Unhide')
+        button.set_tooltip_text(f'show notifications of {app} again')
+        button.connect('clicked', lambda _b: self.manager.unhide_app(app))
+        row.pack_end(button, False, False, 0)
+        return row
+
     # -- buttons (center.buttons) ----------------------------------------------
     BUTTON_STATE_DELAY = 600   # ms after a click before its state command runs again
 
@@ -780,6 +796,11 @@ class Center:
             until = time.strftime('%H:%M' if today else '%a %d %b %H:%M', until)
             box.pack_start(self.renderer.label(f'snoozed until {until}', 'center-snoozed', wrap=False),
                            False, False, 0)
+        if entry.get('state') == 'hidden':
+            button = Gtk.Button(label='Unhide')
+            button.set_tooltip_text('show it as a popup again (h)')
+            button.connect('clicked', lambda _b: self.manager.unhide(nid))
+            card.pack_end(button, False, False, 0)    # in the card: its style has the button's look
         events = Gtk.EventBox()
         events.set_visible_window(False)
         events.add(box)
@@ -1007,6 +1028,14 @@ class Center:
         if opened and not self.manager.unsnooze(entry['id']):
             self.manager.snooze(entry['id'])
 
+    def hide_selected(self):
+        index = self.index()
+        if index is None:
+            return
+        _box, entry, opened = self.cards[index]
+        if opened and not self.manager.unhide(entry['id']):
+            self.manager.hide(entry['id'])
+
     def remove(self):
         index = self.index()
         if index is None:
@@ -1145,6 +1174,6 @@ class Center:
             self.manager.forget()
             return
         for entry in self.manager.listing():
-            if entry['state'] not in ('held', 'snoozed') and self.matches(entry):   # as close_all, not those
+            if entry['state'] not in ('held', 'snoozed', 'hidden') and self.matches(entry):   # as close_all, not those
                 self.manager.close(entry['id'], DISMISSED, pending_too=True)
         self.manager.forget(entry=[e for e in self.manager.history if self.matches(e)])

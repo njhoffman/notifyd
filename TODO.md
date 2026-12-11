@@ -10,6 +10,24 @@ center after popups + history) are under Completed.
 
 Reviewed: 2026-12-09
 
+## 31. Sizes, positions, hiding and the test-progress popup
+
+- [x] **Width and height for one notification.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 10:02) `notifyd-send --width` and
+      `--height`, and a `height` config key; rules can set both.
+- [x] **Maximum width and height.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 10:02) `--max-width` and `--max-height` (`max-width`,
+      `max-height`): the popup fits its content up to that; text past it is cut with an ellipsis.
+- [x] **Position for one notification.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 10:02) `--position`: an anchor, or pixels `X,Y`
+      (negative from the right or bottom); new anchors `center`, `center-left`, `center-right`.
+- [x] **Hide a notification through its updates.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 10:02) `ctl hide` and `unhide` by id or
+      `--app`: replaced and updated ones stay hidden, one that turns critical comes back. An app stays hidden for new
+      ones too, across restarts, until unhidden; `ctl status` lists it.
+- [x] **Click to hide.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 10:02) `--click-hide`, or `click: {left: hide}` in a rule.
+- [x] **Unhide in the notification center.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 10:02) An Unhide button on hidden cards and one
+      for each hidden app, and a key.
+- [ ] **A nicer test-progress notification.** (p2) [feature] (added 2026-12-11) In `~/.shell` (test-progress's
+      `notify.py`), after notifyd has the above: no app name or time, the time left as `-1:15` right-aligned on the
+      file's line (`--body-end`), clearer colors, a click hides it. Waits for the other session's commit there.
+
 ## Completed
 
 ### 1. Decisions (completed 2026-11-10)

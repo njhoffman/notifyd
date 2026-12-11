@@ -15,6 +15,14 @@ TAG_HINTS = ('x-dunst-stack-tag', 'x-canonical-private-synchronous', 'synchronou
 
 # markup drawn at the right end of the title line (a rating, a count): never cut, the title is
 TITLE_END_HINT = 'x-notifyd-title-end'
+# markup drawn at the right end of the body's last line (the time left), never cut: the line is
+BODY_END_HINT = 'x-notifyd-body-end'
+# the size, place and parts of one notification, and whether a left click hides it (rules.hint_settings)
+SIZE_HINTS = {'x-notifyd-width': 'width', 'x-notifyd-height': 'height', 'x-notifyd-max-width': 'max-width',
+              'x-notifyd-max-height': 'max-height'}
+POSITION_HINT = 'x-notifyd-position'
+HIDE_PARTS_HINT = 'x-notifyd-hide-parts'
+CLICK_HIDE_HINT = 'x-notifyd-click-hide'
 # a replace that sends no actions keeps the ones of the notification it replaces (a progress update
 # leaves the sender's buttons alone)
 KEEP_ACTIONS_HINT = 'x-notifyd-keep-actions'
@@ -23,7 +31,7 @@ REPLY_ACTION = 'inline-reply'
 # the action notifyd adds when the text holds a one-time code (copy-code): copies it, nothing is sent
 COPY_CODE_ACTION = 'notifyd-copy-code'
 # the position keys that tell stacks apart
-STACK_KEYS = ('anchor', 'margin', 'gap', 'follow', 'monitor')
+STACK_KEYS = ('anchor', 'x', 'y', 'margin', 'gap', 'follow', 'monitor')
 
 
 @dataclass
@@ -101,8 +109,14 @@ class Notification:
         return value if isinstance(value, str) and value.strip() else ''
 
     @property
+    def body_end(self):
+        """The x-notifyd-body-end hint's markup, or '' when it is not set or blank."""
+        value = self.hints.get(BODY_END_HINT)
+        return value if isinstance(value, str) and value.strip() else ''
+
+    @property
     def stack(self):
-        """Which stack of popups it goes in: the same position (anchor, margin, gap, follow, monitor) is the
+        """Which stack of popups it goes in: the same position (anchor, x, y, margin, gap, follow, monitor) is the
         same stack; a rule's `position` starts another one."""
         position = self.settings.get('position') or {}
         return json.dumps({key: position.get(key) for key in STACK_KEYS}, sort_keys=True, default=str)

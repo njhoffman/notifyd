@@ -8,6 +8,9 @@ the text, --dontQuitOnAction, --close). On top, flags for hints that otherwise n
   --image PATH|ICON     image-path hint (a file:// URI, which deadd needs, or an icon name)
   --progress N          value hint: a progress bar at N percent
   --title-end MARKUP    x-notifyd-title-end: drawn at the right of the title (notifyd only)
+  --body-end MARKUP     x-notifyd-body-end: drawn at the right of the body's last line (notifyd only)
+  --width, --height, --max-width, --max-height PX, --position ANCHOR|X,Y, --hide-parts LIST, --click-hide
+                        the popup's size, place, left-out parts, and a left click that hides it (notifyd only)
   --keep-actions        x-notifyd-keep-actions: a replace that sends no actions keeps the old ones (notifyd only)
   --desktop-entry, --sound-name, --sound-file, --suppress-sound, --resident, --fg, --bg, --frame, --highlight
 With actions it waits and prints the key of the action chosen, then exits (as notify-send does);
@@ -27,7 +30,7 @@ from pathlib import Path
 from gi.repository import Gio, GLib
 
 from notifyd import __version__
-from notifyd.argtypes import EXPIRE_MS, NOTIFICATION_ID
+from notifyd.argtypes import EXPIRE_MS, NOTIFICATION_ID, PIXELS
 
 BUS_NAME = 'org.freedesktop.Notifications'
 OBJECT_PATH = '/org/freedesktop/Notifications'
@@ -38,6 +41,14 @@ HINT_TYPES = {'int': 'i', 'double': 'd', 'string': 's', 'byte': 'y', 'boolean': 
 # flag dest -> (hint, how): 's' a string, 'path' an absolute path, 'b' true when given
 FLAG_HINTS = {
     'title_end': ('x-notifyd-title-end', 's'),
+    'body_end': ('x-notifyd-body-end', 's'),
+    'width': ('x-notifyd-width', 'i'),
+    'height': ('x-notifyd-height', 'i'),
+    'max_width': ('x-notifyd-max-width', 'i'),
+    'max_height': ('x-notifyd-max-height', 'i'),
+    'position': ('x-notifyd-position', 's'),
+    'hide_parts': ('x-notifyd-hide-parts', 's'),
+    'click_hide': ('x-notifyd-click-hide', 'b'),
     'desktop_entry': ('desktop-entry', 's'),
     'sound_name': ('sound-name', 's'),
     'sound_file': ('sound-file', 'path'),
@@ -118,6 +129,9 @@ def expand_multi(argv):
         token = argv[i]
         out.append(token)
         i += 1
+        if token == '--position' and i < len(argv) and re.fullmatch(r'-\d+\s*,.*', argv[i]):
+            out[-1] = f'--position={argv[i]}'     # -20,-20 is a value, which argparse takes for a flag
+            i += 1
         if token == '--':
             out += argv[i:]
             break
@@ -226,6 +240,25 @@ Rules may override the timeout, urgency and look; `notifyd rules --app NAME` sho
 """
 
 
+def position(text):
+    """--position's argparse type."""
+    from notifyd.config import ConfigError, parse_position
+    try:
+        parse_position(text)
+    except ConfigError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from None
+    return text
+
+
+def hide_parts(text):
+    """--hide-parts' argparse type."""
+    from notifyd.config import HIDE_PARTS
+    unknown = [part for part in re.split(r'[,\s]+', text) if part and part not in HIDE_PARTS]
+    if unknown:
+        raise argparse.ArgumentTypeError(f'unknown part {unknown[0]!r} (parts: {", ".join(sorted(HIDE_PARTS))})')
+    return text
+
+
 def build_parser(prog='notifyd send', standalone=False):
     """The send flags. STANDALONE (notifyd-send) adds --completion; `notifyd send` gets it from `notifyd
     completion`."""
@@ -258,6 +291,8 @@ def build_parser(prog='notifyd send', standalone=False):
     hints.add_argument('--progress', type=int, default=None, metavar='N', help='progress bar at N percent')
     hints.add_argument('--title-end', default=None, metavar='MARKUP',
                        help='shown at the right end of the title: a rating, a count (notifyd only)')
+    hints.add_argument('--body-end', default=None, metavar='MARKUP',
+                       help='shown at the right end of the last line of the body: the time left (notifyd only)')
     hints.add_argument('--desktop-entry', default=None, metavar='NAME',
                        help='the sender\'s .desktop file name, without .desktop (gives the icon; rules match it)')
     hints.add_argument('--sound-name', default=None, metavar='NAME', help='a freedesktop sound name to play')
@@ -273,6 +308,23 @@ def build_parser(prog='notifyd send', standalone=False):
     hints.add_argument('--bg', default=None, metavar='COLOR', help='background of this notification (bgcolor)')
     hints.add_argument('--frame', default=None, metavar='COLOR', help='border color of this notification (frcolor)')
     hints.add_argument('--highlight', default=None, metavar='COLOR', help='progress bar color (hlcolor)')
+
+    look = parser.add_argument_group('size and place (notifyd only; rules win over these)')
+    look.add_argument('--width', type=PIXELS, default=None, metavar='PX', help='this wide')
+    look.add_argument('--height', type=PIXELS, default=None, metavar='PX',
+                      help='this tall: text past it is cut (hovering shows it)')
+    look.add_argument('--max-width', type=PIXELS, default=None, metavar='PX',
+                      help='as wide as its content, up to this')
+    look.add_argument('--max-height', type=PIXELS, default=None, metavar='PX',
+                      help='as tall as its content, up to this: text past it is cut (hovering shows it)')
+    look.add_argument('--position', type=position, default=None, metavar='WHERE',
+                      help='top-left, top-center, top-right, center-left, center, center-right, bottom-left, '
+                           'bottom-center, bottom-right, or X,Y in pixels on the monitor (negative: from the '
+                           'right or bottom)')
+    look.add_argument('--hide-parts', type=hide_parts, default=None, metavar='LIST',
+                      help='leave out parts, e.g. app-name,time (also app-icon, title, body, image, actions, progress)')
+    look.add_argument('--click-hide', action='store_true',
+                      help='a left click hides it, and its updates (ctl unhide or the center bring it back)')
 
     acting = parser.add_argument_group('actions, replacing and waiting')
     acting.add_argument('-A', '--action', action='append', default=[], metavar='[NAME=]TEXT',
@@ -332,7 +384,7 @@ def build_hints(args):
         elif value is not None:
             if how == 'path':
                 value = str(Path(value).expanduser().resolve())
-            hints[hint] = GLib.Variant('s', value)
+            hints[hint] = GLib.Variant('i' if how == 'i' else 's', value)
     return hints
 
 

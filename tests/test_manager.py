@@ -505,7 +505,7 @@ def test_held_back_notifications_and_pause_survive_a_restart(make_manager, tmp_p
     assert json.loads(state.read_text()) == {'mode': 'normal', 'paused': False, 'held': [], 'missed': 0,
                                              'paused_until': None, 'mode_until': None, 'mode_after': None,
                                              'rules': {}, 'schedule': {}, 'inhibited': False, 'next_id': again.next_id,
-                                             'snoozed': []}
+                                             'snoozed': [], 'hidden_apps': []}
 
 
 def test_a_held_one_closed_while_paused_leaves_the_saved_queue(make_manager, tmp_path):
@@ -2020,3 +2020,129 @@ def test_unforget_keeps_the_thumbnails_and_the_history_size(make_manager, tmp_pa
     m.forget()                                                        # the next set: that one is gone for good
     m.close(m.notify('a', summary='four'))
     assert not thumb.exists()
+
+
+def test_hidden_ones_stay_hidden_through_updates(make_manager):
+    m, _s, renderer, events, closed, actions = make_manager()
+    nid = m.notify('a', summary='10%', actions=['stop', 'Stop'], timeout=0)
+    assert m.hide(nid) and m.hide(nid) and not m.hide(999)
+    assert nid not in m.displayed and renderer.calls[-1] == ('close', nid) and closed == []
+    assert [e['state'] for e in m.listing()] == ['hidden'] and m.status()['hidden'] == 1
+    renderer.calls.clear()
+    m.notify('a', replaces_id=nid, summary='20%', actions=['stop', 'Stop'], timeout=0)
+    tagged = m.notify('b', summary='1', hints={'x-dunst-stack-tag': 't'}, timeout=0)
+    m.hide(tagged)
+    assert m.notify('b', summary='2', hints={'x-dunst-stack-tag': 't'}, timeout=0) == tagged
+    assert [c for c in renderer.calls if c[0] in ('show', 'update') and c != ('show', tagged)] == []
+    assert m.active[nid].summary == '20%' and m.active[tagged].summary == '2'
+    assert m.invoke(nid, 'stop') and actions == [(nid, 'stop')]
+    again = m.notify('a', summary='10%', actions=['stop', 'Stop'], timeout=0)
+    assert m.close_all() == 1 and again not in m.active and tagged in m.active   # what is on screen only
+    assert m.unhide() == 1 and m.displayed == [tagged] and m.hidden == []
+    assert 'hidden' in kinds(events) and 'unhidden' in kinds(events)
+
+
+def test_a_hidden_one_that_turns_critical_shows(make_manager):
+    m, *_ = make_manager()
+    nid = m.notify('a', summary='running', hints={'urgency': 0}, timeout=0)
+    m.hide(nid)
+    m.notify('a', replaces_id=nid, summary='FAILED', hints={'urgency': 2})
+    assert m.displayed == [nid] and m.hidden == []
+    m.hide(nid)                                                       # hidden while critical: it stays so
+    m.notify('a', replaces_id=nid, summary='FAILED again', hints={'urgency': 2})
+    assert m.displayed == [] and m.hidden == [nid]
+
+
+def test_a_hidden_one_expires_and_its_place_is_free(make_manager):
+    m, s, _r, _e, closed, _a = make_manager('timeout: 5s\nmax-visible: 1\n')
+    first, second = m.notify('a', summary='1'), m.notify('a', summary='2')
+    s.advance(3000)
+    m.hide(first)
+    assert m.displayed == [second]
+    s.advance(2000)
+    assert closed == [(first, EXPIRED)] and m.hidden == []
+    m.hide(second)
+    m.notify('a', replaces_id=second, summary='2b')                  # an update starts its time again
+    s.advance(4999)
+    assert second in m.hidden
+    m.unhide(second)                                                 # and so does showing it
+    s.advance(4999)
+    assert m.displayed == [second]
+    s.advance(1)
+    assert m.displayed == []
+
+
+def test_hide_then_hover_snooze_and_pause(make_manager):
+    m, s, *_ = make_manager('timeout: 5s')
+    nid = m.notify('a', summary='1')
+    m.hold(nid)
+    m.hide(nid)                                                      # under the pointer, as a click hides it
+    assert m.hovered == {}
+    m.snooze(nid, 60)
+    assert m.hidden == [] and nid in m.snoozed
+    m.hide(nid)
+    assert m.snoozed == {} and m.hidden == [nid]
+    m.pause()
+    m.unhide(nid)
+    assert m.held_back == [nid] and m.hidden == []
+    m.pause(False)
+    assert m.displayed == [nid]
+    s.advance(5000)
+    assert m.active == {}
+
+
+def test_hiding_an_app(make_manager, tmp_path):
+    state = tmp_path / 'state.json'
+    m, _s, _r, _e, closed, _a = make_manager(state_path=state)
+    one, other = m.notify('Tests', summary='1', timeout=0), m.notify('mail', summary='m', timeout=0)
+    assert m.hide_app('tests') == 1
+    new = m.notify('Tests', summary='2', timeout=0)
+    assert m.displayed == [other] and m.hidden == [one, new] and m.status()['hidden_apps'] == ['tests']
+    loud = m.notify('Tests', summary='3', hints={'urgency': 2})
+    assert m.displayed[0] == loud
+    m.shutdown()
+    assert {nid for nid, _reason in closed} == {one, new, other, loud}    # none is left without its signal
+    m, *_ = make_manager(state_path=state)
+    nid = m.notify('Tests', summary='after a restart', timeout=0)
+    assert m.hidden == [nid]
+    assert m.unhide_app('TESTS') == 1 and m.displayed == [nid] and m.status()['hidden_apps'] == []
+    assert m.unhide_app('tests') is None
+    assert 'tests' not in json.loads(state.read_text())['hidden_apps']
+    m.hide_app('x')
+    assert m.unhide() == 0 and m.hidden_apps == []                  # everything: apps too
+    with pytest.raises(ValueError):
+        m.hide_app(' ')
+
+
+def test_a_click_hides(make_manager):
+    m, *_ = make_manager('rules:\n- match: {app: ruled}\n  click: {left: hide}\n')
+    for nid in (m.notify('ruled', summary='1'), m.notify('b', summary='2', hints={'x-notifyd-click-hide': True})):
+        m.click(nid, 'left')
+        assert nid in m.hidden
+    plain = m.notify('b', summary='3')
+    m.click(plain, 'left')
+    assert plain not in m.active
+
+
+def test_size_position_and_parts_hints(make_manager):
+    m, *_ = make_manager('max-width: 400\nhide: [time]\nrules:\n- match: {app: ruled}\n'
+                         '  position: {anchor: bottom-left}\n  max-height: 90\n')
+    def settings(app, **hints):
+        return m.active[m.notify(app, summary=str(hints), hints={f'x-notifyd-{k.replace("_", "-")}': v
+                                                                 for k, v in hints.items()})].settings
+    got = settings('a', width=200, height=50, position='10,-20', hide_parts='app-name, time,nonsense')
+    assert (got['width'], got['max-width'], got['height']) == (200, None, 50)     # over the config's max-width
+    assert (got['position']['x'], got['position']['y']) == (10, -20)
+    assert set(got['hide']) == {'time', 'app-name'}
+    got = settings('ruled', height=50, position='10,20')                          # the rule wins
+    assert (got['height'], got['max-height']) == (None, 90)
+    assert (got['position']['anchor'], got['position']['x']) == ('bottom-left', None)
+    for bad in ({'width': -5}, {'width': 'wide'}, {'height': True}, {'position': 'nowhere'}, {'hide_parts': 3},
+                {'click_hide': 'yes'}):
+        got = settings('a', **bad)
+        assert got['max-width'] == 400 and got['height'] is None and got['position']['x'] is None
+        assert got['hide'] == ['time'] and got['click']['left'] == 'dismiss'
+    for bad in ('height: -1', 'max-width: wide', 'position: {x: left}', 'click: {left: vanish}'):
+        with pytest.raises(ConfigError):
+            load_config(text=bad)
+    assert load_config(text='position: {anchor: center}\nclick: {left: hide}\n')

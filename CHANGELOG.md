@@ -6,6 +6,26 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.67.0] - 2026-12-11
+
+### Added
+
+- `notifyd-send --width`, `--height`, `--max-width` and `--max-height` size one popup; the maximums fit its content up
+  to that. `height`, `max-width` and `max-height` do it in the config and in rules.
+- `notifyd-send --position` places one popup: an anchor such as `top-center`, or pixels (`100,200`, negative from the
+  right or bottom). New anchors `center`, `center-left` and `center-right`, and `position.x` and `position.y`.
+- `notifyd ctl hide ID` hides a notification through its updates and replacements, until it turns critical; `hide --app
+  NAME` hides an app's, new ones too. `unhide`, the Unhide buttons in the center and its `h` key bring them back.
+- `notifyd-send --click-hide`, or `click: {left: hide}`, hides a popup with a click. `click` works in rules now.
+- `notifyd-send --hide-parts app-name,time` leaves out parts of one popup, and `--body-end` puts text at the right end
+  of the body's last line.
+
+### Fixed
+
+- A `~/.config/gtk-3.0/gtk.css` that imports a theme no longer restyles the popups: progress bars and buttons have
+  notifyd's colors and sizes again.
+- A popup whose update made it narrower stays at the edge of the monitor.
+
 ## [0.66.3] - 2026-12-11
 
 ### Fixed

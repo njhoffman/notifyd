@@ -17,13 +17,18 @@ PRESET_DIR = Path(__file__).parent / 'presets'
 DEFAULTS = {
     'preset': 'deadd',
     'position': {
-        'anchor': 'top-right',   # top-left, top-center, top-right, bottom-left, bottom-center, bottom-right
+        'anchor': 'top-right',   # top-, center- or bottom- and left, center or right; center: the middle
+        'x': None,               # pixels from the left of the work area (negative: from its right), over the anchor
+        'y': None,               # pixels from its top (negative: from its bottom, and the stack grows upward)
         'margin': [30, 5],       # distance from the anchored edges: [vertical, horizontal]
         'gap': 10,               # space between stacked notifications
         'follow': 'mouse',       # mouse (the monitor under the pointer), focus (the focused window's) or none
         'monitor': 0,            # without follow (or when it finds none): an index or an output name (DP-1)
     },
     'width': 350,
+    'height': None,              # px, at least; text past it is cut (hovering shows it)
+    'max-width': None,           # instead of width: as wide as the content, up to this
+    'max-height': None,          # no taller than this: text past it is cut (hovering shows it)
     'timeout': 8000,             # ms; 0 never expires
     'timeout-critical': 0,       # critical notifications without a rule timeout
     'max-visible': 6,            # more wait until one closes
@@ -78,7 +83,8 @@ DURATION_KEYS = ('timeout', 'timeout-critical', 'idle-threshold', 'filter-timeou
                  'snooze-default')
 GROUP_FIELDS = ('app', 'summary', 'category', 'urgency')
 FOLLOW = ('mouse', 'focus', 'none')
-ANCHORS = tuple(f'{v}-{h}' for v in ('top', 'bottom') for h in ('left', 'center', 'right'))
+ANCHORS = (*(f'{v}-{h}' for v in ('top', 'bottom') for h in ('left', 'center', 'right')),
+           'center-left', 'center', 'center-right')
 RUN_EVENTS = ('receive', 'action', 'close')
 HIDE_PARTS = {'app-icon', 'app-name', 'time', 'title', 'body', 'image', 'actions', 'progress'}
 
@@ -144,7 +150,9 @@ def format_duration(ms):
 
 
 # settings the renderer reads as whole numbers: (path, may be negative)
-NUMBER_KEYS = ((('width',), False), (('image', 'size'), False), (('image', 'margin-right'), True),
+NUMBER_KEYS = ((('width',), False), (('height',), False), (('max-width',), False), (('max-height',), False),
+               (('position', 'x'), True), (('position', 'y'), True),
+               (('image', 'size'), False), (('image', 'margin-right'), True),
                (('icon', 'size'), False), (('title', 'max-lines'), False), (('body', 'max-lines'), False),
                (('position', 'monitor'), False), (('history', 'size'), False), (('max-visible',), False),
                (('center', 'width'), False), (('center', 'cards'), False),
@@ -183,6 +191,35 @@ def _check_position(settings, where):
     monitor = position.get('monitor')
     if isinstance(monitor, str) and monitor.strip() and not monitor.strip().lstrip('-').isdigit():
         position['monitor'] = monitor.strip()
+
+
+def parse_position(text):
+    """The `position` settings of a --position: an anchor (top-center) or pixels X,Y."""
+    text = str(text).strip()
+    if text in ANCHORS:
+        return {'anchor': text, 'x': None, 'y': None}
+    found = re.fullmatch(r'(-?\d{1,5})\s*,\s*(-?\d{1,5})', text)
+    if not found:
+        raise ConfigError(f'position: expected X,Y in pixels or one of {", ".join(ANCHORS)}, got {text!r}')
+    return {'x': int(found.group(1)), 'y': int(found.group(2))}
+
+
+# a size and the maximum that replaces it: the one set last (the config, the hints, each rule) counts
+SIZE_PAIRS = (('width', 'max-width'), ('height', 'max-height'))
+
+
+def lay_over(base, over):
+    """deep_merge, but a width in OVER ends a max-width in BASE and the other way round (heights too), and
+    an anchor ends x and y."""
+    out = deep_merge(base, over)
+    for pair in SIZE_PAIRS:
+        for mine, other in (pair, pair[::-1]):
+            if over.get(mine) and not over.get(other):
+                out[other] = None
+    position = over.get('position')
+    if isinstance(position, dict) and 'anchor' in position:
+        out['position'].update(x=position.get('x'), y=position.get('y'))
+    return out
 
 
 def drop_empty_sections(settings):
@@ -357,7 +394,7 @@ BOOL_KEYS = (('stack-duplicates',), ('indicate-waiting',), ('skip',), ('copy-cod
 # settings with a fixed set of values (anything else silently did nothing)
 CHOICE_KEYS = {('center', 'side'): ('left', 'right'), ('log', 'level'): ('debug', 'info', 'warn', 'error'),
                ('log', 'format'): ('pretty', 'json'), ('log', 'color'): ('auto', 'always', 'never')}
-CLICK_VALUES = ('dismiss', 'dismiss-all', 'default-action', 'none')
+CLICK_VALUES = ('dismiss', 'dismiss-all', 'default-action', 'hide', 'none')
 
 
 def _get_path(settings, path):

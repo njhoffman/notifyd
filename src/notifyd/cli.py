@@ -7,7 +7,7 @@
               | action [ID [KEY]] [--pick|--menu CMD] | reply ID TEXT | close-all
               | pause|toggle [--for DUR] | resume | mode [NAME] [--for DUR]
               | rule [NAME [on|off|toggle]] [--names] | inhibit [--reason TEXT] -- COMMAND ...
-              | snooze ID [DURATION] | unsnooze [ID]
+              | snooze ID [DURATION] | unsnooze [ID] | hide ID|--app NAME | unhide [ID|--app NAME]
               | bar [--follow] [--format FMT] [--idle TEXT] [--offline TEXT] | reload | preset NAME
               | preview [PRESET] | watch [--json]
     notifyd presets [--pick | --names]
@@ -196,6 +196,18 @@ def ctl(args):
         count = control_call('Unsnooze', GLib.Variant('(u)', (args.id or 0,)), '(u)')
         if not count and args.id:
             raise SystemExit(f'notification {args.id} is not snoozed')
+        print(count)
+    elif command in ('hide', 'unhide'):
+        if args.id is not None and args.app is not None:
+            usage_error(f'notifyd ctl {command}: give an ID or --app, not both')
+        if args.app is not None and not args.app.strip():
+            usage_error(f'notifyd ctl {command} --app: an app name is needed')
+        if command == 'hide' and args.id is None and args.app is None:
+            usage_error('notifyd ctl hide: give an ID or --app NAME')
+        count = control_call(command.capitalize(), GLib.Variant('(us)', (args.id or 0, args.app or '')), '(i)')
+        if count < 0:
+            raise SystemExit(f'no notification {args.id} open' if command == 'hide'
+                             else f'notification {args.id} is not hidden' if args.id else f'{args.app} is not hidden')
         print(count)
     elif command == 'rule':
         rules = json.loads(control_call('Rules'))
@@ -391,7 +403,7 @@ def pick_action(entries, nid=None, menu=None):
 
 
 BAR_EVENTS = {'paused', 'resumed', 'locked', 'unlocked', 'mode', 'queued', 'shown', 'reload', 'expired', 'missed',
-              'dismissed', 'closed', 'undefined', 'waiting', 'snoozed', 'inhibit'}
+              'dismissed', 'closed', 'undefined', 'waiting', 'snoozed', 'hidden', 'unhidden', 'inhibit'}
 BAR_FIELDS = ('paused', 'mode', 'held', 'shown', 'missed', 'snoozed', 'inhibit')
 
 
@@ -911,6 +923,14 @@ def build_parser():
     snooze.add_argument('duration', nargs='?', help='for how long, e.g. 10m or 1h (default: snooze-default)')
     unsnooze = add_command(commands, 'unsnooze', 'show a snoozed notification now (without an id: every one)')
     unsnooze.add_argument('id', type=EXISTING_ID, nargs='?', help='notification id').complete = 'ids'
+    hide = add_command(commands, 'hide', 'take a notification off the screen and keep it open: its updates and '
+                       'replacements stay hidden too, until it turns critical or unhide')
+    hide.add_argument('id', type=EXISTING_ID, nargs='?', help='notification id').complete = 'ids'
+    hide.add_argument('--app', metavar='NAME', help="every one of this app's, new ones too (kept across restarts)")
+    unhide = add_command(commands, 'unhide', 'show a hidden notification again (without arguments: everything '
+                         'hidden, apps too)')
+    unhide.add_argument('id', type=EXISTING_ID, nargs='?', help='notification id').complete = 'ids'
+    unhide.add_argument('--app', metavar='NAME', help="this app's notifications, and no longer hide new ones")
     inhibit_parser = add_command(commands, 'inhibit', 'run a command and hold notifications back (as pause) '
                                  'until it exits; a plain resume ends it early')
     inhibit_parser.add_argument('--reason', help='shown in status and the log (default: the command name)')

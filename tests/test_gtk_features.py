@@ -602,3 +602,158 @@ def test_black_glyph_is_drawn_in_the_text_color(display):
             nid = manager.notify('KDE Connect', summary='Weather', hints={'image-path': str(thumb)})
             assert drawn(renderer.windows[nid]) == (0xaa, 0xcc, 0xff, 255)
     """)
+
+
+def test_sizes_follow_hints_and_rules(display):
+    run_gtk(display, """
+        manager, renderer = setup('position: {follow: none}\\nrules:\\n- match: {app: ruled}\\n  width: 420\\n')
+        def size(nid):
+            return renderer.windows[nid].get_preferred_size()[0]
+        long = 'some words that go on ' * 30
+        assert size(manager.notify('a', summary='x', body=long)).width == 350
+        assert size(manager.notify('a', summary='y', hints={'x-notifyd-width': 500})).width == 500
+        # fits the content, up to the maximum
+        short = manager.notify('b', summary='hi', hints={'x-notifyd-max-width': 600})
+        assert 40 < size(short).width < 300, size(short).width
+        wide = manager.notify('b', summary='hi', body=long, hints={'x-notifyd-max-width': 600})
+        assert size(wide).width == 600
+        # an update that says less is narrower again, and still at the right edge of the monitor
+        manager.notify('b', replaces_id=wide, summary='hi', hints={'x-notifyd-max-width': 600})
+        assert size(wide).width < 300
+        x, _y = renderer.windows[wide].get_position()
+        assert x + size(wide).width == 1280 - 5, (x, size(wide).width)
+        # a rule's width wins over the sender's maximum
+        assert size(manager.notify('ruled', summary='z', hints={'x-notifyd-max-width': 600})).width == 420
+    """)
+
+
+def test_heights_cut_the_body(display):
+    run_gtk(display, """
+        manager, renderer = setup('position: {follow: none}\\nbody: {max-lines: 0}\\n')
+        def tall(nid):
+            return renderer.windows[nid].get_preferred_size()[1].height
+        long = 'some words that go on ' * 60
+        free = tall(manager.notify('a', summary='x', body=long))
+        assert free > 300
+        manager.close_all()
+        capped = manager.notify('a', summary='y', body=long, hints={'x-notifyd-max-height': 150})
+        assert 90 < tall(capped) <= 150, tall(capped)
+        renderer.expand(capped, True)                        # hovering shows the rest
+        assert tall(capped) > 300
+        renderer.expand(capped, False)
+        assert tall(capped) <= 150
+        many = manager.notify('a', summary='l', body='\\n'.join('line %d' % i for i in range(40)),
+                              hints={'x-notifyd-max-height': 150})
+        assert 90 < tall(many) <= 150, tall(many)
+        manager.close_all()
+        little = manager.notify('a', summary='z', body='short', hints={'x-notifyd-max-height': 400})
+        assert tall(little) < 120
+        fixed = manager.notify('a', summary='f', body='short', hints={'x-notifyd-height': 260})
+        assert tall(fixed) == 260
+        # nothing to cut: as tall as it has to be
+        assert tall(manager.notify('a', summary='t', hints={'x-notifyd-max-height': 5})) > 5
+    """)
+
+
+def test_positions_in_pixels_and_the_middle(display):
+    run_gtk(display, """
+        manager, renderer = setup('position: {follow: none, margin: [30, 5]}')
+        def at(where, **hints):
+            nid = manager.notify('a', summary=where, hints={'x-notifyd-position': where, **hints})
+            window = renderer.windows[nid]
+            size = window.get_preferred_size()
+            return (*window.get_position(), size[0].width, size[1].height)
+        assert at('100,200')[:2] == (100, 200)
+        x, y, w, h = at('-20,-40')
+        assert (x + w, y + h) == (1280 - 20, 1024 - 40)
+        x, y, w, h = at('top-center')
+        assert x == (1280 - w) // 2 and y == 30
+        x, y, w, h = at('center')
+        assert x == (1280 - w) // 2 and abs(y - (1024 - h) // 2) <= 1
+        x, y, w, h = at('center-left')
+        assert x == 5 and abs(y - (1024 - h) // 2) <= 1
+        x, y, w, h = at('5000,5000')                          # kept on the monitor
+        assert x + w == 1280 and y + h == 1024
+        # two at one place: the newest is there, the older below it
+        first = manager.notify('b', summary='1', hints={'x-notifyd-position': '300,300'})
+        second = manager.notify('b', summary='2', hints={'x-notifyd-position': '300,300'})
+        assert renderer.windows[second].get_position()[1] == 300
+        assert renderer.windows[first].get_position()[1] > 300
+    """)
+
+
+def test_body_end_is_on_the_last_line(display):
+    run_gtk(display, """
+        manager, renderer = setup('position: {follow: none}')
+        hints = {'x-notifyd-body-end': '<b>-1:15</b>'}
+        def labels(nid):
+            return [(w.get_text(), w) for w in widgets(renderer.windows[nid], Gtk.Label)
+                    if set(w.get_style_context().list_classes()) & {'body', 'body-end'}]
+        nid = manager.notify('a', summary='t', body='a <i>test</i>\\n' + 'long/path/' * 20 + 'x.py', hints=hints)
+        found = labels(nid)
+        assert [text[:10] for text, _w in found] == ['a test', 'long/path/', '-1:15']
+        assert found[1][1].get_parent() is found[2][1].get_parent()
+        assert renderer.windows[nid].get_preferred_size()[0].width == 350
+        one = labels(manager.notify('a', summary='one', body='only', hints=hints))
+        assert [t for t, _w in one] == ['only', '-1:15']
+        none = labels(manager.notify('a', summary='none', hints=hints))
+        assert none[-1][0] == '-1:15'
+        # a tag over the line break is not torn apart
+        over = labels(manager.notify('a', summary='over', body='<b>x\\ny</b>', hints=hints))
+        assert over[0][0] == 'x\\ny' and over[-1][0] == '-1:15'
+        assert 'markup' not in stream.getvalue(), stream.getvalue()
+    """)
+
+
+def test_hidden_ones_in_the_center(display):
+    run_gtk(display, """
+        manager, renderer = setup('position: {follow: none}\\ncenter: {keyboard: false, mpris: false}\\n')
+        center = renderer.center
+        nid = manager.notify('a', summary='x', timeout=0)
+        manager.hide(nid)
+        assert nid not in renderer.windows
+        manager.hide_app('build')
+        center.toggle('show')
+        def unhide_buttons():
+            center.refresh()
+            return [b for b in widgets(center.window, Gtk.Button) if b.get_label() == 'Unhide']
+        found = unhide_buttons()
+        assert len(found) == 2, found                         # the app's row, and the card
+        found[0].clicked()
+        assert manager.hidden_apps == [] and manager.hidden == [nid]
+        center.dirty = True
+        found = unhide_buttons()
+        assert len(found) == 1
+        found[0].clicked()
+        assert manager.hidden == [] and nid in renderer.windows
+        center.dirty = True
+        center.refresh()
+        center.move_to(0)
+        center.hide_selected()                                # h
+        assert manager.hidden == [nid]
+    """)
+
+
+def test_the_users_gtk_css_does_not_take_over(display, tmp_path, monkeypatch):
+    # a gtk.css that imports a theme restyles every bar and button, at a higher priority than an application's
+    monkeypatch.setenv('XDG_CONFIG_HOME', str(tmp_path))
+    (tmp_path / 'gtk-3.0').mkdir()
+    (tmp_path / 'gtk-3.0' / 'gtk.css').write_text('progressbar progress { background-color: #29a4bd; }')
+    run_gtk(display, """
+        manager, renderer = setup('position: {follow: none}')
+        nid = manager.notify('a', summary='x', hints={'value': 40, 'hlcolor': '#ff0000'})
+        bar = widgets(renderer.windows[nid], Gtk.ProgressBar)[0]
+        for _ in range(50):
+            Gtk.main_iteration_do(False)
+        path = bar.get_path().copy()
+        for name in ('trough', 'progress'):
+            path.append_type(Gtk.ProgressBar)
+            path.iter_set_object_name(-1, name)
+        context = Gtk.StyleContext()
+        context.set_path(path)
+        context.set_parent(bar.get_style_context())
+        context.set_screen(renderer.screen)
+        context.add_provider(renderer.provider, 0)
+        color = context.get_property('background-color', Gtk.StateFlags.NORMAL)
+        assert (color.red, color.green) == (1, 0), color.to_string()
+    """)

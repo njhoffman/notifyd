@@ -16,8 +16,19 @@ import math
 import re
 from dataclasses import dataclass, field
 
-from notifyd.config import TOP_LEVEL, ConfigError, deep_merge, drop_empty_sections, normalize
-from notifyd.model import URGENCY_NAMES
+from notifyd.config import (
+    HIDE_PARTS,
+    TOP_LEVEL,
+    ConfigError,
+    deep_merge,
+    drop_empty_sections,
+    lay_over,
+    normalize,
+    parse_position,
+)
+from notifyd.model import CLICK_HIDE_HINT, HIDE_PARTS_HINT, POSITION_HINT, SIZE_HINTS, URGENCY_NAMES
+
+MAX_SIZE = 10_000   # px: the largest size a sender can ask for
 
 MATCH_FIELDS = {
     'app': lambda n: n.app,
@@ -43,7 +54,7 @@ COLOR_HINTS = {'fgcolor': ('foreground',), 'bgcolor': ('background',), 'frcolor'
 FG_PARTS = {'title': {}, 'title-end': {}, 'body': {}, 'count': {}, 'appname': {'opacity': 0.75},
             'time': {'opacity': 0.75}}
 REWRITE_KEYS = {'summary', 'body', 'app', 'urgency', 'stack-tag'}
-SETTING_KEYS = TOP_LEVEL - {'rules', 'log', 'click', 'max-visible', 'center', 'lock',
+SETTING_KEYS = TOP_LEVEL - {'rules', 'log', 'max-visible', 'center', 'lock',
                             'indicate-waiting', 'schedule', 'snooze-default'}
 
 
@@ -242,6 +253,26 @@ def hint_style(hints, rules_set_foreground=False):
     return style
 
 
+def hint_settings(hints):
+    """The settings notifyd's own hints in HINTS ask for (sizes, position, left-out parts, click to hide); a
+    value that makes no sense counts as not sent."""
+    out = {}
+    for hint, key in SIZE_HINTS.items():
+        value = hints.get(hint)
+        if isinstance(value, int) and not isinstance(value, bool) and 0 < value <= MAX_SIZE:
+            out[key] = value
+    if hints.get(POSITION_HINT):
+        try:
+            out['position'] = parse_position(hints[POSITION_HINT])
+        except ConfigError:
+            pass
+    if isinstance(hints.get(HIDE_PARTS_HINT), str):
+        out['hide'] = [part for part in re.split(r'[,\s]+', hints[HIDE_PARTS_HINT]) if part in HIDE_PARTS]
+    if hints.get(CLICK_HIDE_HINT) is True:
+        out['click'] = {'left': 'hide'}
+    return out
+
+
 def drop_actions(n, where='actions.drop'):
     """Leave out N's actions whose key or label its settings' actions.drop names (text or /regex/).
     Returns the dropped (key, label) pairs."""
@@ -316,7 +347,7 @@ def resolve(config, n, extra=None, enabled=None):
         captures = rule.match(n)
         if captures is None:
             continue
-        ruled = deep_merge(ruled, rule.modify)
+        ruled = lay_over(ruled, rule.modify)
         _apply_rewrite(n, rule.rewrite, captures)
         n.rules.append(rule.name)
         if 'timeout' in rule.modify:
@@ -325,9 +356,13 @@ def resolve(config, n, extra=None, enabled=None):
     hinted = hint_style(n.hints, rules_set_foreground='foreground' in (ruled.get('style') or {}))
     if hinted:
         settings = deep_merge(settings, {'style': hinted})
-    settings = deep_merge(settings, ruled)
+    asked = hint_settings(n.hints)
+    if asked:
+        asked['hide'] = [*(settings.get('hide') or []), *asked.get('hide', [])]
+        settings = lay_over(settings, asked)
+    settings = lay_over(settings, ruled)
     if extra:
-        settings = deep_merge(settings, extra)
+        settings = lay_over(settings, extra)
         if 'timeout' in extra:
             rule_timeout = extra['timeout']
     n.settings = settings

@@ -182,7 +182,8 @@ def card_rules(style, card):
     css += block(f'{card} label.markup-error', {
         'color': style.get('markup-error', '#e0af68'), 'font-size': '80%', 'font-weight': 'bold'})
     css += block(f'{card} .title-end', TITLE_END_DEFAULTS)
-    for name in ('title', 'title-end', 'body', 'appname', 'time', 'count'):
+    css += block(f'{card} .body-end', part_props(style.get('body')))
+    for name in ('title', 'title-end', 'body', 'body-end', 'appname', 'time', 'count'):
         css += block(f'{card} .{name}', part_props(style.get(name)))
     progress = style.get('progress') or {}
     height = px(progress.get('height', PROGRESS_DEFAULTS['height']))

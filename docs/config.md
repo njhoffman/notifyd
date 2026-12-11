@@ -17,6 +17,8 @@ that stays until it is fixed, and the old config is kept. `notifyd check` valida
 | `preset` | `deadd` | style preset (`notifyd presets` lists them) |
 | `style` | `{}` | preset keys to override (see Styles) |
 | `width` | `350` | px |
+| `height` | none | px, at least; body text past it is cut (hovering shows it) |
+| `max-width` / `max-height` | none | instead of `width` / `height`: as large as the content, up to this many px; body text past it is cut. Of `width` and `max-width` (and the heights) the one set last counts: the config, then the sender's flags, then each rule; both in one place: the maximum. A popup whose title, picture and buttons need more height gets it |
 | `timeout` | `8s` | `8000`, `8s`, `1500ms`, `2m`, `1h`, `never` |
 | `timeout-critical` | `never` | for critical notifications no rule gives a timeout |
 | `max-visible` | `6` | more wait until one closes (`0`: no limit), in each stack (a rule's `position` makes another); one that would not fit in the monitor's work area waits too (oldest first), except the first on screen |
@@ -24,7 +26,8 @@ that stays until it is fixed, and the old config is kept. `notifyd check` valida
 | `rate-limit` | none | flood control: `{count: 5, per: 10s}`. Past `count` new notifications from one app within `per`, the rest fold into one card that counts them (`×N`, as `group-by` does) until the app calms down; each one it stood for stays in the history (closed: flood). Updates of a card (replaces-id, stack tag) do not count. A card that turned critical takes only critical ones; lesser ones fold into another. In a rule it limits what the rule matches |
 | `group-by` | `[]` | e.g. `[app]`: a new notification with the same values replaces the open one, shown `×N` (fields: app, summary, category, urgency; a critical one is replaced only by a critical one; set it in a rule to group one app only) |
 | `stack-duplicates` | `true` | an identical notification (app, summary, body, urgency) replaces the open one, shown `×N` |
-| `position.anchor` | `top-right` | `top-`/`bottom-` + `left`/`center`/`right`; a rule's `position` starts a stack of its own (see Rules) |
+| `position.anchor` | `top-right` | `top-`/`center-`/`bottom-` + `left`/`center`/`right`, or `center`, the middle of the monitor; a rule's `position` starts a stack of its own (see Rules) |
+| `position.x` / `position.y` | none | pixels from the left and top of the monitor's work area, over the anchor; negative: from its right and bottom (the stack then grows upward). Kept on the monitor |
 | `position.margin` | `[30, 5]` | `[vertical, horizontal]` from the anchored edges |
 | `position.gap` | `10` | between notifications |
 | `position.follow` | `mouse` | `mouse`: the monitor under the pointer; `focus`: the focused window's; `none`: `position.monitor` (also when no window has focus) |
@@ -54,17 +57,17 @@ that stays until it is fixed, and the old config is kept. `notifyd check` valida
 | `log.format` / `log.color` / `log.level` / `log.file` | `pretty` / `auto` / `info` / - | also `--log-format`, `--color`, `-v`/`-q`; `file` gets plain lines too |
 | `center.width` / `side` / `hide-on-leave` / `mpris` / `volume` / `brightness` / `modes` / `cards` / `keyboard` / `remote-art` / `toggle-key` | `400` / `right` / `true` / `true` / `true` / `true` / `true` / `20` / `true` / `true` / `<Super>grave` | the notification center (`notifyd ctl center`, SIGUSR1); `mpris` shows what a media player plays, with buttons (`center.mpris-ignore: [firefox, chromium]` passes over players by the name after `org.mpris.MediaPlayer2.`, so browser tabs do not take the row); `center.group: true` starts the center with the history grouped by app (the By app button, or `a`, switches until the next reload), newest app first, each group showing its newest card until its header is clicked (the header's × forgets the group; `cards` counts entries before grouping); `center.buttons: [{label, run, state, icon}]` adds a row of buttons under the volume (`icon`: a theme icon name such as `network-wireless-symbolic`, drawn before the label): a click runs `run` (sh -c, not waited for), and a button with `state` shows as on (style key `button.on`) while that command exits 0, checked when the center opens and after each click; `volume` a slider and mute for the default output (needs `pactl`, PulseAudio or PipeWire); `brightness` a slider for the screen backlight, shown only when `brightnessctl` finds one (laptops; never below 1%); `modes` a picker of `normal` and the modes rules match on by name; `cards` how many history entries it shows before a "show more" button; `keyboard` grabs the keyboard while it is open (keys below); `remote-art` downloads a player's http(s) cover art for the now-playing row (3 s, 2 MB at most, cached in `~/.cache/notifyd/art`; notification images never come from the network); `toggle-key` (a GTK accelerator, `''` for none) hides it: the key your window manager binds to `notifyd ctl center` never reaches it while the center holds the keyboard |
 | `fade.in` / `fade.out` | `0` / `150ms` | opacity fades; picom fades windows in but not translucent ones out |
-| `click.left` / `middle` / `right` | `dismiss` / `dismiss-all` / `default-action` | or `none`, or `exec: CMD` (runs CMD, see below, and dismisses) |
+| `click.left` / `middle` / `right` | `dismiss` / `dismiss-all` / `default-action` | or `hide` (it and its updates leave the screen but stay open, see `ctl hide`), `none`, or `exec: CMD` (runs CMD, see below, and dismisses) |
 | `rules` | `[]` | see Rules |
 
 ## Rules
 
 Each rule has an optional `name`, a `match`, and any of the keys above except the daemon-wide ones
-(`max-visible`, `indicate-waiting`, `log`, `click`, `center`, `lock`, `rules`), which a
+(`max-visible`, `indicate-waiting`, `log`, `center`, `lock`, `rules`), which a
 rule refuses as unknown. Rules apply in order; each sees what earlier rules rewrote,
 and later ones override earlier ones. A rule's `timeout` wins over the one the sender asked for.
 
-A rule's `position` (any of `anchor`, `margin`, `gap`, `follow`, `monitor`, on top of the config's)
+A rule's `position` (any of `anchor`, `x`, `y`, `margin`, `gap`, `follow`, `monitor`, on top of the config's)
 puts what it matches in a stack of its own, laid out from its own anchor with its own `max-visible`
 room and `+N`, so a volume bar can sit at the bottom center while chat stacks at the top right:
 
@@ -260,6 +263,9 @@ know it ignore it:
 notifyd send -h 'string:x-notifyd-title-end:<span foreground="#ff8fc7">♥</span> 4.5' 'Song' 'Artist'
 ```
 
+`x-notifyd-body-end` (`--body-end`) does the same on the last line of the body, for a time left or a size: that
+line is cut in the middle when it is too long.
+
 A class takes Pango's span attributes (`foreground`, `background`, `weight`, `size`, `rise`, `line-height`,
 ...), with `-` for `_`. `line-height` makes a span's background taller along with its line, so it does
 not keep wrapped tags apart; `body.line-spacing` (px) leaves a gap between the body's lines instead:
@@ -301,6 +307,17 @@ notifyd-send -r "$id" --keep-actions --progress 40 'Tests' '40 of 100'
 `--listen` exits 1 at once when notifyd has no open notification with that id (other daemons cannot
 be asked, so there it waits).
 
+The size and place of one notification (notifyd only; a rule wins over these):
+
+| Flag | Hint |
+|---|---|
+| `--width`, `--height`, `--max-width`, `--max-height PX` | `x-notifyd-width`, `-height`, `-max-width`, `-max-height` (int) |
+| `--position WHERE` | `x-notifyd-position`: an anchor (`top-center`) or pixels `X,Y` (see `position.x`) |
+| `--hide-parts LIST` | `x-notifyd-hide-parts`: parts to leave out besides `hide`'s, e.g. `app-name,time` |
+| `--click-hide` | `x-notifyd-click-hide`: a left click hides it (`click.left: hide`) |
+
+A replacement has the size, place and parts it asks for itself, so each update sends them again.
+
 Flags for hints that otherwise take `-h TYPE:NAME:VALUE`:
 
 | Flag | Hint |
@@ -310,6 +327,7 @@ Flags for hints that otherwise take `-h TYPE:NAME:VALUE`:
 | `--image PATH` | `image-path`: a file (sent as a `file://` URI), a URI or an icon name |
 | `--progress N` | `value` |
 | `--title-end MARKUP` | `x-notifyd-title-end` (see Markup) |
+| `--body-end MARKUP` | `x-notifyd-body-end` (see Markup) |
 | `--desktop-entry NAME` | `desktop-entry` |
 | `--sound-name NAME`, `--sound-file PATH`, `--suppress-sound` | `sound-name`, `sound-file`, `suppress-sound` |
 | `--resident` | `resident`: stays open after an action |
@@ -337,13 +355,17 @@ running `examples/demo.yaml`, whose rules are commented with the step each one s
 ## Control
 
 `notifyd ctl status | list [--json|--ids] | history [-n N] [--json] | pop [ID] | forget ID|--all|--undo | center [toggle|show|hide] | close [ID] [--app X ...] | action [ID [KEY]] [--pick|--menu CMD] | reply ID TEXT |
-close-all | pause [--for DUR] | resume | toggle [--for DUR] | mode [NAME] [--for DUR] | rule [NAME [on|off|toggle]] | inhibit [--reason TEXT] -- COMMAND ... | snooze ID [DURATION] | unsnooze [ID] | reload | preset NAME | preview [PRESET] | watch [--json]`.
+close-all | pause [--for DUR] | resume | toggle [--for DUR] | mode [NAME] [--for DUR] | rule [NAME [on|off|toggle]] | inhibit [--reason TEXT] -- COMMAND ... | snooze ID [DURATION] | unsnooze [ID] | hide ID, hide --app NAME | unhide [ID, --app NAME] | reload | preset NAME | preview [PRESET] | watch [--json]`.
 `action` without an id invokes the default action of the newest notification on screen that has one,
 or exactly one action of its sender's (notifyd's own buttons and Copy do not count), for a key binding
 (i3: `bindsym $mod+Shift+grave exec --no-startup-id notifyd ctl action`); it exits 1 when none has.
 `action --pick` chooses among the actions of every open notification (or of one id) in fzf, and
 `action --menu 'rofi -dmenu -p action'` in any dmenu-style picker, for a key binding with no terminal.
 `list --json` gives each notification's `action_labels` (key to label).
+`hide ID` takes a notification off the screen and leaves it open: updates and replacements of it stay hidden
+too, its clock runs on, and one that turns critical shows. `hide --app NAME` hides an app's notifications and
+those still to come (but critical ones), also after a restart; `ctl status` lists such apps. `unhide ID`, `unhide
+--app NAME` or the center's Unhide buttons bring them back; `unhide` alone brings back everything.
 `notifyd ctl inhibit -- obs` runs a command and holds notifications back (as `pause`) until it exits,
 then shows what waited; several can overlap, a pause by hand outlasts them and a plain `resume` ends
 them. `ctl status` lists them as `inhibited_by`.
@@ -355,6 +377,6 @@ back) whose fields all match, as rules match them (also `--body`, `--category`, 
 `ctl bar [--follow]` prints a status-bar line (do not disturb, the mode, how many are held back, and
 with `{missed}` in `--format` how many expired unclicked since the center was last opened, which
 opening the center clears; `{snoozed}` counts snoozed ones and `{inhibit}` names what `ctl inhibit`
-holds them back for; see `notifyd help ctl bar` for a polybar module). `history --pick` picks one in fzf and shows it again. Each notification records its `sender` (the sending process's pid and name, its parent's name, and the `desktop-entry` hint): in `history --json`, `list --json` and `watch --json`, and as `via PROCESS (PARENT)` on `watch` lines. In the center: `j`/`k` or the arrows move between cards (and load more past the last), `g`/`G` first and last, `Enter` acts like a left click (shows a closed one again), `d`/`Delete` closes or forgets it, `z` snoozes an open one (`snooze-default`) or ends its snooze, `/` searches the cards as you type (summary, body or app, through the whole history; `Enter` or `Down` keeps the filter so `j`/`k` move through the matches, `Esc` clears it), `C` clears (during a search, only what matches), `u` puts back what was last cleared or forgotten (until notifyd restarts; `ctl forget --undo`), `r` types a reply (below), `e` shows the whole body of the selected card, `i` its details (app, icon, picture, sender, rules, times), `a` switches the history between grouped by app and one list, `p` toggles do not disturb, `m` the next mode, `space`/`n`/`N` play-pause, next and previous, `+`/`-` the volume, `?` or `Ctrl+/` shows a small window with all of these (any key closes it), `Esc`/`Ctrl+[`/`q` (or `center.toggle-key`) closes it. Center cards are built like the popups, each with its own style, preset, hidden parts and picture
+holds them back for; see `notifyd help ctl bar` for a polybar module). `history --pick` picks one in fzf and shows it again. Each notification records its `sender` (the sending process's pid and name, its parent's name, and the `desktop-entry` hint): in `history --json`, `list --json` and `watch --json`, and as `via PROCESS (PARENT)` on `watch` lines. In the center: `j`/`k` or the arrows move between cards (and load more past the last), `g`/`G` first and last, `Enter` acts like a left click (shows a closed one again), `d`/`Delete` closes or forgets it, `z` snoozes an open one (`snooze-default`) or ends its snooze, `h` hides an open one or shows a hidden one, `/` searches the cards as you type (summary, body or app, through the whole history; `Enter` or `Down` keeps the filter so `j`/`k` move through the matches, `Esc` clears it), `C` clears (during a search, only what matches), `u` puts back what was last cleared or forgotten (until notifyd restarts; `ctl forget --undo`), `r` types a reply (below), `e` shows the whole body of the selected card, `i` its details (app, icon, picture, sender, rules, times), `a` switches the history between grouped by app and one list, `p` toggles do not disturb, `m` the next mode, `space`/`n`/`N` play-pause, next and previous, `+`/`-` the volume, `?` or `Ctrl+/` shows a small window with all of these (any key closes it), `Esc`/`Ctrl+[`/`q` (or `center.toggle-key`) closes it. Center cards are built like the popups, each with its own style, preset, hidden parts and picture
 sizes (history entries get today's rules again); the style key `center-selected` outlines the selected card. dunst's color hints (`fgcolor`, `bgcolor`, `frcolor`, `hlcolor`) color a single notification; `fgcolor` colors all its text, the preset's title, app name, time and urgency colors included (app name and time stay a little dimmer), unless a rule that matches sets `foreground`. `watch` streams the daemon's
 event log, colored, or as JSON lines.

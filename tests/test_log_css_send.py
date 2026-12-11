@@ -351,3 +351,18 @@ def test_hlcolor_recolors_a_gradient_and_the_css_takes_the_radius():
     assert 'progressbar trough { ' in css and 'border-radius: 4px;' in css and 'min-height: 8px;' in css
     assert 'border-radius' not in build_css({'progress': {'height': 8}}, 'nd-y').split('progressbar trough')[1] \
         .split('}')[0]
+
+
+def test_size_and_position_flags(capsys):
+    from notifyd.send import expand_multi
+    parse = lambda *argv: build_parser().parse_args(expand_multi(list(argv)))  # noqa: E731
+    hints = build_hints(parse('--width', '300', '--max-height', '90', '--position', '-20,-30', '--hide-parts',
+                              'time,app-name', '--click-hide', '--body-end', '-1:15'.replace('-', '−'), 'x'))
+    assert {k: v.unpack() for k, v in hints.items()} == {
+        'x-notifyd-width': 300, 'x-notifyd-max-height': 90, 'x-notifyd-position': '-20,-30',
+        'x-notifyd-hide-parts': 'time,app-name', 'x-notifyd-click-hide': True, 'x-notifyd-body-end': '−1:15'}
+    assert hints['x-notifyd-width'].get_type_string() == 'i'
+    for bad in (['--width', '0'], ['--position', 'nowhere'], ['--position', '1'], ['--hide-parts', 'nose']):
+        with pytest.raises(SystemExit):
+            parse(*bad, 'x')
+    assert 'top-center' in capsys.readouterr().err

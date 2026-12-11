@@ -283,6 +283,21 @@ def line_spacing(value):
         return 0
 
 
+def all_widgets(widget):
+    yield widget
+    for child in widget.get_children() if isinstance(widget, Gtk.Container) else ():
+        yield from all_widgets(child)
+
+
+def split_last_line(body, mode):
+    """(BODY without its last line, that line); ('', BODY) for one line, (BODY, '') when a tag spans the break."""
+    head, _newline, last = body.rpartition('\n')
+    if head and mode != 'plain' and (markup_error(head, mode) or markup_error(last, mode)) \
+            and not markup_error(body, mode):
+        return body, ''
+    return head, last
+
+
 class SpacedLabel(Gtk.Label):
     """A label with SPACING px between its lines (wrapped or not), drawn as a gap: Pango's line_height
     attribute grows each span's background along with the line, so wrapped chips still touch. The spacing
@@ -346,7 +361,7 @@ class GtkRenderer:
             log.warn('no compositor: notifications are opaque and have no shadow')
         self.provider = Gtk.CssProvider()
         Gtk.StyleContext.add_provider_for_screen(self.screen, self.provider,
-                                                 Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
+                                                 Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
         self.styles = {}     # scope class -> css
         self.batching = 0    # inside batch_styles(): new scopes wait for one load at its end
         self.styles_pending = False
@@ -455,8 +470,11 @@ class GtkRenderer:
         margin_v = margin if isinstance(margin, (int, float)) else margin[0]
         gap = int(position.get('gap', 10))
         area = self.areas.get(n.stack) or self.monitor_geometry(position)
+        edge, at_y = margin_v, position.get('y')
+        if at_y is not None:
+            margin_v, edge = abs(at_y), 0
         used = margin_v + sum(self.window_height(w) + gap for w in shown)
-        if used + self.window_height(window) + margin_v <= area.height:
+        if used + self.window_height(window) + edge <= area.height:
             return True
         self.discard_measured()                # it waits; it is built again when there is room
         return False
@@ -589,9 +607,6 @@ class GtkRenderer:
         context.add_class(scope)
         self.window_scopes[n.id] = scope
         self.announce(window, n)
-        width = int(settings.get('width') or 350)
-        window.set_size_request(width, -1)
-        window.set_default_size(width, -1)
 
         events = Gtk.EventBox()
         events.set_visible_window(False)
@@ -626,6 +641,48 @@ class GtkRenderer:
             self.timeout_bars[n.id] = (bar, n.timeout, GLib.timeout_add(TIMEOUT_BAR_TICK, self.tick_timeout_bar, n.id))
             self.tick_timeout_bar(n.id)
         window.add(events)
+        self.size(window, n, parts)
+
+    def size(self, window, n, parts):
+        """WINDOW's size from N's width or max-width and height or max-height."""
+        settings = n.settings
+        most, height = (int(settings.get(key) or 0) for key in ('max-width', 'height'))
+        limit = height or int(settings.get('max-height') or 0)
+        if most or limit:
+            window.get_child().show_all()          # hidden widgets have no size
+        width = int(settings.get('width') or 350)
+        window.set_size_request(-1, -1)            # an update: not at least as wide as before
+        if most:
+            # labels that wrap ask for next to no width: measured with all they would like to have
+            labels = [w for w in all_widgets(window) if isinstance(w, Gtk.Label) and w.get_max_width_chars() == 1]
+            for label in labels:
+                label.set_max_width_chars(-1)
+            width = min(most, window.get_preferred_width()[1])
+            for label in labels:
+                label.set_max_width_chars(1)
+        window.set_size_request(width, height or -1)
+        window.set_default_size(width, height or -1)
+        if limit:
+            self.limit_height(window, n, parts, width, limit)
+
+    def limit_height(self, window, n, parts, width, limit):
+        """Cut N's body, a line at a time, until WINDOW is at most LIMIT px tall; hovering shows all of it. A
+        popup whose title, picture and buttons alone need more is as tall as they are."""
+        def tall():
+            return window.get_child().get_preferred_height_for_width(width)[1] > limit
+        if parts['body'] is None or not tall():
+            return
+        body, _lines, full, _capped = parts['body']
+        # no more lines than fit in LIMIT, whatever the font
+        line = max(body.create_pango_layout('X').get_pixel_size()[1], 1)
+        body.set_ellipsize(Pango.EllipsizeMode.END)
+        for lines in range(max(limit // line, 1), 0, -1):
+            capped = cap_lines(full, lines)
+            body.set_markup(split_action_links(capped or full)[0])
+            body.set_lines(lines)
+            self.bodies[n.id] = (body, lines, full, capped)
+            if not tall():
+                break
 
     def progress_bar(self, n, style, animate):
         """N's progress bar: the toolkit's own when it is plain (CSS draws it), else a StyledProgressBar,
@@ -703,6 +760,7 @@ class GtkRenderer:
             header.pack_end(self.label(time.strftime('%H:%M', time.localtime(n.received)), 'time', wrap=False),
                             False, False, 0)
         title_end = (n.title_end or None) if 'title' not in hide else None
+        body_end = (n.body_end or None) if 'body' not in hide else None
         flag = self.markup_flag(n.summary, n.body, mode, classes, title_end)
         if flag is not None:
             header.pack_end(flag, False, False, 0)
@@ -741,17 +799,21 @@ class GtkRenderer:
                 row.pack_end(end, False, False, 0)
                 text.pack_start(row, False, False, 0)
         body_part = None
+        body_text, last = split_last_line(n.body, mode) if body_end is not None else (n.body, '')
         if 'body' not in hide and n.body:
-            full = prepare(n.body, mode, classes)
+            full = prepare(body_text, mode, classes) if body_text else ''
             lines = int((settings.get('body') or {}).get('max-lines') or 0) if body_lines is None else body_lines
             capped = cap_lines(full, lines)
             spacing = line_spacing((style.get('body') or {}).get('line-spacing'))
-            body = self.label(capped or full, 'body', nid=link_nid, spacing=spacing)
-            if lines:
-                body.set_lines(lines)             # a long paragraph: Pango caps it (per paragraph)
-                body.set_ellipsize(Pango.EllipsizeMode.END)
-            body_part = (body, lines, full, capped)
-            text.pack_start(body, False, False, 0)
+            if full:
+                body = self.label(capped or full, 'body', nid=link_nid, spacing=spacing)
+                if lines:
+                    body.set_lines(lines)         # a long paragraph: Pango caps it (per paragraph)
+                    body.set_ellipsize(Pango.EllipsizeMode.END)
+                body_part = (body, lines, full, capped)
+                text.pack_start(body, False, False, 0)
+        if body_end is not None:
+            text.pack_start(self.last_line(last, body_end, mode, classes, link_nid), False, False, 0)
         if 'progress' not in hide and n.progress is not None:
             text.pack_start(self.progress_bar(n, style, animate), False, False, 0)
         content.pack_start(text, True, True, 0)
@@ -781,6 +843,20 @@ class GtkRenderer:
                 row.pack_start(button, True, True, 0)
             card.pack_start(row, False, False, 0)
         return card, {'header': header, 'body': body_part, 'reply': reply_entry, 'buttons': row}
+
+    def last_line(self, text, end, mode, classes, nid):
+        """The body's last line TEXT (cut in the middle, as a path reads best) with END at its right end."""
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        row.get_style_context().add_class('body-row')
+        line = self.label(prepare(text, mode, classes), 'body', wrap=False, nid=nid)
+        line.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+        line.set_max_width_chars(1)
+        row.pack_start(line, True, True, 0)
+        right = self.label(prepare(end, mode, classes), 'body-end', wrap=False, nid=nid)
+        right.set_ellipsize(Pango.EllipsizeMode.NONE)
+        right.set_xalign(1)
+        row.pack_end(right, False, False, 0)
+        return row
 
     def reply_row(self, n, submit):
         """A text field and a send button for N's inline reply; SUBMIT(nid, text) sends it (Enter too).
@@ -1046,20 +1122,32 @@ class GtkRenderer:
             self.areas[stack] = self.monitor_geometry(position)
         area = self.areas[stack]
         offset = margin_v
+        at_x, at_y = position.get('x'), position.get('y')
+        vertical = anchor.split('-')[0] if at_y is None else 'bottom' if at_y < 0 else 'top'
+        if at_y is not None:
+            offset = abs(at_y)
+        elif vertical == 'center':
+            tall = sum(self.window_height(self.windows[nid]) + gap for nid in ids) - gap
+            offset = max((area.height - tall) // 2, 0)
         for nid in ids:
             window = self.windows[nid]
             _minimum, natural = window.get_preferred_size()
-            width, height = max(window.get_size()[0], natural.width), natural.height
-            if anchor.endswith('left'):
+            # its size request; get_size() still has the old one right after an update made it narrower
+            width, height = _minimum.width, natural.height
+            if at_x is not None:                 # kept on the monitor
+                x = area.x + max(min(at_x if at_x >= 0 else area.width + at_x - width, area.width - width), 0)
+            elif anchor.endswith('left'):
                 x = area.x + margin_h
             elif anchor.endswith('center'):
                 x = area.x + (area.width - width) // 2
             else:
                 x = area.x + area.width - margin_h - width
-            if anchor.startswith('bottom'):
+            if vertical == 'bottom':
                 y = area.y + area.height - offset - height
             else:
                 y = area.y + offset
+            if at_y is not None and nid == ids[0]:
+                y = max(min(y, area.y + area.height - height), area.y)
             window.move(int(x), int(y))
             offset += height + gap
 

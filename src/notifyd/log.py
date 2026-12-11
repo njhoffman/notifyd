@@ -14,8 +14,8 @@ import time
 from notifyd.markup import plain_text
 
 EVENTS = ('shown', 'replaced', 'queued', 'waiting', 'suppressed', 'expired', 'dismissed', 'closed',
-          'action', 'paused', 'resumed', 'mode', 'rule', 'inhibit', 'snoozed', 'history', 'reload', 'error',
-          'info', 'warn')
+          'action', 'paused', 'resumed', 'mode', 'rule', 'inhibit', 'snoozed', 'hidden', 'unhidden', 'history',
+          'reload', 'error', 'info', 'warn')
 
 RESET = '\033[0m'
 DIM = '\033[2m'
@@ -25,7 +25,7 @@ COLORS = {
     'waiting': '\033[38;5;179m', 'suppressed': '\033[38;5;244m', 'expired': '\033[38;5;244m',
     'dismissed': '\033[38;5;110m', 'closed': '\033[38;5;110m', 'action': '\033[38;5;177m',
     'paused': '\033[38;5;179m', 'resumed': '\033[38;5;114m', 'mode': '\033[38;5;179m', 'rule': '\033[38;5;179m',
-    'inhibit': '\033[38;5;179m', 'snoozed': '\033[38;5;110m',
+    'inhibit': '\033[38;5;179m', 'snoozed': '\033[38;5;110m', 'hidden': '\033[38;5;110m', 'unhidden': '\033[38;5;114m',
     'history': '\033[38;5;110m', 'reload': '\033[38;5;80m', 'kept': '\033[38;5;179m',
     'locked': '\033[38;5;179m', 'unlocked': '\033[38;5;114m',
     'error': '\033[38;5;203m', 'info': '\033[38;5;110m', 'warn': '\033[38;5;179m',

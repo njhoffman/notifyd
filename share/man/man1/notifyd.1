@@ -1,4 +1,4 @@
-.TH NOTIFYD 1 2026-12-11 "notifyd 0.66.3" "User Commands"
+.TH NOTIFYD 1 2026-12-11 "notifyd 0.67.0" "User Commands"
 .SH NAME
 notifyd \- desktop notification daemon for X11 with rules, presets and a colorful log
 .SH SYNOPSIS
@@ -199,6 +199,27 @@ percent.
 .BR \-\-title\-end " \fImarkup\fR"
 The x\-notifyd\-title\-end hint, shown at the right end of the title (notifyd only).
 .TP
+.BR \-\-body\-end " \fImarkup\fR"
+The x\-notifyd\-body\-end hint, shown at the right end of the body's last line (notifyd only).
+.TP
+.BR \-\-width ", " \-\-height ", " \-\-max\-width ", " \-\-max\-height " \fIpx\fR"
+The popup's size (notifyd only; rules win). The maximums fit the content up to that; body text past a
+height is cut, and hovering shows it.
+.TP
+.BR \-\-position " \fIwhere\fR"
+Where it shows (notifyd only; rules win): top\-left, top\-center, top\-right, center\-left, center,
+center\-right, bottom\-left, bottom\-center, bottom\-right, or
+.I x,y
+in pixels on the monitor, negative from its right or bottom.
+.TP
+.BR \-\-hide\-parts " \fIlist\fR"
+Leave out parts of it, such as app\-name,time (notifyd only).
+.TP
+.B \-\-click\-hide
+A left click hides it, and its updates, as
+.B ctl hide
+does (notifyd only).
+.TP
 .BR \-\-desktop\-entry " \fIname\fR"
 The sender's .desktop file, without .desktop: gives the icon, and rules match it.
 .TP
@@ -328,6 +349,8 @@ closes or forgets one,
 snoozes an open one for
 .B snooze\-default
 (or ends its snooze),
+.B h
+hides an open one (or shows a hidden one),
 .B /
 searches the cards (summary, body or app, the whole history; Enter keeps the filter for
 .BR j / k ,
@@ -423,6 +446,15 @@ restart (with new ids, as held\-back ones are). Snoozing it again moves its time
 .TP
 .BR unsnooze " [\fIid\fR]"
 End a snooze now (without an id, every one): it shows again.
+.TP
+.BR hide " \fIid\fR | " "hide \-\-app" " \fIname\fR"
+Take an open notification off the screen and leave it open: its updates and replacements stay hidden
+too, its time runs on, and one that turns critical shows. With
+.BR \-\-app ,
+all of an app's and those still to come (but critical ones), also after a restart.
+.TP
+.BR unhide " [\fIid\fR | \fB\-\-app\fR \fIname\fR]"
+Show a hidden notification, or a hidden app's, again (without either, everything hidden).
 .TP
 .BR inhibit " [\fB\-\-reason\fR \fItext\fR] \fB\-\-\fR \fIcommand\fR ..."
 Run
@@ -628,7 +660,10 @@ open one and is counted),
 (\fB{count: \fIN\fB, per: \fIduration\fB}\fR: past N new notifications from one app within the
 duration, the rest fold into one card that counts them, until it calms down; each it stood for stays
 in history; in a rule it limits only what the rule matches),
-.BR position.anchor / margin / gap / follow / monitor
+.BR height ,
+.BR max\-width / max\-height
+(the popup's size: as large as its content, up to a maximum),
+.BR position.anchor / x / y / margin / gap / follow / monitor
 (follow: mouse, focus or none; monitor: an index or an output name such as DP\-1),
 .BR icon.size / name ,
 .BR image.size / path / margin\-right ,

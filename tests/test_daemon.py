@@ -1239,3 +1239,25 @@ def test_waiting_for_the_display_at_login(monkeypatch):
     assert 'OTHER' not in os.environ
     monkeypatch.setenv('DISPLAY', ':0')
     assert wait_for_display(lambda: pytest.fail('asked')) is True
+
+
+def test_ctl_hide_and_unhide(bus, daemon):
+    daemon('', '--renderer', 'none')
+    nid = run(bus, 'send', '-p', '-a', 'build', '-t', '0', 'running').stdout.strip()
+    states = lambda: {str(e['id']): e['state']  # noqa: E731
+                      for e in json.loads(run(bus, 'ctl', 'list', '--json').stdout)}
+    assert run(bus, 'ctl', 'hide', nid).stdout == '1\n'
+    run(bus, 'send', '-r', nid, '-a', 'build', '-t', '0', '--progress', '40', 'still running')
+    assert states() == {nid: 'hidden'}
+    assert run(bus, 'ctl', 'unhide', nid).stdout == '1\n' and states() == {nid: 'shown'}
+    assert run(bus, 'ctl', 'hide', '--app', 'build').stdout == '1\n'
+    new = run(bus, 'send', '-p', '-a', 'build', '-t', '0', 'another').stdout.strip()
+    assert states() == {nid: 'hidden', new: 'hidden'}
+    assert re.search(r"hidden_apps +\['build'\]", run(bus, 'ctl', 'status').stdout)
+    assert run(bus, 'ctl', 'unhide', '--app', 'build').stdout == '2\n'
+    assert set(states().values()) == {'shown'}
+    for bad, code in ((['hide', '999'], 1), (['unhide', nid], 1), (['unhide', '--app', 'x'], 1), (['hide'], 2),
+                      (['hide', nid, '--app', 'x'], 2), (['hide', '--app', ' '], 2)):
+        assert run(bus, 'ctl', *bad, check=False).returncode == code, bad
+    run(bus, 'ctl', 'hide', nid)
+    assert run(bus, 'ctl', 'unhide').stdout == '1\n' and run(bus, 'ctl', 'unhide').stdout == '0\n'

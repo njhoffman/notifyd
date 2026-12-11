@@ -107,6 +107,16 @@ INTROSPECTION = f'''
       <arg direction="in" type="u" name="id"/>
       <arg direction="out" type="u" name="count"/>
     </method>
+    <method name="Hide">
+      <arg direction="in" type="u" name="id"/>
+      <arg direction="in" type="s" name="app"/>
+      <arg direction="out" type="i" name="count"/>
+    </method>
+    <method name="Unhide">
+      <arg direction="in" type="u" name="id"/>
+      <arg direction="in" type="s" name="app"/>
+      <arg direction="out" type="i" name="count"/>
+    </method>
     <method name="Inhibit">
       <arg direction="in" type="s" name="reason"/>
       <arg direction="out" type="u" name="cookie"/>
@@ -364,6 +374,13 @@ class Server:
                 return GLib.Variant('(b)', (m.snooze(nid, seconds),))
             if method == 'Unsnooze':
                 return GLib.Variant('(u)', (m.unsnooze(params.unpack()[0] or None),))
+            if method == 'Hide':                  # -1: nothing to hide
+                nid, app = params.unpack()
+                return GLib.Variant('(i)', (m.hide_app(app) if app else 1 if m.hide(nid) else -1,))
+            if method == 'Unhide':                # -1: not hidden
+                nid, app = params.unpack()
+                count = m.unhide_app(app) if app else m.unhide(nid or None)
+                return GLib.Variant('(i)', (-1 if count is None or (nid and not count) else count,))
             if method == 'Inhibit':
                 cookie = m.inhibit(params.unpack()[0], owner=sender)
                 self.watch_inhibitor(sender)
