@@ -10,31 +10,9 @@ center after popups + history) are under Completed.
 
 Reviewed: 2026-12-11
 
-## 32. Security and privacy
-
-- [ ] **A link past the body's cap opens anything.** (p1) [bug] (added 2026-12-11) `GtkRenderer.label` connects
-      `activate-link` only when the text it starts with has a link. When `max-lines` (or a height) cuts the link off,
-      hovering shows it in a label without the handler: a click lets GTK open any scheme (`file:`, ...) past
-      `safe_link`, and an `action:` link does nothing. `limit_height` and `expand` should go through
-      `split_action_links` and always connect.
-- [ ] **Escape sequences in a notification reach the terminal.** (p1) [bug] (added 2026-12-11) The log, `ctl watch`,
-      `ctl list`, `ctl history` and the fzf pickers print app, summary and body with their control characters: a
-      sender can set the terminal's title, clear it or write to the clipboard (OSC 52). Strip C0, DEL and C1 in
-      `log.one_line` and for the app name.
-- [ ] **Notifications come out on a locked screen.** (p1) [bug] (added 2026-12-11) With `lock.pause`, one waiting for
-      room is shown when another closes, one delayed for fullscreen is shown when that ends (`_check_fullscreen` asks
-      only about pause), an update redraws one on screen, and those on screen when it locks stay. `_place` and
-      `_fill_waiting` should ask about the lock, and locking should park what is shown.
-- [ ] **`history.size: 0` still writes to disk.** (p2) [bug] (added 2026-12-11) `History.append` adds the entry to
-      `history.jsonl` although it keeps none, and the next start reads none of it. Write nothing, and empty the file.
-- [ ] **A huge body freezes the daemon.** (p2) [perf] (added 2026-12-11) Measured for one notification: 100 KB of `<`
-      15 s, 20 000 `<a` 8 s, 1 MB of plain text 2.6 s, 3000 lines with `max-lines: 0` 2.8 s. Cap the summary and body
-      (about 1 KB and 16 KB) before the markup passes and log the cut; the tag patterns are quadratic on unclosed
-      tags.
-
 ## 33. Bugs
 
-- [ ] **A rule's regex group named like a field loses the notification.** (p1) [bug] (added 2026-12-11) `match:
+- [x] **A rule's regex group named like a field loses the notification.** (p1) [bug] (added 2026-12-11) (done 2026-12-11 10:45) `match:
       {summary: '/(?P<app>.*)/'}` with any rewrite raises TypeError in `_apply_rewrite` (also `summary`, `body`,
       `category`, `urgency`): `Notify` answers with an error and nothing shows. Let the group win, or refuse the name
       in `notifyd check`.
@@ -1034,3 +1012,25 @@ Found in a review on 2026-11-26 of the code and of dunst, deadd, mako, swaync an
 - [x] **A nicer test-progress notification.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 10:40) In `~/.shell` (test-progress's
       `notify.py`), after notifyd has the above: no app name or time, the time left as `-1:15` right-aligned on the
       file's line (`--body-end`), clearer colors, a click hides it.
+
+### 32. Security and privacy (completed 2026-12-11)
+
+- [x] **A link past the body's cap opens anything.** (p1) [bug] (added 2026-12-11) (done 2026-12-11 10:45) `GtkRenderer.label` connects
+      `activate-link` only when the text it starts with has a link. When `max-lines` (or a height) cuts the link off,
+      hovering shows it in a label without the handler: a click lets GTK open any scheme (`file:`, ...) past
+      `safe_link`, and an `action:` link does nothing. `limit_height` and `expand` should go through
+      `split_action_links` and always connect.
+- [x] **Escape sequences in a notification reach the terminal.** (p1) [bug] (added 2026-12-11) (done 2026-12-11 10:45) The log, `ctl watch`,
+      `ctl list`, `ctl history` and the fzf pickers print app, summary and body with their control characters: a
+      sender can set the terminal's title, clear it or write to the clipboard (OSC 52). Strip C0, DEL and C1 in
+      `log.one_line` and for the app name.
+- [x] **Notifications come out on a locked screen.** (p1) [bug] (added 2026-12-11) (done 2026-12-11 10:45) With `lock.pause`, one waiting for
+      room is shown when another closes, one delayed for fullscreen is shown when that ends (`_check_fullscreen` asks
+      only about pause), an update redraws one on screen, and those on screen when it locks stay. `_place` and
+      `_fill_waiting` should ask about the lock, and locking should park what is shown.
+- [x] **`history.size: 0` still writes to disk.** (p2) [bug] (added 2026-12-11) (done 2026-12-11 10:45) `History.append` adds the entry to
+      `history.jsonl` although it keeps none, and the next start reads none of it. Write nothing, and empty the file.
+- [x] **A huge body freezes the daemon.** (p2) [perf] (added 2026-12-11) (done 2026-12-11 10:45) Measured for one notification: 100 KB of `<`
+      15 s, 20 000 `<a` 8 s, 1 MB of plain text 2.6 s, 3000 lines with `max-lines: 0` 2.8 s. Cap the summary and body
+      (about 1 KB and 16 KB) before the markup passes and log the cut; the tag patterns are quadratic on unclosed
+      tags.

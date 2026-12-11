@@ -6,6 +6,23 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.67.1] - 2026-12-11
+
+### Changed
+
+- A summary is cut at 1000 characters and a body at 16,000 characters or 500 lines. One huge notification could hold up
+  all the others for 15 seconds.
+
+### Fixed
+
+- A link that only shows when a long popup is hovered follows the rules for links: `http`, `https` and `mailto` open,
+  anything else is refused, and an `action:` link invokes its action.
+- A notification's control characters no longer reach the terminal through the log or `notifyd ctl`.
+- With `lock.pause`, locking the screen takes the popups and the center off it, and nothing shows until it is unlocked.
+- `history.size: 0` writes nothing to disk, and empties the history file.
+- A rule whose regex has a group named `app`, `summary`, `body`, `category` or `urgency` no longer loses the
+  notification: the group's text is used.
+
 ## [0.67.0] - 2026-12-11
 
 ### Added
