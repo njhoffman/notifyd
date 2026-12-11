@@ -778,3 +778,15 @@ def test_links_past_the_cap_go_through_notifyd(display):
             assert label not in renderer.action_labels
             manager.close_all()
     """)
+
+
+def test_locking_closes_the_center(display):
+    run_gtk(display, """
+        manager, renderer = setup('position: {follow: none}\\ncenter: {keyboard: false, mpris: false}')
+        nid = manager.notify('a', summary='s')
+        renderer.center.show()
+        manager.set_locked(True)
+        assert not renderer.center.visible and not renderer.windows
+        manager.set_locked(False)
+        assert nid in renderer.windows
+    """)

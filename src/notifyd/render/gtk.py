@@ -435,6 +435,11 @@ class GtkRenderer:
                 del self.styles[scope]
             self.load_css()
 
+    def screen_locked(self, _arg=None):
+        """The screen locked (lock.pause): the center goes, as the popups did."""
+        if self.center.visible:
+            self.center.hide()
+
     def load_css(self):
         try:
             self.provider.load_from_data('\n'.join(self.styles.values()).encode())

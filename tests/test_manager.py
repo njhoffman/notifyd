@@ -531,7 +531,7 @@ def test_an_update_of_a_held_one_is_saved_and_critical_shows(make_manager, tmp_p
     assert [h['summary'] for h in json.loads(state.read_text())['held']] == ['new']
     m.set_locked(True)
     m.notify('a', summary='locked', replaces_id=nid, hints={'urgency': 2})
-    assert m.held_back == [nid]                                       # the lock holds critical ones too
+    assert m.held_back == [nid, other]                                # the lock holds critical ones too
 
 
 def test_a_deferred_one_updated_to_critical_shows(make_manager):
@@ -2146,3 +2146,36 @@ def test_size_position_and_parts_hints(make_manager):
         with pytest.raises(ConfigError):
             load_config(text=bad)
     assert load_config(text='position: {anchor: center}\nclick: {left: hide}\n')
+
+
+def test_locking_takes_everything_off_the_screen(make_manager):
+    m, s, r, _e, closed, _a = make_manager('max-visible: 2\ntimeout: 5s\nfullscreen: delay\n')
+    full = [False]
+    r.fullscreen = lambda: full[0]
+    first, second, waiting = (m.notify('a', summary=str(i)) for i in range(3))
+    full[0] = True
+    late = m.notify('a', summary='film')
+    full[0] = False
+    assert m.deferred == [late] and m.waiting == [waiting]
+    m.set_locked(True)
+    assert (m.displayed, m.waiting, m.deferred) == ([], [], [])
+    assert m.held_back == [first, second, waiting, late]
+    assert [c for c in r.calls if c[0] == 'close'] == [('close', second), ('close', first)]
+    r.calls.clear()
+    m.notify('a', summary='update', replaces_id=first)
+    s.advance(60_000)                                                # no clock runs, nothing comes out
+    m.close(second)
+    assert r.calls == [] and m.displayed == [] and [nid for nid, _r in closed] == [second]
+    m.set_locked(False)
+    assert m.displayed == [waiting, first] and m.waiting == [late]
+    s.advance(5000)
+    assert m.displayed == [late]
+
+
+def test_unlocking_while_paused_keeps_what_was_on_screen_held(make_manager):
+    m, *_ = make_manager()
+    nid, urgent = m.notify('a', summary='one'), m.notify('a', summary='two', hints={'urgency': 2})
+    m.pause(True)
+    m.set_locked(True)
+    m.set_locked(False)
+    assert m.displayed == [urgent] and m.held_back == [nid]

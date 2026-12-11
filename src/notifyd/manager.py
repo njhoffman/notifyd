@@ -814,15 +814,38 @@ class Manager:
 
     def set_locked(self, on):
         """The screen locked or unlocked (lock.pause): while locked everything is held back, critical
-        ones too, since popups can stack above an X locker. Unlocking shows them unless paused."""
+        ones too, and what is on screen goes, since popups can stack above an X locker. Unlocking shows
+        them unless paused."""
         on = bool(on)
         if on == self.locked:
             return self.locked
         self.locked = on
         self.log.emit('locked' if on else 'unlocked', message='' if on else f'{len(self.held_back)} held back')
-        if not on:
+        if on:
+            self._hold_all()
+        else:
             self._release_held()
         return self.locked
+
+    def _hold_all(self):
+        """The screen locked: what is on screen, waiting or put off for a fullscreen window is held back with
+        the rest (its clock starts again when it shows), and the center closes."""
+        shown = list(self.displayed)
+        open_ids = [*shown, *self.waiting, *self.deferred]
+        self.displayed, self.waiting, self.deferred = [], [], []
+        for nid in open_ids:
+            self._cancel_timer(nid)
+            self.hovered.pop(nid, None)
+        for nid in shown:
+            self._render('close', nid, nid)
+        self.held_back = sorted([*self.held_back, *open_ids], key=lambda nid: self.active[nid].received)
+        for nid in sorted(open_ids):
+            self.log.emit('queued', self.active[nid], reason='locked')
+        if getattr(self.renderer, 'screen_locked', None) is not None:
+            self._render('screen_locked', 'center', None)
+        if open_ids:
+            self._save_state()
+        self._waiting_changed()
 
     def _release_held(self):
         """Show what was held back, as far as pause and lock allow (critical ones only pause lets through)."""
