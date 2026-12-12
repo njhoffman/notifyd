@@ -96,7 +96,7 @@ Commands:
   rules       Show which rules match a notification, and what it would get
   completion  Print the zsh, bash or fish completion script
   manpage     Print the man page of notifyd or notifyd-send
-  help        Show the help of notifyd or one of its commands
+  help        Show the help of a command, or the page of a value
   version     Print the version
 
 Durations:

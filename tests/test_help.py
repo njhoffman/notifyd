@@ -122,11 +122,22 @@ def table_values(text, flag):
     return [word.strip() for word in first.removeprefix('e.g. ').split(',')]
 
 
-def completion_words(script_text, flag):
-    """The fixed words the zsh completion offers after FLAG: the (a b c) action of its spec line."""
+def zsh_values(zsh, function):
+    """[(word, description)] the zsh values FUNCTION offers: its WORD:TEXT items."""
+    body = zsh.split(f'\n{function}() {{\n', 1)[1].split('\n}\n', 1)[0]
+    items = re.findall(r"^    '((?:[^'\\]|\\.|'\\'')*)'$", body, re.M)
+    return [tuple(re.split(r'(?<!\\):', item.replace("'\\''", "'"), maxsplit=1)) for item in items]
+
+
+def completion_words(script_text, flag, zsh):
+    """The fixed words the zsh completion offers after FLAG: those of the values function its spec line
+    names (or a plain (a b c) action)."""
     found = set()
     for line in script_text.split('\n'):
         if re.search(rf'(?<![\w-]){re.escape(flag)}(?![\w-])', line.split('[', 1)[0]):
+            match = re.search(r":(_[\w]+_values_\d+)'( \\)?$", line)
+            if match:
+                found.add(tuple(word for word, _ in zsh_values(zsh, match[1])))
             match = re.search(r":\(([^)]*)\)'( \\)?$", line)
             if match:
                 found.add(tuple(match[1].split()))
@@ -151,7 +162,7 @@ def test_help_names_exactly_the_values_completion_offers(path, parser):
     for action in own_switches(parser):
         words, _ = values(action)
         if action.nargs != 0 and words:
-            assert completion_words(body, action.option_strings[-1]) == {tuple(words)}, (parser.prog, action.dest)
+            assert completion_words(body, action.option_strings[-1], zsh) == {tuple(words)}, (parser.prog, action.dest)
 
 
 @pytest.mark.parametrize('path', COMMANDS, ids=' '.join)

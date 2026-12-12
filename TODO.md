@@ -10,26 +10,6 @@ center after popups + history) are under Completed.
 
 Reviewed: 2026-12-11
 
-## 41. Completion data (2026-12-12)
-
-- [ ] **Completion data, the help-format v1 addendum.** (p2) [feature] (added 2026-12-12) The
-  "Completion data" rule now in `~/.claude/CLAUDE.md`'s --help format (settled with the fzf-tab
-  session on 2026-12-12; fzf-tab's list and preview show it):
-  - Every item `notifyd`'s zsh completion offers has a description and something to preview:
-    subcommands their line-1 summary and their help, switches their Switches entry, and literal
-    values (fields, tags, modes, names from the tool's data) a one-line summary in the list and a
-    page of their own, `notifyd help TOPIC`: help-format v1 (line 1 `notifyd TOPIC - summary`, Usage,
-    Description, Examples), fast and side-effect free, an unknown topic exits non-zero.
-  - The data lives in the same spec as the help, man page and completions; a test fails when an
-    item lacks its summary or its page.
-  - Subcommands and switches in separate completion groups (zsh tags), never one mixed group.
-  - Where `notifyd` has fields: the forms exact and the same everywhere, `FIELD:VALUE` filters
-    (`~FIELD:VALUE` excludes), `FIELD=VALUE`, `FIELD=+VALUE` and `FIELD=-VALUE` assign.
-  - Every Examples entry a whole command starting with `notifyd`, copyable as typed (quoted values
-    quoted), its explanation line under it at indent 6: fzf-tab's examples group (shell 0.232.0)
-    offers them as completions filtered by the words typed, the explanation as the description.
-  `notifyd-send` too.
-
 ## Completed
 
 ### 1. Decisions (completed 2026-11-10)
@@ -1129,3 +1109,23 @@ Found in a review on 2026-11-26 of the code and of dunst, deadd, mako, swaync an
       Examples, See also; width and color by the environment), from one spec that also writes the
       man pages, the README's command list and the zsh and bash completions; tests time every help
       and fail when a generated file is out of date.
+
+### 41. Completion data (completed 2026-12-12)
+
+- [x] **Completion data, the help-format v1 addendum.** (p2) [feature] (added 2026-12-12) (done 2026-12-12 05:55) The
+  "Completion data" rule now in `~/.claude/CLAUDE.md`'s --help format (settled with the fzf-tab
+  session on 2026-12-12; fzf-tab's list and preview show it):
+  - Every item `notifyd`'s zsh completion offers has a description and something to preview:
+    subcommands their line-1 summary and their help, switches their Switches entry, and literal
+    values (fields, tags, modes, names from the tool's data) a one-line summary in the list and a
+    page of their own, `notifyd help TOPIC`: help-format v1 (line 1 `notifyd TOPIC - summary`, Usage,
+    Description, Examples), fast and side-effect free, an unknown topic exits non-zero.
+  - The data lives in the same spec as the help, man page and completions; a test fails when an
+    item lacks its summary or its page.
+  - Subcommands and switches in separate completion groups (zsh tags), never one mixed group.
+  - Where `notifyd` has fields: the forms exact and the same everywhere, `FIELD:VALUE` filters
+    (`~FIELD:VALUE` excludes), `FIELD=VALUE`, `FIELD=+VALUE` and `FIELD=-VALUE` assign.
+  - Every Examples entry a whole command starting with `notifyd`, copyable as typed (quoted values
+    quoted), its explanation line under it at indent 6: fzf-tab's examples group (shell 0.232.0)
+    offers them as completions filtered by the words typed, the explanation as the description.
+  `notifyd-send` too.

@@ -278,11 +278,18 @@ def hide_parts(text):
 SUMMARY = "Send a notification, with notify-send's and notify-send.py's flags"
 
 
+HELP_TOPICS = """
+
+        notifyd-send help TOPIC shows the page of a value the completion offers: an urgency, an anchor of
+        --position, a part of --hide-parts or a shell; notifyd-send help alone is --help. A notification titled
+        help is sent with notifyd-send -- help."""
+
+
 def send_meta(prog, standalone):
     """The help of `notifyd send` (STANDALONE false) and `notifyd-send`: all but the switches."""
     forms = ['[switches] SUMMARY [BODY]', '--listen=ID [--dont-quit-on-action]', '--close=ID']
     if standalone:
-        forms.append('--completion=SHELL')
+        forms += ['--completion=SHELL', 'help [TOPIC]']
     return dict(
         summary=SUMMARY, usage_forms=forms, global_help=None if standalone else 'notifyd',
         details=f"""{prog} sends a notification through whichever daemon owns the notification name. It takes
@@ -292,9 +299,9 @@ def send_meta(prog, standalone):
         waits, prints the key of the action chosen and exits; --no-wait sends them and returns, and --listen
         waits on a notification already sent.
 
-        -h is --hint, as in notify-send; help is --help only. In SUMMARY and BODY, \\n, \\t and \\\\ become a
+        -h is --hint, as in notify-send: help is --help. In SUMMARY and BODY, \\n, \\t and \\\\ become a
         line break, a tab and a backslash. Exits 1 when the daemon cannot be reached, 2 for a wrong command
-        line.""",
+        line.{HELP_TOPICS if standalone else ''}""",
         environment=[('XDG_RUNTIME_DIR', 'Where --replace-name keeps the ids it sent')],
         files=[('$XDG_RUNTIME_DIR/notifyd/send-ids.json', 'The ids --replace-name replaces')],
         examples=[(f"{prog} 'Build done' 'all 118 tests passed'", 'A plain notification'),
@@ -515,6 +522,15 @@ def main(argv=None, out=None, err=None, prog='notifyd send', standalone=False):
     argv = sys.argv[1:] if argv is None else list(argv)
     # D-Bus takes UTF-8 only: bytes that are not (a file name in a script) become U+FFFD
     argv = [arg.encode('utf-8', 'surrogateescape').decode('utf-8', 'replace') for arg in argv]
+    if standalone and argv[:1] == ['help']:          # notifyd-send help [TOPIC]; -- help sends one titled help
+        if len(argv) == 1:
+            out.write(parser.format_help())
+            return 0
+        if len(argv) > 2:
+            print(f'{prog} help: one topic at a time', file=err)
+            return 2
+        from notifyd.topics import show
+        return show(parser, argv[1], out, err)
     args = parser.parse_args(expand_multi(argv))
     if getattr(args, 'completion', None):
         from notifyd.completion import script

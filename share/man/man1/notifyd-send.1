@@ -1,4 +1,4 @@
-.TH NOTIFYD\-SEND 1 "" "notifyd 0.72.0" "User Commands"
+.TH NOTIFYD\-SEND 1 "" "notifyd 0.73.0" "User Commands"
 .SH NAME
 notifyd\-send \- Send a notification, with notify\-send's and notify\-send.py's flags
 .SH SYNOPSIS
@@ -7,11 +7,14 @@ notifyd\-send [switches] SUMMARY [BODY]
 notifyd\-send \-\-listen=ID [\-\-dont\-quit\-on\-action]
 notifyd\-send \-\-close=ID
 notifyd\-send \-\-completion=SHELL
+notifyd\-send help [TOPIC]
 .fi
 .SH DESCRIPTION
 notifyd\-send sends a notification through whichever daemon owns the notification name. It takes notify\-send's flags and notify\-send.py's (\-\-replaces\-id, \-\-replaces\-process, several values after one \-\-hint or \-\-action, \-\-dontQuitOnAction, \-\-close), plus flags for the hints notifyd and dunst understand; those marked notifyd only are left to the rules, which win over them. With actions it waits, prints the key of the action chosen and exits; \-\-no\-wait sends them and returns, and \-\-listen waits on a notification already sent.
 .PP
-\-h is \-\-hint, as in notify\-send; help is \-\-help only. In SUMMARY and BODY, \en, \et and \e\e become a line break, a tab and a backslash. Exits 1 when the daemon cannot be reached, 2 for a wrong command line.
+\-h is \-\-hint, as in notify\-send: help is \-\-help. In SUMMARY and BODY, \en, \et and \e\e become a line break, a tab and a backslash. Exits 1 when the daemon cannot be reached, 2 for a wrong command line.
+.PP
+notifyd\-send help TOPIC shows the page of a value the completion offers: an urgency, an anchor of \-\-position, a part of \-\-hide\-parts or a shell; notifyd\-send help alone is \-\-help. A notification titled help is sent with notifyd\-send \-\- help.
 .SH ARGUMENTS
 .TP
 \fISUMMARY\fR
@@ -146,6 +149,77 @@ Print the completion script for SHELL (zsh, bash, fish)
 .TP
 \fB\-\-help\fR
 Show this help; \-h is \-\-hint
+.SH TOPICS
+notifyd\-send help TOPIC shows the page of a value the completion offers: its usage, what it does and examples. These have one; an unknown one exits 2.
+.TP
+\fBactions\fR
+A part to leave out: the action buttons
+.TP
+\fBapp\-icon\fR
+A part to leave out: the app icon
+.TP
+\fBapp\-name\fR
+A part to leave out: the app name
+.TP
+\fBbash\fR
+The bash completion script
+.TP
+\fBbody\fR
+A part to leave out: the body text
+.TP
+\fBbottom\-center\fR
+Show the notification in the middle of the bottom edge of the monitor
+.TP
+\fBbottom\-left\fR
+Show the notification at the bottom left corner of the monitor
+.TP
+\fBbottom\-right\fR
+Show the notification at the bottom right corner of the monitor
+.TP
+\fBcenter\fR
+Show the notification in the middle of the monitor
+.TP
+\fBcenter\-left\fR
+Show the notification in the middle of the left edge of the monitor
+.TP
+\fBcenter\-right\fR
+Show the notification in the middle of the right edge of the monitor
+.TP
+\fBcritical\fR
+The critical urgency: shown even while paused
+.TP
+\fBfish\fR
+The fish completion script
+.TP
+\fBimage\fR
+A part to leave out: the picture
+.TP
+\fBlow\fR
+The low urgency: background news
+.TP
+\fBnormal\fR
+The normal urgency: the usual one
+.TP
+\fBprogress\fR
+A part to leave out: the progress bar
+.TP
+\fBtime\fR
+A part to leave out: the time it arrived
+.TP
+\fBtitle\fR
+A part to leave out: the title
+.TP
+\fBtop\-center\fR
+Show the notification in the middle of the top edge of the monitor
+.TP
+\fBtop\-left\fR
+Show the notification at the top left corner of the monitor
+.TP
+\fBtop\-right\fR
+Show the notification at the top right corner of the monitor
+.TP
+\fBzsh\fR
+The zsh completion script
 .SH ENVIRONMENT
 .TP
 \fIXDG_RUNTIME_DIR\fR

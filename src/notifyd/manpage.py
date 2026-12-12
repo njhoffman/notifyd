@@ -85,6 +85,17 @@ def command_section(parser, title):
     return lines
 
 
+def topics_section(parser, name):
+    """TOPICS: the values the completion offers, each with the summary of its page (NAME help TOPIC)."""
+    from notifyd.topics import fixed_topics
+    more = ', and of an installed preset' if name == 'notifyd' else ''
+    lines = ['.SH TOPICS', escaped(f'{name} help TOPIC shows the page of a value the completion offers: its usage, '
+                                   f'what it does and examples. These have one{more}; an unknown one exits 2.')]
+    for word, summary in fixed_topics(parser):
+        lines += item(bold(word), summary)
+    return lines
+
+
 def header(name, summary):
     return [f'.TH {name.upper().replace("-", chr(92) + "-")} 1 "" "notifyd {escaped(__version__)}" "User Commands"',
             '.SH NAME', f'{escaped(name)} \\- {escaped(summary)}']
@@ -104,6 +115,7 @@ def notifyd_page():
     for sub in all_parsers(parser):
         if sub is not parser:
             commands += command_section(sub, sub.prog.removeprefix('notifyd '))
+    commands += topics_section(parser, 'notifyd')
     examples = ['.SH EXAMPLES']
     for line, text in [example for sub in all_parsers(parser) for example in sub.examples[:2]]:
         examples += item(bold(line), text)
@@ -124,6 +136,7 @@ def send_page():
     lines.append('.SH SWITCHES')
     for action in own_switches(parser):
         lines += item(label(switch_label(action)), description(action))
+    lines += topics_section(parser, 'notifyd-send')
     lines.append('.SH ENVIRONMENT')
     for name, text in parser.environment:
         lines += item(italic(name), text)

@@ -6,6 +6,27 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.73.0] - 2026-12-12
+
+### Added
+
+- `notifyd help TOPIC` shows a page for each value the completion offers: the urgencies, renderers, log formats
+  and colors, what `ctl center` and `ctl rule` do, the import sources, shells and man pages, the anchors and
+  parts of `notifyd send`, any duration (`notifyd help 1h`) and each installed preset (`notifyd help nord`);
+  line 1 `notifyd TOPIC - summary`, then Usage, Description and Examples. An unknown topic exits 2.
+- `notifyd-send help TOPIC` does the same for notifyd-send's values (urgencies, anchors, parts, shells), and
+  `notifyd-send help` prints its help; a notification titled help is sent with `notifyd-send -- help`.
+- The zsh completion describes every value it offers (from the command's Arguments, else the value's page),
+  presets with their descriptions, rules with whether they are on, modes and apps; `notifyd help <Tab>` offers
+  the commands, the topics and the presets in groups of their own, and after `help ctl` ctl's commands. Bash
+  completes the topics after `help` too.
+- Both man pages have a TOPICS section.
+
+### Fixed
+
+- fzf-tab's help preview of a highlighted notifyd-send value ran `notifyd-send help VALUE`, which sent a
+  notification titled help.
+
 ## [0.72.0] - 2026-12-12
 
 ### Added

@@ -1427,10 +1427,19 @@ def build_parser():
                   ('notifyd manpage notifyd-send > notifyd-send.1', 'Write the other one')])
     arg(manpage, 'page', nargs='?', choices=('notifyd', 'notifyd-send'), default='notifyd', help='The page')
 
-    helper = add_command(sub, 'help', 'Show the help of notifyd or one of its commands',
-                         details='The same as COMMAND --help.',
-                         examples=[('notifyd help ctl', "ctl's commands"),
-                                   ('notifyd help ctl history', 'One of them')])
+    helper = add_command(
+        sub, 'help', 'Show the help of a command, or the page of a value',
+        usage_forms=['[COMMAND ...]', 'TOPIC'],
+        details="""For a command, the same as COMMAND --help. A TOPIC is a value the completion offers: an
+        urgency (low, normal, critical), a renderer, log format or log color, what ctl center and ctl rule do,
+        an import source, a shell, a man page, an anchor or a part of notifyd send, a duration such as 1h, or
+        an installed preset. An unknown one exits 2.""",
+        arguments=[('COMMAND ...', 'A command, e.g. ctl or ctl history'),
+                   ('TOPIC', 'A value: its usage, what it does and examples')],
+        examples=[('notifyd help ctl', "ctl's commands"),
+                  ('notifyd help ctl history', 'One of them'),
+                  ('notifyd help critical', 'The critical urgency'),
+                  ('notifyd help nord', 'The preset nord')])
     arg(helper, 'topic', nargs='*', metavar='COMMAND', complete='commands', help='A command, e.g. ctl or ctl history')
     add_command(sub, 'version', 'Print the version',
                 details='The same as notifyd --version.',
@@ -1484,6 +1493,9 @@ def main(argv=None):
         return 0
     if args.cmd == 'help':
         target = subparser(parser, args.topic)
+        if target is None and len(args.topic) == 1:
+            from notifyd.topics import show
+            return show(parser, args.topic[0], sys.stdout, sys.stderr)
         if target is None:
             print(f'notifyd help: no command {" ".join(args.topic)!r}', file=sys.stderr)
             return 2

@@ -1,4 +1,4 @@
-.TH NOTIFYD 1 "" "notifyd 0.72.0" "User Commands"
+.TH NOTIFYD 1 "" "notifyd 0.73.0" "User Commands"
 .SH NAME
 notifyd \- Desktop notification daemon for X11: rules, presets, a colorful log
 .SH SYNOPSIS
@@ -51,6 +51,7 @@ notifyd rules [switches]
 notifyd completion zsh | bash | fish
 notifyd manpage [notifyd | notifyd\-send]
 notifyd help [COMMAND ...]
+notifyd help TOPIC
 notifyd version
 .fi
 .SH DESCRIPTION
@@ -157,7 +158,7 @@ notifyd send \-\-close=ID
 .PP
 notifyd send sends a notification through whichever daemon owns the notification name. It takes notify\-send's flags and notify\-send.py's (\-\-replaces\-id, \-\-replaces\-process, several values after one \-\-hint or \-\-action, \-\-dontQuitOnAction, \-\-close), plus flags for the hints notifyd and dunst understand; those marked notifyd only are left to the rules, which win over them. With actions it waits, prints the key of the action chosen and exits; \-\-no\-wait sends them and returns, and \-\-listen waits on a notification already sent.
 .PP
-\-h is \-\-hint, as in notify\-send; help is \-\-help only. In SUMMARY and BODY, \en, \et and \e\e become a line break, a tab and a backslash. Exits 1 when the daemon cannot be reached, 2 for a wrong command line.
+\-h is \-\-hint, as in notify\-send: help is \-\-help. In SUMMARY and BODY, \en, \et and \e\e become a line break, a tab and a backslash. Exits 1 when the daemon cannot be reached, 2 for a wrong command line.
 .TP
 \fISUMMARY\fR
 The title
@@ -1292,16 +1293,20 @@ Read it
 \fBnotifyd manpage notifyd\-send > notifyd\-send.1\fR
 Write the other one
 .SS help
-Show the help of notifyd or one of its commands.
+Show the help of a command, or the page of a value.
 .PP
 .nf
 notifyd help [COMMAND ...]
+notifyd help TOPIC
 .fi
 .PP
-The same as COMMAND \-\-help.
+For a command, the same as COMMAND \-\-help. A TOPIC is a value the completion offers: an urgency (low, normal, critical), a renderer, log format or log color, what ctl center and ctl rule do, an import source, a shell, a man page, an anchor or a part of notifyd send, a duration such as 1h, or an installed preset. An unknown one exits 2.
 .TP
-\fICOMMAND\fR
+\fICOMMAND\fR\fB ...\fR
 A command, e.g. ctl or ctl history
+.TP
+\fITOPIC\fR
+A value: its usage, what it does and examples
 .PP
 Examples:
 .TP
@@ -1310,6 +1315,12 @@ ctl's commands
 .TP
 \fBnotifyd help ctl history\fR
 One of them
+.TP
+\fBnotifyd help critical\fR
+The critical urgency
+.TP
+\fBnotifyd help nord\fR
+The preset nord
 .SS version
 Print the version.
 .PP
@@ -1326,6 +1337,152 @@ notifyd and its version
 .TP
 \fBnotifyd ctl status | grep version\fR
 The running daemon's
+.SH TOPICS
+notifyd help TOPIC shows the page of a value the completion offers: its usage, what it does and examples. These have one, and of an installed preset; an unknown one exits 2.
+.TP
+\fBactions\fR
+A part to leave out: the action buttons
+.TP
+\fBalways\fR
+Color the log, also in a file or a pipe
+.TP
+\fBapp\-icon\fR
+A part to leave out: the app icon
+.TP
+\fBapp\-name\fR
+A part to leave out: the app name
+.TP
+\fBauto\fR
+Color the log on a terminal, unless NO_COLOR is set
+.TP
+\fBbash\fR
+The bash completion script
+.TP
+\fBbody\fR
+A part to leave out: the body text
+.TP
+\fBbottom\-center\fR
+Show the notification in the middle of the bottom edge of the monitor
+.TP
+\fBbottom\-left\fR
+Show the notification at the bottom left corner of the monitor
+.TP
+\fBbottom\-right\fR
+Show the notification at the bottom right corner of the monitor
+.TP
+\fBcenter\fR
+Show the notification in the middle of the monitor
+.TP
+\fBcenter\-left\fR
+Show the notification in the middle of the left edge of the monitor
+.TP
+\fBcenter\-right\fR
+Show the notification in the middle of the right edge of the monitor
+.TP
+\fBcritical\fR
+The critical urgency: shown even while paused
+.TP
+\fBdeadd\fR
+deadd\-notification\-center: import its config, or the preset
+.TP
+\fBdunst\fR
+dunst: import its dunstrc, or the preset that looks like it
+.TP
+\fBfish\fR
+The fish completion script
+.TP
+\fBgtk\fR
+The renderer that draws the notifications as GTK3 popups
+.TP
+\fBhide\fR
+Hide the notification center
+.TP
+\fBimage\fR
+A part to leave out: the picture
+.TP
+\fBjson\fR
+The event log as one JSON object per line
+.TP
+\fBlow\fR
+The low urgency: background news
+.TP
+\fBnever\fR
+A plain log without color
+.TP
+\fBnone\fR
+The renderer that draws nothing and only logs
+.TP
+\fBnormal\fR
+The normal urgency: the usual one
+.TP
+\fBnotifyd\fR
+The man page notifyd(1): commands, the config, rules, styles
+.TP
+\fBnotifyd\-send\fR
+The man page notifyd\-send(1): sending notifications
+.TP
+\fBoff\fR
+Turn a rule off
+.TP
+\fBon\fR
+Turn a rule on
+.TP
+\fBpretty\fR
+The colorful event log, one aligned line per event
+.TP
+\fBprogress\fR
+A part to leave out: the progress bar
+.TP
+\fBshow\fR
+Show the notification center
+.TP
+\fBtime\fR
+A part to leave out: the time it arrived
+.TP
+\fBtitle\fR
+A part to leave out: the title
+.TP
+\fBtoggle\fR
+Flip a state: the center shown or hidden, a rule on or off
+.TP
+\fBtop\-center\fR
+Show the notification in the middle of the top edge of the monitor
+.TP
+\fBtop\-left\fR
+Show the notification at the top left corner of the monitor
+.TP
+\fBtop\-right\fR
+Show the notification at the top right corner of the monitor
+.TP
+\fBzsh\fR
+The zsh completion script
+.TP
+\fB30s\fR
+A duration: 30 seconds
+.TP
+\fB5m\fR
+A duration: 5 minutes
+.TP
+\fB10m\fR
+A duration: 10 minutes
+.TP
+\fB30m\fR
+A duration: 30 minutes
+.TP
+\fB1h\fR
+A duration: 1 hour
+.TP
+\fB2h\fR
+A duration: 2 hours
+.TP
+\fB8h\fR
+A duration: 8 hours
+.TP
+\fB1d\fR
+A duration: 1 day
+.TP
+\fB1w\fR
+A duration: 1 week
 .SH CONFIGURATION
 YAML; every key is optional and an empty file gives the deadd look. The main keys:
 .BR preset ,

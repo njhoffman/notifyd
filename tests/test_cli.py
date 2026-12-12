@@ -230,7 +230,8 @@ def test_app_names_most_frequent_first():
     (['notifyd', 'send', '-u', 'c'], ['critical']),
     (['notifyd', 'send', '--prog'], ['--progress']),
     (['notifyd', 'completion', ''], ['zsh', 'bash', 'fish']),
-    (['notifyd', 'help', 'c'], ['ctl', 'check', 'completion']),
+    (['notifyd', 'help', 'c'], ['ctl', 'check', 'completion', 'center', 'center-left', 'center-right', 'critical']),
+    (['notifyd', 'help', 'ctl', 'h'], ['history', 'hide']),          # ctl's commands, no topics
     (['notifyd', 'ctl', 'history', '-n', '5', '--'], ['--help', '--app', '--grep', '--since', '--json', '--pick',
                                                        '--ids', '--apps']),
     (['notifyd', 'ctl', 'hide', '--for', '1'], ['10m', '1h', '1d', '1w']),
@@ -260,7 +261,10 @@ def test_zsh_script_shape():
     assert "'*'{-h,--hint}" in text                     # repeatable, no exclusion list
     assert '_notifyd_cmd_notifyd_ctl_preset' in text
     assert ":name:_notifyd_presets'" in text
-    assert "'--renderer[gtk draws popups; none only logs, for headless use and debugging]:renderer:(gtk none)'" in text
+    assert ("'--renderer[gtk draws popups; none only logs, for headless use and debugging]:renderer:"
+            "_notifyd_values_") in text
+    assert "    'gtk:The renderer that draws the notifications as GTK3 popups'" in text
+    assert "_describe -V -t values 'renderer' values" in text
 
 
 def test_fish_script_shape():
