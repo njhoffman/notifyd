@@ -6,6 +6,25 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.72.0] - 2026-12-12
+
+### Added
+
+- `notifyd manpage [notifyd | notifyd-send]` prints a man page, and notifyd-send has its own `notifyd-send(1)`
+  (it was a link to notifyd(1)); `just docs` writes both, and the command list in the README, from the parser.
+- The zsh completion sets the context fzf-tab's help previews read (`notifyd-ctl`, `notifyd-ctl-history`), and
+  names its subcommand group `command`.
+
+### Changed
+
+- `notifyd --help`, every `notifyd COMMAND --help` and `notifyd ctl COMMAND --help`, and `notifyd-send --help`
+  follow one layout: line 1 `NAME SUB - summary`, then Usage, Description, Commands, Arguments, Switches,
+  Examples and See also, each with examples; switches as `-c, --config=PATH`, their allowed values and default
+  last in parentheses. The help wraps to `$FZF_PREVIEW_COLUMNS`, `$COLUMNS` or the terminal (at most 100
+  columns), is colored on a terminal or with `CLICOLOR_FORCE=1`, and plain with `NO_COLOR`.
+- The man page's commands, switches and examples come from the same spec as the help, so they cannot drift.
+- `notifyd-send --help` and `notifyd send --help` start about twice as fast: GObject loads only to send.
+
 ## [0.71.0] - 2026-12-11
 
 ### Added

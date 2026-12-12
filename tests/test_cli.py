@@ -41,7 +41,7 @@ def test_every_command_has_help(path, capsys):
         build_parser().parse_args([*path, flag])
     assert exit_info.value.code == 0
     out = capsys.readouterr().out
-    assert out.startswith('usage: notifyd ' + ' '.join(path))
+    assert out.startswith('notifyd ' + ' '.join(path) + ' - ')
     if path != ['send']:
         with pytest.raises(SystemExit):
             build_parser().parse_args([*path, '-h'])
@@ -50,13 +50,13 @@ def test_every_command_has_help(path, capsys):
 def test_send_help_through_main():
     result = subprocess.run([*NOTIFYD, 'send', '--help'], capture_output=True, text=True, check=False)
     assert result.returncode == 0
-    assert '--hint TYPE:NAME:VALUE' in result.stdout and 'examples:' in result.stdout
+    assert '--hint=TYPE:NAME:VALUE' in result.stdout and '\nExamples:\n' in result.stdout
 
 
 def test_notifyd_send_help_and_version():
     result = subprocess.run([*NOTIFYD_SEND, '--help'], capture_output=True, text=True, check=False)
-    assert result.returncode == 0 and result.stdout.startswith('usage: notifyd-send')
-    for section in ('notification:', 'hints:', 'actions, replacing and waiting:', 'examples:', '--completion SHELL'):
+    assert result.returncode == 0 and result.stdout.startswith('notifyd-send - ')
+    for section in ('Usage:', 'Switches:', 'Examples:', '--completion=SHELL'):
         assert section in result.stdout
     for flag in ('-v', '--version'):
         result = subprocess.run([*NOTIFYD_SEND, flag], capture_output=True, text=True, check=False)
@@ -75,9 +75,9 @@ def test_every_option_has_help_text():
 
 def test_help_command(capsys):
     assert main(['help', 'ctl', 'history']) == 0
-    assert capsys.readouterr().out.startswith('usage: notifyd ctl history')
+    assert capsys.readouterr().out.startswith('notifyd ctl history - ')
     assert main(['help']) == 0
-    assert 'commands:' in capsys.readouterr().out
+    assert '\nCommands:\n' in capsys.readouterr().out
     assert main(['help', 'nope']) == 2
     assert subparser(build_parser(), ['ctl', 'nope']) is None
 
@@ -110,7 +110,7 @@ def test_man_page_names_every_notifyd_send_option():
     text = man_text()
     flags = [f for a in send_parser('notifyd-send', standalone=True)._actions for f in a.option_strings]
     assert [f for f in flags if f not in ('-h', '--help') and f not in text] == []
-    assert 'notifyd-send' in text and (MAN.parent / 'notifyd-send.1').read_text() == '.so man1/notifyd.1\n'
+    assert 'notifyd-send' in text and (MAN.parent / 'notifyd-send.1').read_text().startswith('.TH NOTIFYD\\-SEND 1')
 
 
 @pytest.mark.skipif(not shutil.which('groff'), reason='needs groff')
@@ -157,8 +157,8 @@ def test_notifyd_send_completion_names_do_not_clash():
         assert not any(re.search(rf'^(?:function )?{re.escape(name)}\b', notifyd_script, re.M) for name in defined)
     zsh_script = script('zsh', own, name='notifyd-send')
     assert zsh_script.startswith('#compdef notifyd-send\n')
-    assert "'(--close)--close[close notification ID and exit]:id:_notifyd_send_ids'" not in zsh_script
-    assert "'--close[close notification ID and exit]:id:_notifyd_send_ids'" in zsh_script
+    assert "'(--close)--close[Close notification ID and exit]:id:_notifyd_send_ids'" not in zsh_script
+    assert "'--close[Close notification ID and exit]:id:_notifyd_send_ids'" in zsh_script
     assert "'(--completion)--completion" not in zsh_script and "--completion[" in zsh_script
 
 
@@ -222,8 +222,8 @@ def test_app_names_most_frequent_first():
 
 @pytest.mark.skipif(not shutil.which('bash'), reason='needs bash')
 @pytest.mark.parametrize('words, expected', [
-    (['notifyd', ''], ['daemon', 'send', 'ctl', 'presets', 'icons', 'import', 'check', 'rules', 'completion', 'help',
-                       'version']),
+    (['notifyd', ''], ['daemon', 'send', 'ctl', 'presets', 'icons', 'import', 'check', 'rules', 'completion',
+                       'manpage', 'help', 'version']),
     (['notifyd', 'ctl', 'pr'], ['preset', 'preview']),
     (['notifyd', 'ctl', 'preset', 'de'], ['deadd']),
     (['notifyd', 'daemon', '--renderer', ''], ['gtk', 'none']),
@@ -256,17 +256,16 @@ def test_bash_completes_files_for_paths(tmp_path):
 
 def test_zsh_script_shape():
     text = script('zsh', build_parser())
-    assert "'(-c --config)'{-c,--config}'[config file (default\\: ~/.config/notifyd/config.yaml)]" not in text
-    assert "{-c,--config}'[config file (default: ~/.config/notifyd/config.yaml)]:path:_files'" in text
+    assert "{-c,--config}'[The config file to use]:path:_files'" in text
     assert "'*'{-h,--hint}" in text                     # repeatable, no exclusion list
     assert '_notifyd_cmd_notifyd_ctl_preset' in text
     assert ":name:_notifyd_presets'" in text
-    assert "'--renderer[gtk draws popups; none only logs (default\\: gtk)]" not in text
+    assert "'--renderer[gtk draws popups; none only logs, for headless use and debugging]:renderer:(gtk none)'" in text
 
 
 def test_fish_script_shape():
     text = script('fish', build_parser())
-    assert "complete -c notifyd -n '__notifyd_is \"notifyd\"' -a ctl -d 'control the running daemon'" in text
+    assert "complete -c notifyd -n '__notifyd_is \"notifyd\"' -a ctl -d 'Control the running daemon'" in text
     assert "-l renderer -x -a 'gtk none'" in text
     assert "-n '__notifyd_is \"notifyd ctl preset\"' -x -a '(notifyd presets --names 2>/dev/null)'" in text
     assert "-s c -l config -r -F" in text

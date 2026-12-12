@@ -23,7 +23,7 @@ version = { attr = "notifyd.__version__" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-notifyd = ["presets/*.yaml"]
+notifyd = ["presets/*.yaml", "notifyd.1.in"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

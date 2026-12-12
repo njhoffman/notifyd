@@ -1,74 +1,58 @@
-.TH NOTIFYD 1 2026-12-11 "notifyd 0.71.0" "User Commands"
+.TH NOTIFYD 1 "" "notifyd 0.72.0" "User Commands"
 .SH NAME
-notifyd \- desktop notification daemon for X11 with rules, presets and a colorful log
+notifyd \- Desktop notification daemon for X11: rules, presets, a colorful log
 .SH SYNOPSIS
-.B notifyd daemon
-.RB [ \-c
-.IR path ]
-.RB [ \-\-renderer
-.BR gtk | none ]
-.RB [ \-\-replace ]
-.RB [ \-\-log\-format
-.BR pretty | json ]
-.RB [ \-\-color
-.BR auto | always | never ]
-.RB [ \-v | \-q ]
-.br
-.B notifyd send
-.RI [ options ]
-.I summary
-.RI [ body ]
-.br
-.B notifyd\-send
-.RI [ options ]
-.I summary
-.RI [ body ]
-.br
-.B notifyd ctl
-.I command
-.RI [ args ]
-.br
-.B notifyd presets
-.RB [ \-\-pick | \-\-names ]
-.br
-.B notifyd icons
-.RI [ pattern ]
-.RB [ \-\-context
-.IR name ]
-.RB [ \-\-theme
-.IR name ]
-.RB [ \-\-names | \-\-pick | \-\-contexts | \-\-preview
-.IR name ]
-.br
-.B notifyd import
-.BR deadd " [" \-\-yml
-.IR path ]
-.RB [ \-\-css
-.IR path ]
-|
-.BR dunst " [" \-\-rc
-.IR path ]
-.RB [ \-o
-.IR path ]
-.RB [ \-\-force ]
-.br
-.B notifyd check
-.RB [ \-c
-.IR path ]
-.br
-.B notifyd rules
-.RB [ \-c
-.IR path ]
-.RI [ fields ]
-.br
-.B notifyd completion
-.BR zsh | bash | fish
-.br
-.B notifyd help
-.RI [ command ...]
-.br
-.B notifyd version
-.RB | " \-V" | " \-\-version"
+.nf
+notifyd COMMAND [ARGUMENTS] [switches]
+notifyd \-\-version
+notifyd daemon [switches]
+notifyd send [switches] SUMMARY [BODY]
+notifyd send \-\-listen=ID [\-\-dont\-quit\-on\-action]
+notifyd send \-\-close=ID
+notifyd ctl status
+notifyd ctl history [switches]
+notifyd ctl stats [switches]
+notifyd ctl list [switches]
+notifyd ctl forget ID
+notifyd ctl forget \-\-all
+notifyd ctl forget \-\-undo
+notifyd ctl center [toggle | show | hide]
+notifyd ctl pop [ID]
+notifyd ctl close ID
+notifyd ctl close [switches]
+notifyd ctl action [ID [KEY]]
+notifyd ctl action [ID] \-\-pick
+notifyd ctl action [ID] \-\-menu=CMD
+notifyd ctl reply ID TEXT
+notifyd ctl close\-all
+notifyd ctl pause [switches]
+notifyd ctl resume
+notifyd ctl toggle [switches]
+notifyd ctl reload
+notifyd ctl mode [NAME] [switches]
+notifyd ctl rule [NAME] [on | off | toggle] [switches]
+notifyd ctl snooze ID [DURATION]
+notifyd ctl unsnooze [ID]
+notifyd ctl hide ID [\-\-for=DURATION]
+notifyd ctl hide \-\-app=NAME [\-\-for=DURATION]
+notifyd ctl unhide [ID]
+notifyd ctl unhide \-\-app=NAME
+notifyd ctl inhibit [\-\-reason=TEXT] \-\- COMMAND [ARGUMENTS ...]
+notifyd ctl preset NAME
+notifyd ctl preview [PRESET]
+notifyd ctl bar [switches]
+notifyd ctl watch [switches]
+notifyd presets [switches]
+notifyd icons [PATTERN] [switches]
+notifyd import deadd [\-\-yml=PATH] [\-\-css=PATH] [\-o PATH] [\-\-force]
+notifyd import dunst [\-\-rc=PATH] [\-o PATH] [\-\-force]
+notifyd check [switches]
+notifyd rules [switches]
+notifyd completion zsh | bash | fish
+notifyd manpage [notifyd | notifyd\-send]
+notifyd help [COMMAND ...]
+notifyd version
+.fi
 .SH DESCRIPTION
 .B notifyd
 is a server for the freedesktop.org Desktop Notifications specification (1.2): it owns
@@ -103,585 +87,1245 @@ is
 .B \-\-hint
 as in
 .BR notify\-send (1).
+.SH SWITCHES
+.TP
+\fB\-h, \-\-help\fR
+Show this help
+.TP
+\fB\-V, \-\-version\fR
+Print the version
 .SH COMMANDS
 .SS daemon
-Run the daemon in the foreground. It reloads its config when the file or a user preset changes, on
-SIGHUP, or on
-.BR "notifyd ctl reload" ;
-open popups and the center take the new look at once. A broken file is shown as a notification until
-it is fixed, and the previous config kept.
+Run the notification daemon in the foreground.
+.PP
+.nf
+notifyd daemon [switches]
+.fi
+.PP
+It owns org.freedesktop.Notifications on the session bus and draws the notifications applications send as GTK3 popups. It reloads its config when the file or a user preset changes, on SIGHUP, or on notifyd ctl reload; open popups and the center take the new look at once. A broken file is shown as a notification until it is fixed, and the previous config kept. SIGINT and SIGTERM stop it.
 .TP
-.BR \-c ", " \-\-config " \fIpath\fR"
-Config file (default
-.IR ~/.config/notifyd/config.yaml ).
+\fB\-c, \-\-config=\fR\fIPATH\fR
+The config file to use (default: ~/.config/notifyd/config.yaml)
 .TP
-.BR \-\-renderer " gtk|none"
-.B none
-draws nothing and only logs, for headless use and debugging.
+\fB\-\-renderer=\fR\fIRENDERER\fR
+gtk draws popups; none only logs, for headless use and debugging (gtk, none; default: gtk)
 .TP
-.B \-\-replace
-Take the bus name from the daemon that owns it (if it allows replacement). Without it, notifyd
-exits with status 1 and names the daemon that owns the name.
+\fB\-\-replace\fR
+Take the bus name from the daemon that owns it; without it notifyd exits 1 and names that daemon
 .TP
-.BR \-\-log\-format " pretty|json"
-Event log format (default: the config's
-.BR log.format ,
-pretty).
+\fB\-\-log\-format=\fR\fILOG_FORMAT\fR
+The event log format (pretty, json; default: the config's log.format, else pretty)
 .TP
-.BR \-\-color " auto|always|never"
-Color the log; auto colors a terminal unless
-.B NO_COLOR
-is set.
+\fB\-\-color=\fR\fICOLOR\fR
+Color the log; auto colors a terminal unless NO_COLOR is set (auto, always, never; default: auto)
 .TP
-.BR \-v ", " \-\-verbose
-Log debug events too.
+\fB\-v, \-\-verbose\fR
+Log debug events too
 .TP
-.BR \-q ", " \-\-quiet
-Log only warnings and errors.
+\fB\-q, \-\-quiet\fR
+Log only warnings and errors
+.TP
+\fINO_COLOR\fR
+Set: \-\-color auto colors nothing
+.TP
+\fI~/.config/notifyd/config.yaml\fR
+The config (notifyd check validates it)
+.TP
+\fI~/.config/notifyd/presets/\fR
+User presets, NAME.yaml
+.PP
+Examples:
+.TP
+\fBnotifyd daemon \-\-replace\fR
+Take the bus name from the daemon that owns it
+.TP
+\fBnotifyd daemon \-\-renderer none \-v\fR
+Draw nothing and log every event, debug ones too
+.TP
+\fBnotifyd daemon \-\-log\-format json\fR
+One JSON object per event
+.PP
+See also: notifyd ctl watch, notifyd check.
 .SS send
-.B notifyd send
-and
-.B notifyd\-send
-(the same, as its own command) send a notification through whichever daemon owns the notification
-name. They take
-.BR notify\-send (1)'s
-flags and notify\-send.py's, plus flags for the hints notifyd and dunst understand. With actions
-they wait, print the key of the action chosen and exit.
-.B \-h
-is
-.BR \-\-hint ,
-as in notify\-send; help is
-.B \-\-help
-only. In the summary and body,
-.BR \(rsn ,
-.B \(rst
-and
-.B \(rs\(rs
-become a line break, a tab and a backslash, as notify\-send.py does.
+Send a notification, with notify\-send's and notify\-send.py's flags.
+.PP
+.nf
+notifyd send [switches] SUMMARY [BODY]
+notifyd send \-\-listen=ID [\-\-dont\-quit\-on\-action]
+notifyd send \-\-close=ID
+.fi
+.PP
+notifyd send sends a notification through whichever daemon owns the notification name. It takes notify\-send's flags and notify\-send.py's (\-\-replaces\-id, \-\-replaces\-process, several values after one \-\-hint or \-\-action, \-\-dontQuitOnAction, \-\-close), plus flags for the hints notifyd and dunst understand; those marked notifyd only are left to the rules, which win over them. With actions it waits, prints the key of the action chosen and exits; \-\-no\-wait sends them and returns, and \-\-listen waits on a notification already sent.
+.PP
+\-h is \-\-hint, as in notify\-send; help is \-\-help only. In SUMMARY and BODY, \en, \et and \e\e become a line break, a tab and a backslash. Exits 1 when the daemon cannot be reached, 2 for a wrong command line.
 .TP
-.BR \-a ", " \-\-app\-name " \fIname\fR"
-The sending application; rules match on it. Default notifyd\-send.
+\fISUMMARY\fR
+The title
 .TP
-.BR \-u ", " \-\-urgency " low|normal|critical"
-Urgency.
+\fIBODY\fR
+The text, in Pango markup
 .TP
-.BR \-t ", " \-\-expire\-time " \fIms\fR"
-How long to show it; 0 until closed. A rule's timeout wins over it.
+\fB\-a, \-\-app\-name=\fR\fINAME\fR
+The sending application; rules match on it (default: notifyd\-send)
 .TP
-.BR \-i ", " \-\-icon " \fIicon\fR"
-App icon: an icon name or a path (a relative one is taken from the current directory).
+\fB\-u, \-\-urgency=\fR\fIURGENCY\fR
+The urgency (low, normal, critical)
 .TP
-.BR \-c ", " \-\-category " \fItype\fR"
-The category hint, e.g. email.arrived.
+\fB\-t, \-\-expire\-time=\fR\fIMS\fR
+How long to show it, in ms; 0 until closed; a rule's timeout wins over it
 .TP
-.BR \-e ", " \-\-transient
-Keep it out of history.
+\fB\-i, \-\-icon=\fR\fIICON\fR
+The app icon: an icon name or a path
 .TP
-.BR \-h ", " \-\-hint " \fItype\fB:\fIname\fB:\fIvalue\fR"
-An extra hint; type is int, double, string, byte, boolean or variant (GVariant text, e.g.
-.BR "variant:x:<int32 5>" ).
-Repeatable;
-.B \-\-hint
-also takes several values, as in notify\-send.py.
+\fB\-c, \-\-category=\fR\fITYPE\fR
+The category hint, e.g. email.arrived
 .TP
-.BR \-\-tag " \fItag\fR"
-Stack tag: replaces the last notification with this app and tag.
+\fB\-e, \-\-transient\fR
+Keep it out of the history
 .TP
-.BR \-\-image " \fIpath\fR"
-A picture shown in the notification: a file (sent as a file:// image\-path hint), a URI or an icon
-name.
+\fB\-h, \-\-hint=\fR\fITYPE\fR\fB:\fR\fINAME\fR\fB:\fR\fIVALUE\fR
+An extra hint; TYPE is int, double, string, byte, boolean or variant (GVariant text); repeatable, and \-\-hint takes several
 .TP
-.BR \-\-progress " \fIn\fR"
-A progress bar at
-.I n
-percent.
+\fB\-\-tag=\fR\fITAG\fR
+Stack tag: replaces the last one with this app and tag
 .TP
-.BR \-\-title\-end " \fImarkup\fR"
-The x\-notifyd\-title\-end hint, shown at the right end of the title (notifyd only).
+\fB\-\-image=\fR\fIPATH\fR
+A picture shown in the notification: a file, URI or icon name
 .TP
-.BR \-\-body\-end " \fImarkup\fR"
-The x\-notifyd\-body\-end hint, shown at the right end of the body's last line (notifyd only).
+\fB\-\-progress=N\fR
+A progress bar at N percent
 .TP
-.BR \-\-width ", " \-\-height ", " \-\-max\-width ", " \-\-max\-height " \fIpx\fR"
-The popup's size (notifyd only; rules win). The maximums fit the content up to that; body text past a
-height is cut, and hovering shows it.
+\fB\-\-title\-end=\fR\fIMARKUP\fR
+Shown at the right end of the title: a rating, a count; notifyd only
 .TP
-.BR \-\-position " \fIwhere\fR"
-Where it shows (notifyd only; rules win): top\-left, top\-center, top\-right, center\-left, center,
-center\-right, bottom\-left, bottom\-center, bottom\-right, or
-.I x,y
-in pixels on the monitor, negative from its right or bottom.
+\fB\-\-body\-end=\fR\fIMARKUP\fR
+Shown at the right end of the last line of the body: the time left; notifyd only
 .TP
-.BR \-\-hide\-parts " \fIlist\fR"
-Leave out parts of it, such as app\-name,time (notifyd only).
+\fB\-\-desktop\-entry=\fR\fINAME\fR
+The sender's .desktop file name, without .desktop: gives the icon, and rules match it
 .TP
-.B \-\-click\-hide
-A left click hides it, and its updates, as
-.B ctl hide
-does (notifyd only).
+\fB\-\-sound\-name=\fR\fINAME\fR
+A freedesktop sound name to play
 .TP
-.BR \-\-desktop\-entry " \fIname\fR"
-The sender's .desktop file, without .desktop: gives the icon, and rules match it.
+\fB\-\-sound\-file=\fR\fIPATH\fR
+A sound file to play
 .TP
-.BR \-\-sound\-name " \fIname\fR" ", " \-\-sound\-file " \fIpath\fR" ", " \-\-suppress\-sound
-A freedesktop sound name or a sound file to play, or ask for no sound.
+\fB\-\-suppress\-sound\fR
+Ask the daemon not to play a sound
 .TP
-.B \-\-resident
-It stays open after an action is chosen.
+\fB\-\-resident\fR
+It stays open after an action is chosen
 .TP
-.B \-\-action\-icons
-Each action's
-.I name
-is an icon name, drawn as an icon button with the action's text as its tooltip.
+\fB\-\-action\-icons\fR
+Each action NAME is an icon name, drawn instead of its text, which becomes its tooltip
 .TP
-.B \-\-keep\-actions
-The x\-notifyd\-keep\-actions hint (notifyd only): a replace
-.RB ( \-r )
-that sends no actions keeps the buttons of the notification it replaces, so a progress update leaves
-them alone.
+\fB\-\-keep\-actions\fR
+Replacing (\-r) without actions keeps the old notification's buttons; notifyd only
 .TP
-.BR \-\-fg ", " \-\-bg ", " \-\-frame ", " \-\-highlight " \fIcolor\fR"
-dunst's fgcolor, bgcolor, frcolor and hlcolor hints: the text, background, border and progress bar
-color of this notification. fgcolor colors all its text, over the preset's part and urgency colors,
-unless a matching rule sets foreground.
+\fB\-\-fg=\fR\fICOLOR\fR
+The text color of this notification: the fgcolor hint
 .TP
-.BR \-A ", " \-\-action " [\fIname\fB=\fR]\fItext\fR"
-A button (also
-.IB name : text\fR);
-waits and prints the name chosen. Repeatable;
-.B \-\-action
-also takes several
-.IB name : text
-values.
+\fB\-\-bg=\fR\fICOLOR\fR
+The background of this notification: the bgcolor hint
 .TP
-.BR \-\-dont\-quit\-on\-action ", " \-\-dontQuitOnAction
-After an action, keep waiting (printing each one chosen) until the notification closes.
+\fB\-\-frame=\fR\fICOLOR\fR
+The border color of this notification: the frcolor hint
 .TP
-.BR \-w ", " \-\-wait
-Wait until it is closed.
+\fB\-\-highlight=\fR\fICOLOR\fR
+The progress bar color: the hlcolor hint
 .TP
-.B \-\-no\-wait
-Send the actions and return without waiting; with
-.B \-p
-it prints the id, and
-.B \-\-listen
-waits on them.
+\fB\-\-width=\fR\fIPX\fR
+This wide; notifyd only
 .TP
-.BR \-\-listen " \fIid\fR"
-Send nothing: print the name of the action chosen on notification
-.I id
-(sent before, by this or any other sender) and exit; with
-.BR \-\-dont\-quit\-on\-action ,
-print each one until it closes. Exits 1 at once when notifyd has no open notification
-.IR id .
+\fB\-\-height=\fR\fIPX\fR
+This tall: text past it is cut, hovering shows it; notifyd only
 .TP
-.BR \-r ", " \-\-replace\-id ", " \-\-replaces\-id " \fIid\fR"
-Replace notification
-.IR id .
+\fB\-\-max\-width=\fR\fIPX\fR
+As wide as its content, up to this; notifyd only
 .TP
-.BR \-\-replace\-name ", " \-\-replaces\-process " \fIname\fR"
-Replace the last notification sent with this
-.IR name ;
-ids are kept in
-.IR $XDG_RUNTIME_DIR/notifyd/send\-ids.json .
+\fB\-\-max\-height=\fR\fIPX\fR
+As tall as its content, up to this; text past it is cut; notifyd only
 .TP
-.BR \-p ", " \-\-print\-id
-Print the notification id.
+\fB\-\-position=\fR\fIWHERE\fR
+Where it shows: an anchor, or X,Y in pixels on the monitor, negative from its right or bottom; notifyd only (e.g. top\-left, top\-center, top\-right, center\-left, center, center\-right, bottom\-left, bottom\-center, bottom\-right)
 .TP
-.BR \-\-close " \fIid\fR"
-Close notification
-.I id
-and exit.
+\fB\-\-hide\-parts=\fR\fILIST\fR
+Leave out these parts, comma\-separated; notifyd only (e.g. app\-icon, app\-name, time, title, body, image, actions, progress)
 .TP
-.BR \-v ", " \-\-version
-Print the version.
+\fB\-\-click\-hide\fR
+A left click hides it, and its updates; ctl unhide or the center bring it back; notifyd only
 .TP
-.BR \-\-completion " zsh|bash|fish"
-.RB ( notifyd\-send
-only) Print its completion script.
+\fB\-A, \-\-action=[\fR\fINAME\fR\fB=]\fR\fITEXT\fR
+A button (also NAME:TEXT); waits and prints the NAME chosen; repeatable, and \-\-action takes several
 .TP
-.B \-\-help
-Show help.
+\fB\-\-dont\-quit\-on\-action, \-\-dontQuitOnAction\fR
+After an action, keep waiting (and printing) until it closes
+.TP
+\fB\-w, \-\-wait\fR
+Wait until it is closed
+.TP
+\fB\-\-no\-wait\fR
+Send the actions and return; \-p prints the id, \-\-listen ID waits on them
+.TP
+\fB\-\-listen=\fR\fIID\fR
+Send nothing: print the key of the action chosen on notification ID, each one until it closes with \-\-dont\-quit\-on\-action; exits 1 when ID is not open
+.TP
+\fB\-r, \-\-replace\-id=\fR\fIID\fR\fB, \-\-replaces\-id=\fR\fIID\fR
+Replace notification ID
+.TP
+\fB\-\-replace\-name=\fR\fINAME\fR\fB, \-\-replaces\-process=\fR\fINAME\fR
+Replace the last notification sent with this NAME
+.TP
+\fB\-p, \-\-print\-id\fR
+Print the notification id
+.TP
+\fB\-\-close=\fR\fIID\fR
+Close notification ID and exit
+.TP
+\fB\-v, \-\-version\fR
+Print the version
+.TP
+\fB\-\-help\fR
+Show this help; \-h is \-\-hint
+.TP
+\fIXDG_RUNTIME_DIR\fR
+Where \-\-replace\-name keeps the ids it sent
+.TP
+\fI$XDG_RUNTIME_DIR/notifyd/send\-ids.json\fR
+The ids \-\-replace\-name replaces
+.PP
+Examples:
+.TP
+\fBnotifyd send 'Build done' 'all 118 tests passed'\fR
+A plain notification
+.TP
+\fBnotifyd send \-u critical \-a battery 'Battery low' '<b>4%</b> left'\fR
+Critical, with markup
+.TP
+\fBnotifyd send \-\-tag volume \-\-progress 60 \-a Volume 'Volume 60%'\fR
+A progress bar that replaces the last one with the same tag
+.TP
+\fBnotifyd send \-A 'change=Change layout' \-A keep=Keep 'Monitors changed'\fR
+Two buttons; prints the key of the one clicked
+.TP
+\fBnotifyd send \-\-replace\-name backup 'Backup' 'done'\fR
+Replace the last one sent as backup
+.PP
+See also: notifyd ctl, notifyd rules, notify\-send(1).
 .SS ctl
-Control the running daemon over its
-.B io.github.njhoffman.Notifyd
-interface.
+Control the running daemon.
+.PP
+.nf
+notifyd ctl COMMAND
+.fi
+.PP
+Each command talks to the running daemon over its io.github.njhoffman.Notifyd D\-Bus interface; without a running notifyd they exit 1 and name the daemon that owns the notification name. A DURATION is 90s, 30m, 1h, 1d or 2w (also 1500ms).
 .TP
-.B status
-Paused state (and until when, for a timed pause), whether the screen counts as locked, the mode (and until when), how many expired unseen (missed), are shown, waiting, held back, waiting for a fullscreen window to go (deferred), snoozed and kept in history, the rules turned off (rules_off), the modes the rules know (modes), what holds notifications back with ctl inhibit (inhibited_by), the preset and the config file.
+\fBstatus\fR
+Show the paused state, the counts, the mode, preset and config
 .TP
-.BR list " [\fB\-\-hidden\fR] [\fB\-\-json\fR | \fB\-\-ids\fR]"
-Open notifications: on screen (newest first), waiting for room, held back by pause, waiting for a fullscreen window to go (fullscreen: delay), snoozed, and new ones still in their filter. With \fB\-\-json\fR each has a state: shown, waiting, held, fullscreen, snoozed (with snoozed_until) or filtering, and its action_labels.
-.B \-\-ids
-prints the id, a tab, the app and the summary, for scripts and completion;
-.B \-\-hidden
-leaves only the hidden ones.
+\fBhistory\fR
+Show the closed notifications, oldest first
 .TP
-.BR history " [\fB\-n\fR \fIn\fR] [\fB\-\-app\fR \fIname\fR] [\fB\-\-grep\fR \fItext\fR] [\fB\-\-since\fR \fIduration\fR] [\fB\-\-json\fR | \fB\-\-pick\fR | \fB\-\-ids\fR | \fB\-\-apps\fR]"
-The last
-.I n
-closed notifications (default 20, 0 for all), oldest first;
-.BR \-\-app ,
-.B \-\-grep
-(any case, in the title and body; both take /regex/ too) and
-.B \-\-since
-narrow it;
-.B \-\-pick
-chooses one in
-.BR fzf (1)
-and shows it again;
-.B \-\-ids
-prints the id, a tab, the app and the summary, newest first, and
-.B \-\-apps
-the app names of the history and the open notifications, the most frequent first (for scripts and
-completion).
-.I duration
-goes up to 10 years
-.RB ( 7d ,
-.BR 2w ).
+\fBstats\fR
+Count the history per app and rule, by how each one ended
 .TP
-.BR stats " [\fB\-\-since\fR \fIduration\fR] [\fB\-\-json\fR]"
-Count the history per app and per rule, the most frequent first, by how the notifications ended: expired
-(nobody clicked), dismissed, closed by the sender, or suppressed. Shows which apps could use a rule.
+\fBlist\fR
+Show the open notifications: on screen, waiting, held back
 .TP
-.BR forget " \fIid\fR | \fB\-\-all\fR | \fB\-\-undo\fR"
-Remove a notification from the history, or clear it;
-.B \-\-undo
-puts back what was last removed (until notifyd restarts).
+\fBforget\fR
+Remove a notification from the history, or all of it
 .TP
-.BR center " [\fBtoggle\fR|\fBshow\fR|\fBhide\fR]"
-The notification center: a full\-height panel with a do\-not\-disturb toggle, a mode picker
-(normal and the modes rules match on), a clear button, what a media player plays (MPRIS, with
-previous, play/pause and next), the volume and mute of the default output (pactl), the screen
-brightness (brightnessctl, when there is a backlight), the open
-notifications and the history (click one to show it again, middle\-click or \(mu to forget it, right\-click
-for its details).
-SIGUSR1 toggles it too, as it did deadd's.
-While it is open it takes the keyboard:
-.BR j / k
-(or the arrows) move between cards,
-.BR g / G
-to the first and last,
-.B Enter
-acts like a left click,
-.BR d / Delete
-closes or forgets one,
-.B z
-snoozes an open one for
-.B snooze\-default
-(or ends its snooze),
-.B h
-hides an open one (or shows a hidden one),
-.B H
-its app,
-.B /
-searches the cards (summary, body or app, the whole history; Enter keeps the filter for
-.BR j / k ,
-Esc clears it),
-.B C
-clears,
-.B u
-puts back what was last cleared or forgotten,
-.B e
-shows the whole body of the selected card,
-.B i
-shows its details (app, icon, sender, rules, times),
-.B a
-switches the history between grouped by app and one list,
-.B ?
-or
-.B Ctrl+/
-shows all the keys in a small window (any key closes it),
-.B p
-toggles do not disturb,
-.B m
-picks the next mode,
-.BR space / n / N
-play\-pause, next and previous,
-.BR + / \-
-change the volume, and
-.BR Esc / Ctrl+[ / q
-(or
-.BR center.toggle\-key ,
-default <Super>grave, the window manager's toggle binding the grab swallows)
-close it.
+\fBcenter\fR
+Show or hide the notification center
 .TP
-.BR pop " [\fIid\fR]"
-Show a closed notification again: the last one in the history, or
-.IR id ,
-with its icon, image (a thumbnail of image-data, kept under $XDG_CACHE_HOME/notifyd/thumbs) and sender, so rules match it again; their commands and sounds do not run again.
+\fBpop\fR
+Show a closed notification again: the last one, or ID
 .TP
-.BR close " [\fIid\fR] [\fB\-\-app\fR \fItext\fR] [\fB\-\-summary\fR \fItext\fR] [\fB\-\-body\fR \fItext\fR] [\fB\-\-category\fR \fItext\fR] [\fB\-\-urgency\fR \fItext\fR] [\fB\-\-stack\-tag\fR \fItext\fR] [\fB\-\-desktop\-entry\fR \fItext\fR]"
-Close a notification, or every open one (shown, waiting or held back) whose fields all match: text,
-or a /regex/ as in rules. Prints how many closed.
+\fBclose\fR
+Close a notification, or every open one whose fields match
 .TP
-.BR action " [\fIid\fR [\fIkey\fR]] [\fB\-\-pick\fR | \fB\-\-menu\fR \fIcmd\fR]"
-Invoke an action: the key given, else the default action, else the first one. Without an
-.IR id ,
-the default action of the newest notification on screen that has one, or exactly one action of its
-sender's (notifyd's own buttons do not count): bind it to a key to answer the last popup, e.g. open the
-Claude Code session it names. Exits 1 when no notification on screen has one.
-.B \-\-pick
-chooses among the actions of every open notification (or of
-.IR id )
-in fzf;
-.B \-\-menu
-.I cmd
-does the same in a dmenu-style picker that reads the choices on stdin and prints the chosen one, such as
-.B "rofi \-dmenu"
-or
-.BR "dmenu \-l 10" ,
-for a key binding. Exits 1 when nothing is chosen.
+\fBaction\fR
+Invoke an action of a notification, or pick one
 .TP
-.BI reply " id text"
-Answer a notification that takes a reply (an
-.B inline\-reply
-action): emits NotificationReplied and dismisses it, as the center's reply field does
-.RB ( r
-on a card focuses the field, Enter sends, Esc leaves it).
+\fBreply\fR
+Answer a notification that takes a reply
 .TP
-.B close\-all
-Close everything shown or waiting.
+\fBclose\-all\fR
+Close every notification on screen or waiting
 .TP
-.BR pause ", " resume ", " toggle " [\fB\-\-for\fR \fIduration\fR]"
-Hold back all but critical notifications; resume shows what was held back. The paused state and what is held back survive a restart of the daemon.
-.B \-\-for
-(30m, 1h, 90s; at most 30 days) resumes on its own after that long, also across a restart; a plain pause or resume
-replaces it.
+\fBpause\fR
+Hold back all but critical notifications (do not disturb)
 .TP
-.BR mode " [\fIname\fR] [\fB\-\-for\fR \fIduration\fR] [\fB\-\-names\fR]"
-Show the mode, or set it;
-.B \-\-for
-switches back to the mode before it after that long;
-.B \-\-names
-prints normal and every mode the rules match on by name, for scripts and completion. Rules match on it with
-.BR "match: {mode: \fIname\fB}" ,
-e.g. to suppress all but critical notifications in a
-.B dnd
-mode; the default mode is
-.BR normal .
+\fBresume\fR
+Show what was held back, and new notifications again
 .TP
-.BR snooze " \fIid\fR [\fIduration\fR]"
-Hide an open notification and show it again after
-.I duration
-(default
-.BR snooze\-default ,
-10m), as itself: it stays open, so its sender's actions still work. Snoozed ones are kept across a
-restart (with new ids, as held\-back ones are). Snoozing it again moves its time.
+\fBtoggle\fR
+Pause or resume
 .TP
-.BR unsnooze " [\fIid\fR]"
-End a snooze now (without an id, every one): it shows again.
+\fBreload\fR
+Reload the config file
 .TP
-.BR hide " \fIid\fR | " "hide \-\-app" " \fIname\fR [\fB\-\-for\fR \fIduration\fR]"
-Take an open notification off the screen and leave it open: its updates and replacements stay hidden
-too, its time runs on, and one that turns critical shows. With
-.BR \-\-app ,
-all of an app's and those still to come (but critical ones), also after a restart.
-With
-.BR \-\-for ,
-they show again on their own after that.
+\fBmode\fR
+Show or set the mode rules can match on
 .TP
-.BR unhide " [\fIid\fR | \fB\-\-app\fR \fIname\fR]"
-Show a hidden notification, or a hidden app's, again (without either, everything hidden).
+\fBrule\fR
+List the rules, or turn one on or off
 .TP
-.BR inhibit " [\fB\-\-reason\fR \fItext\fR] \fB\-\-\fR \fIcommand\fR ..."
-Run
-.I command
-and hold notifications back, as
-.B pause
-does, until it exits; exits with its status. Several can overlap: the last to end resumes, unless
-notifications were paused before the first began, or by hand meanwhile. A plain
-.B resume
-ends them all early. When the daemon restarts meanwhile the hold goes on with the new one; one killed
-before it could say so ends with it.
+\fBsnooze\fR
+Hide an open notification and show it again later
 .TP
-.BR rule " [\fIname\fR [\fBon\fR | \fBoff\fR | \fBtoggle\fR]] [\fB\-\-names\fR]"
-List the rules with on or off, show whether one is on, or turn every rule with that name on or off
-(open notifications take their new look). The choice is kept across restarts and reloads; a rule with
-.B enabled: false
-in the config starts off. A rule without a
-.B name
-is named after its app, else rule\fIN\fR by its place in the list.
-.B \-\-names
-prints only the names, for scripts and completion.
+\fBunsnooze\fR
+Show a snoozed notification now, or every one
 .TP
-.B reload
-Reload the config file; exits 1 with the error when it is broken.
+\fBhide\fR
+Take a notification, or an app's, off the screen and keep it open
 .TP
-.BI preset " name"
+\fBunhide\fR
+Show a hidden notification, or an app's, again
+.TP
+\fBinhibit\fR
+Run a command and hold notifications back until it exits
+.TP
+\fBpreset\fR
+Switch the preset until the next reload
+.TP
+\fBpreview\fR
+Show sample notifications in a preset
+.TP
+\fBbar\fR
+Print a status line for polybar and the like
+.TP
+\fBwatch\fR
+Follow the event log of the running daemon
+.PP
+Examples:
+.TP
+\fBnotifyd ctl history \-\-app musicman \-\-since 7d\fR
+The last week's notifications from musicman
+.TP
+\fBnotifyd ctl hide \-\-app zsh \-\-for 2h\fR
+Keep zsh's notifications off the screen for two hours
+.TP
+\fBnotifyd ctl snooze 42 1h\fR
+Show notification 42 again in an hour
+.TP
+\fBnotifyd ctl inhibit \-\- obs\fR
+Hold notifications back while obs runs
+.TP
+\fBnotifyd ctl bar \-\-follow\fR
+A status line for polybar
+.PP
+See also: notifyd rules, notifyd(1).
+.SS ctl status
+Show the paused state, the counts, the mode, preset and config.
+.PP
+.nf
+notifyd ctl status
+.fi
+.PP
+Paused (and until when), whether the screen counts as locked, the mode (and until when), how many expired unseen (missed), are shown, waiting, held back, deferred for a fullscreen window, snoozed, hidden and in the history, the rules turned off, the modes the rules know, what holds notifications back (ctl inhibit), the preset and the config file. A daemon older than the installed notifyd is named on stderr.
+.PP
+Examples:
+.TP
+\fBnotifyd ctl status\fR
+Everything at once
+.TP
+\fBnotifyd ctl status | grep paused\fR
+Whether do not disturb is on
+.SS ctl history
+Show the closed notifications, oldest first.
+.PP
+.nf
+notifyd ctl history [switches]
+.fi
+.PP
+\-\-app, \-\-grep and \-\-since narrow the list; \-\-app and \-\-grep also take a /regex/. \-\-pick chooses one in fzf and shows it again. \-\-ids and \-\-apps are for scripts and completion.
+.TP
+\fB\-n N\fR
+The last N; 0 for all (default: 20)
+.TP
+\fB\-\-app=\fR\fINAME\fR
+Only this app's: its name, or /regex/
+.TP
+\fB\-\-grep=\fR\fITEXT\fR
+Only those with TEXT (any case), or /regex/, in the title or body
+.TP
+\fB\-\-since=\fR\fIDURATION\fR
+Only those of the last DURATION (e.g. 30s, 5m, 10m, 30m, 1h, 2h, 8h, 1d, 1w)
+.TP
+\fB\-\-json\fR
+Print them as JSON
+.TP
+\fB\-\-pick\fR
+Choose one in fzf and show it again
+.TP
+\fB\-\-ids\fR
+Print the id, a tab, the app and summary, newest first
+.TP
+\fB\-\-apps\fR
+Print the app names, open ones too, the most frequent first
+.PP
+Examples:
+.TP
+\fBnotifyd ctl history \-n 5\fR
+The last five
+.TP
+\fBnotifyd ctl history \-\-app musicman \-\-grep /song/i \-\-since 2d\fR
+musicman's songs of two days
+.TP
+\fBnotifyd ctl history \-\-pick\fR
+Choose one in fzf and show it again
+.TP
+\fBnotifyd ctl history \-\-json \-n 0\fR
+The whole history as JSON
+.PP
+See also: notifyd ctl pop, notifyd ctl stats.
+.SS ctl stats
+Count the history per app and rule, by how each one ended.
+.PP
+.nf
+notifyd ctl stats [switches]
+.fi
+.PP
+The most frequent first, by how the notifications ended: expired (nobody clicked), dismissed, closed by the sender, or suppressed. Shows which apps could use a rule.
+.TP
+\fB\-\-since=\fR\fIDURATION\fR
+Only those of the last DURATION (e.g. 30s, 5m, 10m, 30m, 1h, 2h, 8h, 1d, 1w)
+.TP
+\fB\-\-json\fR
+Print the counts as JSON
+.PP
+Examples:
+.TP
+\fBnotifyd ctl stats\fR
+The whole history
+.TP
+\fBnotifyd ctl stats \-\-since 1w \-\-json\fR
+The last week, as JSON
+.SS ctl list
+Show the open notifications: on screen, waiting, held back.
+.PP
+.nf
+notifyd ctl list [switches]
+.fi
+.PP
+On screen (newest first), waiting for room, held back by pause, waiting for a fullscreen window to go, snoozed, and new ones still in their filter. With \-\-json each has a state: shown, waiting, held, fullscreen, snoozed (with snoozed_until) or filtering.
+.TP
+\fB\-\-hidden\fR
+Only the hidden ones
+.TP
+\fB\-\-json\fR
+Print them as JSON
+.TP
+\fB\-\-ids\fR
+Print the id, a tab, the app and summary
+.PP
+Examples:
+.TP
+\fBnotifyd ctl list\fR
+The open notifications
+.TP
+\fBnotifyd ctl list \-\-hidden \-\-ids\fR
+The ids of the hidden ones
+.SS ctl forget
+Remove a notification from the history, or all of it.
+.PP
+.nf
+notifyd ctl forget ID
+notifyd ctl forget \-\-all
+notifyd ctl forget \-\-undo
+.fi
+.TP
+\fIID\fR
+Its id in notifyd ctl history
+.TP
+\fB\-\-all\fR
+Clear the whole history
+.TP
+\fB\-\-undo\fR
+Put back what was last forgotten, until notifyd restarts
+.PP
+Examples:
+.TP
+\fBnotifyd ctl forget 42\fR
+Remove notification 42 from the history
+.TP
+\fBnotifyd ctl forget \-\-all\fR
+Clear the history
+.TP
+\fBnotifyd ctl forget \-\-undo\fR
+Put back what was last removed
+.SS ctl center
+Show or hide the notification center.
+.PP
+.nf
+notifyd ctl center [toggle | show | hide]
+.fi
+.PP
+The center is a full\-height panel with a do\-not\-disturb toggle, a mode picker, a clear button, the media player (MPRIS), the volume, the screen brightness, the open notifications and the history (click one to show it again, middle\-click or x to forget it, right\-click for its details). SIGUSR1 to the daemon toggles it too.
+.PP
+While it is open it takes the keyboard: j/k (or the arrows) move between cards, g/G to the first and last, Enter acts like a left click, d/Delete closes or forgets one, z snoozes an open one for snooze\-default (or ends its snooze), h hides an open one (or shows a hidden one), H its app, / searches the cards (Enter keeps the filter, Esc clears it), C clears, u puts back what was last cleared or forgotten, e shows the whole body, i its details, a groups the history by app or not, ? or Ctrl+/ lists every key, p toggles do not disturb, m picks the next mode, space/n/N play\-pause, next and previous, +/\- change the volume, and Esc, Ctrl+[, q or center.toggle\-key close it.
+.TP
+\fBtoggle\fR
+Show it when hidden, else hide it (the default)
+.TP
+\fBshow\fR
+Show it
+.TP
+\fBhide\fR
+Hide it
+.PP
+Examples:
+.TP
+\fBnotifyd ctl center\fR
+Toggle it
+.TP
+\fBnotifyd ctl center hide\fR
+Hide it
+.SS ctl pop
+Show a closed notification again: the last one, or ID.
+.PP
+.nf
+notifyd ctl pop [ID]
+.fi
+.PP
+It comes back with its icon, image and sender, so rules match it again; their commands and sounds do not run again.
+.TP
+\fIID\fR
+Its id in notifyd ctl history
+.PP
+Examples:
+.TP
+\fBnotifyd ctl pop\fR
+The last one in the history
+.TP
+\fBnotifyd ctl pop 42\fR
+Notification 42
+.SS ctl close
+Close a notification, or every open one whose fields match.
+.PP
+.nf
+notifyd ctl close ID
+notifyd ctl close [switches]
+.fi
+.PP
+With fields, every open one (shown, waiting or held back) whose fields all match closes: each is TEXT, or a /regex/ as in rules. Prints how many closed.
+.TP
+\fIID\fR
+The notification; notifyd ctl list shows them
+.TP
+\fB\-\-app=\fR\fITEXT\fR
+Its app is TEXT, or matches /regex/
+.TP
+\fB\-\-summary=\fR\fITEXT\fR
+Its summary is TEXT, or matches /regex/
+.TP
+\fB\-\-body=\fR\fITEXT\fR
+Its body is TEXT, or matches /regex/
+.TP
+\fB\-\-category=\fR\fITEXT\fR
+Its category is TEXT, or matches /regex/
+.TP
+\fB\-\-urgency=\fR\fITEXT\fR
+Its urgency is TEXT, or matches /regex/ (e.g. low, normal, critical)
+.TP
+\fB\-\-stack\-tag=\fR\fITEXT\fR
+Its stack\-tag is TEXT, or matches /regex/
+.TP
+\fB\-\-desktop\-entry=\fR\fITEXT\fR
+Its desktop\-entry is TEXT, or matches /regex/
+.PP
+Examples:
+.TP
+\fBnotifyd ctl close 42\fR
+Close notification 42
+.TP
+\fBnotifyd ctl close \-\-app 'Claude Code' \-\-urgency low\fR
+Close Claude Code's low ones
+.SS ctl action
+Invoke an action of a notification, or pick one.
+.PP
+.nf
+notifyd ctl action [ID [KEY]]
+notifyd ctl action [ID] \-\-pick
+notifyd ctl action [ID] \-\-menu=CMD
+.fi
+.PP
+The KEY given, else the default action, else the first one. Without an ID, the default action of the newest notification on screen that has one, or exactly one action: bind it to a key to answer the last popup. Exits 1 when there is none, or nothing is chosen.
+.TP
+\fIID\fR
+The notification (default: the newest on screen with a default or single action)
+.TP
+\fIKEY\fR
+The action key (default: default, else the first action)
+.TP
+\fB\-\-pick\fR
+Choose among the actions of the open notifications (or of ID) in fzf
+.TP
+\fB\-\-menu=\fR\fICMD\fR
+The same in a dmenu\-style picker such as 'rofi \-dmenu'
+.PP
+Examples:
+.TP
+\fBnotifyd ctl action\fR
+The default action of the newest popup
+.TP
+\fBnotifyd ctl action 42 open\fR
+The action open of notification 42
+.TP
+\fBnotifyd ctl action \-\-menu 'rofi \-dmenu'\fR
+Pick among every open action in rofi
+.SS ctl reply
+Answer a notification that takes a reply.
+.PP
+.nf
+notifyd ctl reply ID TEXT
+.fi
+.PP
+For an inline\-reply action: emits NotificationReplied and dismisses it, as the center's reply field does.
+.TP
+\fIID\fR
+The notification
+.TP
+\fITEXT\fR
+The reply
+.PP
+Examples:
+.TP
+\fBnotifyd ctl reply 42 'on my way'\fR
+Answer notification 42
+.TP
+\fBnotifyd ctl reply "$(notifyd ctl list \-\-ids | head \-1 | cut \-f1)" ok\fR
+Answer the newest
+.SS ctl close\-all
+Close every notification on screen or waiting.
+.PP
+.nf
+notifyd ctl close\-all
+.fi
+.PP
+Examples:
+.TP
+\fBnotifyd ctl close\-all\fR
+Clear the screen
+.TP
+\fBnotifyd ctl close\-all && notifyd ctl pause\fR
+Clear it and stop new ones
+.SS ctl pause
+Hold back all but critical notifications (do not disturb).
+.PP
+.nf
+notifyd ctl pause [switches]
+.fi
+.PP
+What is held back shows on resume. The paused state and what is held back survive a restart of the daemon; a plain pause or resume replaces a timed one.
+.TP
+\fB\-\-for=\fR\fIDURATION\fR
+Resume on its own after DURATION, also across a restart (e.g. 30s, 5m, 10m, 30m, 1h, 2h, 8h, 1d, 1w)
+.PP
+Examples:
+.TP
+\fBnotifyd ctl pause\fR
+Until notifyd ctl resume
+.TP
+\fBnotifyd ctl pause \-\-for 30m\fR
+For half an hour
+.SS ctl resume
+Show what was held back, and new notifications again.
+.PP
+.nf
+notifyd ctl resume
+.fi
+.PP
+It also ends every ctl inhibit early.
+.PP
+Examples:
+.TP
+\fBnotifyd ctl resume\fR
+Do not disturb off
+.TP
+\fBnotifyd ctl resume && notifyd ctl list\fR
+And see what was held back
+.SS ctl toggle
+Pause or resume.
+.PP
+.nf
+notifyd ctl toggle [switches]
+.fi
+.TP
+\fB\-\-for=\fR\fIDURATION\fR
+When it pauses: resume on its own after DURATION (e.g. 30s, 5m, 10m, 30m, 1h, 2h, 8h, 1d, 1w)
+.PP
+Examples:
+.TP
+\fBnotifyd ctl toggle\fR
+For a key binding or a bar click
+.TP
+\fBnotifyd ctl toggle \-\-for 1h\fR
+Pause for an hour, or resume
+.SS ctl reload
+Reload the config file.
+.PP
+.nf
+notifyd ctl reload
+.fi
+.PP
+Exits 1 with the error when the file is broken; the daemon keeps the config it had.
+.PP
+Examples:
+.TP
+\fBnotifyd ctl reload\fR
+Read the config again
+.TP
+\fBnotifyd check && notifyd ctl reload\fR
+Only when it is valid
+.SS ctl mode
+Show or set the mode rules can match on.
+.PP
+.nf
+notifyd ctl mode [NAME] [switches]
+.fi
+.PP
+Rules match on it with match: {mode: NAME}, e.g. to suppress all but critical notifications in a focus mode. The default mode is normal.
+.TP
+\fINAME\fR
+The mode to switch to
+.TP
+\fB\-\-for=\fR\fIDURATION\fR
+Switch back to the mode before it after DURATION (e.g. 30s, 5m, 10m, 30m, 1h, 2h, 8h, 1d, 1w)
+.TP
+\fB\-\-names\fR
+Print normal and every mode the rules know, one per line
+.PP
+Examples:
+.TP
+\fBnotifyd ctl mode\fR
+The mode now
+.TP
+\fBnotifyd ctl mode focus \-\-for 1h\fR
+Focus for an hour, then back
+.TP
+\fBnotifyd ctl mode normal\fR
+Back to normal
+.SS ctl rule
+List the rules, or turn one on or off.
+.PP
+.nf
+notifyd ctl rule [NAME] [on | off | toggle] [switches]
+.fi
+.PP
+The choice is kept across restarts and reloads; a rule with enabled: false in the config starts off. A rule without a name is named after its app, else ruleN by its place in the list. Without STATE it prints whether the rule is on.
+.TP
+\fINAME\fR
+The rule's name
+.TP
+\fBon\fR
+Turn it on
+.TP
+\fBoff\fR
+Turn it off
+.TP
+\fBtoggle\fR
+Turn it on when off, else off
+.TP
+\fB\-\-names\fR
+Print only the names, one per line
+.PP
+Examples:
+.TP
+\fBnotifyd ctl rule\fR
+Every rule, on or off
+.TP
+\fBnotifyd ctl rule song off\fR
+Turn the rule song off
+.TP
+\fBnotifyd ctl rule song toggle\fR
+And back
+.SS ctl snooze
+Hide an open notification and show it again later.
+.PP
+.nf
+notifyd ctl snooze ID [DURATION]
+.fi
+.PP
+It stays open, so its sender's actions still work, and comes back as itself. Snoozed ones are kept across a restart; snoozing one again moves its time.
+.TP
+\fIID\fR
+The notification
+.TP
+\fIDURATION\fR
+For how long, 1s to 30 days (e.g. 30s, 5m, 10m, 30m, 1h, 2h, 8h, 1d, 1w; default: the config's snooze\-default)
+.PP
+Examples:
+.TP
+\fBnotifyd ctl snooze 42\fR
+For snooze\-default (10m)
+.TP
+\fBnotifyd ctl snooze 42 1h\fR
+For an hour
+.SS ctl unsnooze
+Show a snoozed notification now, or every one.
+.PP
+.nf
+notifyd ctl unsnooze [ID]
+.fi
+.TP
+\fIID\fR
+The notification (default: every snoozed one)
+.PP
+Examples:
+.TP
+\fBnotifyd ctl unsnooze 42\fR
+Notification 42
+.TP
+\fBnotifyd ctl unsnooze\fR
+Every snoozed one
+.SS ctl hide
+Take a notification, or an app's, off the screen and keep it open.
+.PP
+.nf
+notifyd ctl hide ID [\-\-for=DURATION]
+notifyd ctl hide \-\-app=NAME [\-\-for=DURATION]
+.fi
+.PP
+Its updates and replacements stay hidden too and its time runs on; one that turns critical shows. With \-\-app, all of an app's and those still to come, also after a restart.
+.TP
+\fIID\fR
+The notification
+.TP
+\fB\-\-app=\fR\fINAME\fR
+Every one of this app's, new ones too
+.TP
+\fB\-\-for=\fR\fIDURATION\fR
+Show them again on their own after DURATION (e.g. 30s, 5m, 10m, 30m, 1h, 2h, 8h, 1d, 1w)
+.PP
+Examples:
+.TP
+\fBnotifyd ctl hide 42\fR
+Hide notification 42
+.TP
+\fBnotifyd ctl hide \-\-app zsh \-\-for 2h\fR
+zsh's for two hours
+.PP
+See also: notifyd ctl unhide.
+.SS ctl unhide
+Show a hidden notification, or an app's, again.
+.PP
+.nf
+notifyd ctl unhide [ID]
+notifyd ctl unhide \-\-app=NAME
+.fi
+.PP
+Without an ID or \-\-app, everything hidden shows again, apps too.
+.TP
+\fIID\fR
+The notification
+.TP
+\fB\-\-app=\fR\fINAME\fR
+This app's notifications, and no longer hide new ones
+.PP
+Examples:
+.TP
+\fBnotifyd ctl unhide 42\fR
+Notification 42
+.TP
+\fBnotifyd ctl unhide \-\-app zsh\fR
+zsh's, and new ones show again
+.PP
+See also: notifyd ctl hide.
+.SS ctl inhibit
+Run a command and hold notifications back until it exits.
+.PP
+.nf
+notifyd ctl inhibit [\-\-reason=TEXT] \-\- COMMAND [ARGUMENTS ...]
+.fi
+.PP
+Notifications are held back as pause does, and the exit status is the command's. Several can overlap: the last to end resumes, unless notifications were paused before. A plain resume ends them all early. When the daemon restarts meanwhile, the hold goes on with the new one.
+.TP
+\fICOMMAND\fR\fB [\fR\fIARGUMENTS\fR\fB ...]\fR
+The command to run, after \-\-
+.TP
+\fB\-\-reason=\fR\fITEXT\fR
+Shown in status and the log (default: the command name)
+.PP
+Examples:
+.TP
+\fBnotifyd ctl inhibit \-\- obs\fR
+While obs runs
+.TP
+\fBnotifyd ctl inhibit \-\-reason 'screen share' \-\- zoom\fR
+Shown in status as screen share
+.SS ctl preset
 Switch the preset until the next reload.
+.PP
+.nf
+notifyd ctl preset NAME
+.fi
 .TP
-.BR preview " [\fIpreset\fR]"
-Show sample notifications (low, song with tags, volume bar, actions, critical) in a preset.
+\fINAME\fR
+The preset; notifyd presets lists them
+.PP
+Examples:
 .TP
-.BR bar " [\fB\-\-follow\fR] [\fB\-\-format\fR \fIfmt\fR] [\fB\-\-idle\fR \fItext\fR] [\fB\-\-offline\fR \fItext\fR]"
-A status line for polybar and the like:
-.I fmt
-(default
-.BR "{paused} {mode} {held}" ;
-also
-.B {shown}
-and
-.BR {missed} ,
-the notifications that expired unclicked since the center was last opened,
-.BR {snoozed}
-and
-.BR {inhibit} ,
-.B {hidden}
-(the hidden apps, else how many notifications are hidden),
-what
-.B ctl inhibit
-holds them back for)
-when paused, in a mode other than normal, holding notifications back, or (with
-.B {missed}
-in it) having missed some, else the
-.B \-\-idle
-text (empty), and the
-.B \-\-offline
-text when notifyd is not running.
-.B \-\-follow
-prints a new line whenever it changes (polybar's
-.BR "tail = true" ).
+\fBnotifyd ctl preset nord\fR
+Try nord
 .TP
-.BR watch " [\fB\-\-json\fR]"
-Follow the daemon's event log.
+\fBnotifyd ctl preset deadd\fR
+Back to deadd, the default
+.PP
+See also: notifyd presets.
+.SS ctl preview
+Show sample notifications in a preset.
+.PP
+.nf
+notifyd ctl preview [PRESET]
+.fi
+.PP
+Low, a song with tags, a volume bar, actions and a critical one.
+.TP
+\fIPRESET\fR
+The preset (default: the current one)
+.PP
+Examples:
+.TP
+\fBnotifyd ctl preview\fR
+In the current preset
+.TP
+\fBnotifyd ctl preview dracula\fR
+In dracula
+.SS ctl bar
+Print a status line for polybar and the like.
+.PP
+.nf
+notifyd ctl bar [switches]
+.fi
+.PP
+It prints FMT when paused, in a mode other than normal, holding notifications back, or when a field FMT shows is set ({missed}, {shown}, {snoozed}, {inhibit}, {hidden}); else the \-\-idle text, and the \-\-offline text when notifyd is not running. {missed} counts the notifications that expired unclicked since the center was last opened, {inhibit} names what ctl inhibit holds them back for, {hidden} the hidden apps, else how many are hidden. A polybar module:
+.PP
+.nf
+[module/notifyd]
+type = custom/script
+exec = notifyd ctl bar \-\-follow
+tail = true
+click\-left = notifyd ctl toggle
+click\-right = notifyd ctl center
+.fi
+.TP
+\fB\-\-follow\fR
+Print a new line whenever it changes
+.TP
+\fB\-\-format=\fR\fIFMT\fR
+The line, with {paused} {mode} {held} {shown} {missed} {snoozed} {inhibit} {hidden} (default: "{paused} {mode} {held}")
+.TP
+\fB\-\-idle=\fR\fITEXT\fR
+Shown when not paused, mode normal and nothing held back (default: empty)
+.TP
+\fB\-\-offline=\fR\fITEXT\fR
+Shown when notifyd is not running (default: empty)
+.PP
+Examples:
+.TP
+\fBnotifyd ctl bar\fR
+One line, now
+.TP
+\fBnotifyd ctl bar \-\-follow \-\-format '{paused} {missed}' \-\-offline off\fR
+A line on each change
+.SS ctl watch
+Follow the event log of the running daemon.
+.PP
+.nf
+notifyd ctl watch [switches]
+.fi
+.TP
+\fB\-\-json\fR
+One JSON object per line
+.PP
+Examples:
+.TP
+\fBnotifyd ctl watch\fR
+The live, colored log
+.TP
+\fBnotifyd ctl watch \-\-json | jq .event\fR
+The event names
 .SS presets
-List the presets with their descriptions.
-.B \-\-pick
-chooses one in
-.BR fzf (1),
-previewing each as the cursor moves and switching to it on enter;
-.B \-\-names
-prints the names only.
+List the presets, or pick one with a live preview.
+.PP
+.nf
+notifyd presets [switches]
+.fi
+.PP
+\-\-pick chooses one in fzf, previewing each as the cursor moves and switching to it on Enter (until the next reload).
+.TP
+\fB\-\-pick\fR
+Choose in fzf; moving previews, Enter switches
+.TP
+\fB\-\-names\fR
+Print the names only, one per line
+.PP
+Examples:
+.TP
+\fBnotifyd presets\fR
+The presets with their descriptions
+.TP
+\fBnotifyd presets \-\-pick\fR
+Pick one with a live preview
+.PP
+See also: notifyd ctl preset, notifyd ctl preview.
 .SS icons
-List the icons of the icon theme in use (GTK's, as the popups draw them; without a display, from
-.I ~/.config/gtk\-3.0/settings.ini
-or gsettings), each with its context (Status, Devices, Applications, ...). A
-.I pattern
-keeps names containing it, or matching it as a glob
-.RB ( * ,
-.BR ? );
-case is ignored. Any name works as an app icon
-.RB ( \-i ),
-a picture
-.RB ( \-\-image )
-or a rule's
-.BR icon.name .
-.TP
-.BR \-\-context " \fIname\fR"
-Only that context;
-.B \-\-contexts
-lists them with how many icons each has.
-.TP
-.BR \-\-theme " \fIname\fR"
-Another installed theme.
-.TP
-.B \-\-names
-Names only, one per line.
-.TP
-.B \-\-pick
-Browse in
-.BR fzf (1):
-the preview pane draws the icon with
-.BR chafa (1)
-and names its file and sizes, each move also shows it in a popup (when a daemon runs), enter
-prints the name and ctrl\-y copies it.
-.TP
-.BR \-\-preview " \fIname\fR, " \-\-size " \fIpx\fR"
-What the picker's preview shows, for one icon, drawn at
-.I px
-(64).
+List the icon theme's icons, or pick one with a preview.
 .PP
-The daemon logs a warning, once per name or path per run (a reload counts again), for an icon or
-picture that does not load: no such file, not an image, or an icon the theme lacks (with close
-names). An unknown name is usually a different spelling in this theme:
-.B notifyd icons
-finds it.
+.nf
+notifyd icons [PATTERN] [switches]
+.fi
+.PP
+The icons of the theme in use, each with its context (Status, Devices, Applications, ...). PATTERN keeps names containing it, or matching it as a glob; case is ignored. An icon name works as \-i and \-\-image in notifyd\-send, and as icon.name in a rule.
+.TP
+\fIPATTERN\fR
+A part of the name, or a glob with * and ?
+.TP
+\fB\-\-context=\fR\fINAME\fR
+Only this context
+.TP
+\fB\-\-contexts\fR
+List the contexts with how many icons each
+.TP
+\fB\-\-theme=\fR\fINAME\fR
+Another installed theme (default: the current one)
+.TP
+\fB\-\-names\fR
+Print the names only, one per line
+.TP
+\fB\-\-pick\fR
+Browse in fzf with a preview; Enter prints the name
+.TP
+\fB\-\-preview=\fR\fINAME\fR
+Print one icon's file and sizes, and draw it with chafa
+.TP
+\fB\-\-size=\fR\fIPX\fR
+The size \-\-preview draws (default: 64)
+.PP
+Examples:
+.TP
+\fBnotifyd icons volume\fR
+Names containing volume, with their context
+.TP
+\fBnotifyd icons 'battery\-*' \-\-names\fR
+A glob, names only
+.TP
+\fBnotifyd icons \-\-context Status\fR
+One context (\-\-contexts lists them)
+.TP
+\fBnotifyd icons \-\-pick\fR
+Browse in fzf; Enter prints the name, ctrl\-y copies it
 .SS import
-.B notifyd import dunst
-converts
-.I ~/.config/dunst/dunstrc
-(or
-.BR \-\-rc ):
-geometry, font, frame, urgency colors (with its transparency) and timeouts, idle threshold, mouse
-buttons, and its rule sections (globs become regexes; skip_display, history_ignore, script,
-new_icon, set_stack_tag and colors carry over), on top of the
-.B dunst
-preset.
+Convert deadd's or dunst's config to a notifyd config.
 .PP
-.B notifyd import deadd
-converts
-.I ~/.config/deadd/deadd.yml
-(or
-.BR \-\-yml )
-and the
-.I deadd.css
-next to it (or
-.BR \-\-css )
-and prints the config, or writes it with
-.BR \-o / \-\-output
-.I path
-(\fB\-o config\fR for the default config file;
-.B \-\-force
-overwrites). Style values that equal the deadd preset are left out; notes on what has no
-equivalent go to standard error.
+.nf
+notifyd import deadd [\-\-yml=PATH] [\-\-css=PATH] [\-o PATH] [\-\-force]
+notifyd import dunst [\-\-rc=PATH] [\-o PATH] [\-\-force]
+.fi
+.PP
+It prints the config unless \-o is given; notes on what has no equivalent go to stderr. dunst's geometry, font, frame, urgency colors, timeouts, mouse buttons and rule sections carry over, on top of the dunst preset; deadd's style values that equal the deadd preset are left out.
+.TP
+\fBdeadd\fR
+deadd\-notification\-center: deadd.yml and the deadd.css next to it
+.TP
+\fBdunst\fR
+dunst's dunstrc
+.TP
+\fB\-\-yml=\fR\fIPATH\fR
+deadd.yml (default: ~/.config/deadd/deadd.yml)
+.TP
+\fB\-\-css=\fR\fIPATH\fR
+deadd.css (default: next to the yml)
+.TP
+\fB\-\-rc=\fR\fIPATH\fR
+dunstrc (default: ~/.config/dunst/dunstrc)
+.TP
+\fB\-o, \-\-output=\fR\fIPATH\fR
+The file to write, or config for ~/.config/notifyd/config.yaml
+.TP
+\fB\-\-force\fR
+Overwrite an existing file
+.PP
+Examples:
+.TP
+\fBnotifyd import dunst\fR
+Print dunst's config as notifyd's
+.TP
+\fBnotifyd import deadd \-o config\fR
+Write ~/.config/notifyd/config.yaml (refuses to overwrite)
 .SS check
-Validate the config: unknown keys (also inside a section, such as
-.BR "position: {anchr: top\-left}" ),
-values of the wrong kind, durations, regexes, icon.name and image.path settings that would not draw,
-and the styles of the config, its preset and each rule, tried on GTK, which names the line it refuses.
-Exits 1 when there are warnings, 2 on errors.
+Validate the config file.
+.PP
+.nf
+notifyd check [switches]
+.fi
+.PP
+Unknown keys, values of the wrong kind, durations, regexes, icons and pictures that would not draw, and the styles of the config, its preset and each rule, tried on GTK. Exits 1 when there are warnings, 2 on errors.
+.TP
+\fB\-c, \-\-config=\fR\fIPATH\fR
+The config file to use (default: ~/.config/notifyd/config.yaml)
+.PP
+Examples:
+.TP
+\fBnotifyd check\fR
+The config in use
+.TP
+\fBnotifyd check \-c ~/.config/notifyd/config.yaml\fR
+A file named
 .SS rules
-Show which rules match a notification and what it would get:
-.BR \-\-app ,
-.BR \-\-summary ,
-.BR \-\-body ,
-.BR \-\-urgency " low|normal|critical,"
-.BI \-\-timeout " duration"
-(what the sender asks for) and
-.BI \-\-hint " name\fB=\fIvalue"
-(repeatable), and the other fields rules match:
-.BR \-\-mode ,
-.BR \-\-category ,
-.BR \-\-icon ,
-.BR \-\-stack\-tag ,
-.BR \-\-desktop\-entry ,
-.BR \-\-process ,
-.B \-\-parent
-and
-.BR \-\-fullscreen .
-.BI \-\-id " id"
-takes them all from a notification of the running daemon, open or in its history. The daemon's mode
-and
-.B ctl rule
-switches count, unless
-.BR \-c / \-\-config
-names a config file.
+Show which rules match a notification, and what it would get.
+.PP
+.nf
+notifyd rules [switches]
+.fi
+.PP
+The fields describe the notification; \-\-id takes them all from one of the running daemon's, open or in its history. The daemon's mode and ctl rule switches count, unless \-c names a config file.
+.TP
+\fB\-c, \-\-config=\fR\fIPATH\fR
+The config file to use (default: ~/.config/notifyd/config.yaml)
+.TP
+\fB\-\-app=\fR\fINAME\fR
+The app name
+.TP
+\fB\-\-summary=\fR\fITEXT\fR
+The summary, its title
+.TP
+\fB\-\-body=\fR\fITEXT\fR
+The body
+.TP
+\fB\-\-id=\fR\fIID\fR
+Take one from the running daemon, open or in its history
+.TP
+\fB\-\-urgency=\fR\fIURGENCY\fR
+The urgency (low, normal, critical; default: normal)
+.TP
+\fB\-\-mode=\fR\fINAME\fR
+The mode (default: the running daemon's)
+.TP
+\fB\-\-category=\fR\fITYPE\fR
+The category
+.TP
+\fB\-\-icon=\fR\fIICON\fR
+The app icon
+.TP
+\fB\-\-stack\-tag=\fR\fITAG\fR
+The stack tag
+.TP
+\fB\-\-desktop\-entry=\fR\fINAME\fR
+The desktop entry
+.TP
+\fB\-\-process=\fR\fINAME\fR
+The sending process's name
+.TP
+\fB\-\-parent=\fR\fINAME\fR
+Its parent's name
+.TP
+\fB\-\-fullscreen\fR
+As if a window were fullscreen
+.TP
+\fB\-\-timeout=\fR\fIDURATION\fR
+The timeout the sender asks for (8s, 1500ms or never) (default: none)
+.TP
+\fB\-\-hint=\fR\fINAME\fR\fB=\fR\fIVALUE\fR
+A hint; repeatable
+.PP
+Examples:
+.TP
+\fBnotifyd rules \-\-app musicman \-\-summary 'Song'\fR
+What a song notification gets
+.TP
+\fBnotifyd rules \-\-id 42\fR
+What notification 42 would get now
+.TP
+\fBnotifyd rules \-\-app zsh \-\-mode focus \-\-urgency low\fR
+In the focus mode
 .SS completion
-Print a completion script for
-.BR zsh ,
-.B bash
-or
-.BR fish
-.RB ( "just completions"
-in the source tree writes them where each shell looks). Presets complete from the installed ones;
-notification ids, app names, rule names, modes and history ids from the running daemon
-.RB ( "ctl list \-\-ids" ,
-.BR "ctl history \-\-apps" ,
-.BR "ctl rule \-\-names" ,
-.BR "ctl mode \-\-names" ,
-.BR "ctl history \-\-ids" );
-durations, anchors and parts offer common values.
-.SS help, version
-.B notifyd help
-.RI [ command ...]
-prints the help of notifyd or a command (e.g.
-.BR "notifyd help ctl history" );
-.BR "notifyd version" ,
-.B \-V
-and
-.B \-\-version
-print the version.
+Print the zsh, bash or fish completion script.
+.PP
+.nf
+notifyd completion zsh | bash | fish
+.fi
+.PP
+just completions in the source tree writes them where each shell looks. Presets complete from the installed ones; ids, app names, rules and modes from the running daemon.
+.TP
+\fBzsh\fR
+For ~/.local/share/zsh/site\-functions/_notifyd (any directory in $fpath)
+.TP
+\fBbash\fR
+For ~/.local/share/bash\-completion/completions/notifyd
+.TP
+\fBfish\fR
+For ~/.config/fish/completions/notifyd.fish
+.PP
+Examples:
+.TP
+\fBnotifyd completion zsh > ~/.local/share/zsh/site\-functions/_notifyd\fR
+Install the zsh one
+.TP
+\fBnotifyd completion bash > ~/.local/share/bash\-completion/completions/notifyd\fR
+Install the bash one
+.PP
+See also: notifyd\-send \-\-completion.
+.SS manpage
+Print the man page of notifyd or notifyd\-send.
+.PP
+.nf
+notifyd manpage [notifyd | notifyd\-send]
+.fi
+.PP
+The pages in share/man/man1 are these (just manpages writes them, just install links them into ~/.local/share/man/man1).
+.TP
+\fBnotifyd\fR
+notifyd(1), the default
+.TP
+\fBnotifyd\-send\fR
+notifyd\-send(1)
+.PP
+Examples:
+.TP
+\fBnotifyd manpage | man \-l \-\fR
+Read it
+.TP
+\fBnotifyd manpage notifyd\-send > notifyd\-send.1\fR
+Write the other one
+.SS help
+Show the help of notifyd or one of its commands.
+.PP
+.nf
+notifyd help [COMMAND ...]
+.fi
+.PP
+The same as COMMAND \-\-help.
+.TP
+\fICOMMAND\fR
+A command, e.g. ctl or ctl history
+.PP
+Examples:
+.TP
+\fBnotifyd help ctl\fR
+ctl's commands
+.TP
+\fBnotifyd help ctl history\fR
+One of them
+.SS version
+Print the version.
+.PP
+.nf
+notifyd version
+.fi
+.PP
+The same as notifyd \-\-version.
+.PP
+Examples:
+.TP
+\fBnotifyd version\fR
+notifyd and its version
+.TP
+\fBnotifyd ctl status | grep version\fR
+The running daemon's
 .SH CONFIGURATION
 YAML; every key is optional and an empty file gives the deadd look. The main keys:
 .BR preset ,
@@ -914,26 +1558,240 @@ Close all notifications and exit.
 .B check
 finds warnings; 2 for usage and config errors.
 .SH EXAMPLES
-.nf
-notifyd daemon \-\-replace
-notifyd send \-a backdrop \-\-image ~/pic.jpg \(aqNew wallpaper\(aq \(aq<i>ocean</i>\(aq
-notifyd send \-\-tag volume \-\-progress 60 \-a Volume \(aqVolume 60%\(aq
-notifyd send \-A \(aqchange=Change layout\(aq \(aqMonitors changed\(aq
-notifyd ctl watch
-notifyd presets \-\-pick
-notifyd import deadd \-o config
-notifyd import dunst > dunst\-converted.yaml
-notifyd ctl pop
-notifyd ctl history \-\-app Slack \-\-grep deploy \-\-since 7d
-notifyd ctl stats \-\-since 1w
-notifyd ctl hide \-\-app Discord \-\-for 2h
-notifyd ctl snooze 42 1h
-notifyd ctl pause \-\-for 30m
-notifyd ctl inhibit \-\-reason recording \-\- obs
-notifyd ctl rule songs off
-notifyd rules \-\-app Mail \-\-summary \(aqNew mail\(aq
-notifyd completion zsh > ~/.local/share/zsh/site-functions/_notifyd
-.fi
+.TP
+\fBnotifyd daemon \-\-replace\fR
+Take over from the running notification daemon
+.TP
+\fBnotifyd send 'Hello' '<b>world</b>'\fR
+Send a notification
+.TP
+\fBnotifyd daemon \-\-replace\fR
+Take the bus name from the daemon that owns it
+.TP
+\fBnotifyd daemon \-\-renderer none \-v\fR
+Draw nothing and log every event, debug ones too
+.TP
+\fBnotifyd send 'Build done' 'all 118 tests passed'\fR
+A plain notification
+.TP
+\fBnotifyd send \-u critical \-a battery 'Battery low' '<b>4%</b> left'\fR
+Critical, with markup
+.TP
+\fBnotifyd ctl history \-\-app musicman \-\-since 7d\fR
+The last week's notifications from musicman
+.TP
+\fBnotifyd ctl hide \-\-app zsh \-\-for 2h\fR
+Keep zsh's notifications off the screen for two hours
+.TP
+\fBnotifyd ctl status\fR
+Everything at once
+.TP
+\fBnotifyd ctl status | grep paused\fR
+Whether do not disturb is on
+.TP
+\fBnotifyd ctl history \-n 5\fR
+The last five
+.TP
+\fBnotifyd ctl history \-\-app musicman \-\-grep /song/i \-\-since 2d\fR
+musicman's songs of two days
+.TP
+\fBnotifyd ctl stats\fR
+The whole history
+.TP
+\fBnotifyd ctl stats \-\-since 1w \-\-json\fR
+The last week, as JSON
+.TP
+\fBnotifyd ctl list\fR
+The open notifications
+.TP
+\fBnotifyd ctl list \-\-hidden \-\-ids\fR
+The ids of the hidden ones
+.TP
+\fBnotifyd ctl forget 42\fR
+Remove notification 42 from the history
+.TP
+\fBnotifyd ctl forget \-\-all\fR
+Clear the history
+.TP
+\fBnotifyd ctl center\fR
+Toggle it
+.TP
+\fBnotifyd ctl center hide\fR
+Hide it
+.TP
+\fBnotifyd ctl pop\fR
+The last one in the history
+.TP
+\fBnotifyd ctl pop 42\fR
+Notification 42
+.TP
+\fBnotifyd ctl close 42\fR
+Close notification 42
+.TP
+\fBnotifyd ctl close \-\-app 'Claude Code' \-\-urgency low\fR
+Close Claude Code's low ones
+.TP
+\fBnotifyd ctl action\fR
+The default action of the newest popup
+.TP
+\fBnotifyd ctl action 42 open\fR
+The action open of notification 42
+.TP
+\fBnotifyd ctl reply 42 'on my way'\fR
+Answer notification 42
+.TP
+\fBnotifyd ctl reply "$(notifyd ctl list \-\-ids | head \-1 | cut \-f1)" ok\fR
+Answer the newest
+.TP
+\fBnotifyd ctl close\-all\fR
+Clear the screen
+.TP
+\fBnotifyd ctl close\-all && notifyd ctl pause\fR
+Clear it and stop new ones
+.TP
+\fBnotifyd ctl pause\fR
+Until notifyd ctl resume
+.TP
+\fBnotifyd ctl pause \-\-for 30m\fR
+For half an hour
+.TP
+\fBnotifyd ctl resume\fR
+Do not disturb off
+.TP
+\fBnotifyd ctl resume && notifyd ctl list\fR
+And see what was held back
+.TP
+\fBnotifyd ctl toggle\fR
+For a key binding or a bar click
+.TP
+\fBnotifyd ctl toggle \-\-for 1h\fR
+Pause for an hour, or resume
+.TP
+\fBnotifyd ctl reload\fR
+Read the config again
+.TP
+\fBnotifyd check && notifyd ctl reload\fR
+Only when it is valid
+.TP
+\fBnotifyd ctl mode\fR
+The mode now
+.TP
+\fBnotifyd ctl mode focus \-\-for 1h\fR
+Focus for an hour, then back
+.TP
+\fBnotifyd ctl rule\fR
+Every rule, on or off
+.TP
+\fBnotifyd ctl rule song off\fR
+Turn the rule song off
+.TP
+\fBnotifyd ctl snooze 42\fR
+For snooze\-default (10m)
+.TP
+\fBnotifyd ctl snooze 42 1h\fR
+For an hour
+.TP
+\fBnotifyd ctl unsnooze 42\fR
+Notification 42
+.TP
+\fBnotifyd ctl unsnooze\fR
+Every snoozed one
+.TP
+\fBnotifyd ctl hide 42\fR
+Hide notification 42
+.TP
+\fBnotifyd ctl hide \-\-app zsh \-\-for 2h\fR
+zsh's for two hours
+.TP
+\fBnotifyd ctl unhide 42\fR
+Notification 42
+.TP
+\fBnotifyd ctl unhide \-\-app zsh\fR
+zsh's, and new ones show again
+.TP
+\fBnotifyd ctl inhibit \-\- obs\fR
+While obs runs
+.TP
+\fBnotifyd ctl inhibit \-\-reason 'screen share' \-\- zoom\fR
+Shown in status as screen share
+.TP
+\fBnotifyd ctl preset nord\fR
+Try nord
+.TP
+\fBnotifyd ctl preset deadd\fR
+Back to deadd, the default
+.TP
+\fBnotifyd ctl preview\fR
+In the current preset
+.TP
+\fBnotifyd ctl preview dracula\fR
+In dracula
+.TP
+\fBnotifyd ctl bar\fR
+One line, now
+.TP
+\fBnotifyd ctl bar \-\-follow \-\-format '{paused} {missed}' \-\-offline off\fR
+A line on each change
+.TP
+\fBnotifyd ctl watch\fR
+The live, colored log
+.TP
+\fBnotifyd ctl watch \-\-json | jq .event\fR
+The event names
+.TP
+\fBnotifyd presets\fR
+The presets with their descriptions
+.TP
+\fBnotifyd presets \-\-pick\fR
+Pick one with a live preview
+.TP
+\fBnotifyd icons volume\fR
+Names containing volume, with their context
+.TP
+\fBnotifyd icons 'battery\-*' \-\-names\fR
+A glob, names only
+.TP
+\fBnotifyd import dunst\fR
+Print dunst's config as notifyd's
+.TP
+\fBnotifyd import deadd \-o config\fR
+Write ~/.config/notifyd/config.yaml (refuses to overwrite)
+.TP
+\fBnotifyd check\fR
+The config in use
+.TP
+\fBnotifyd check \-c ~/.config/notifyd/config.yaml\fR
+A file named
+.TP
+\fBnotifyd rules \-\-app musicman \-\-summary 'Song'\fR
+What a song notification gets
+.TP
+\fBnotifyd rules \-\-id 42\fR
+What notification 42 would get now
+.TP
+\fBnotifyd completion zsh > ~/.local/share/zsh/site\-functions/_notifyd\fR
+Install the zsh one
+.TP
+\fBnotifyd completion bash > ~/.local/share/bash\-completion/completions/notifyd\fR
+Install the bash one
+.TP
+\fBnotifyd manpage | man \-l \-\fR
+Read it
+.TP
+\fBnotifyd manpage notifyd\-send > notifyd\-send.1\fR
+Write the other one
+.TP
+\fBnotifyd help ctl\fR
+ctl's commands
+.TP
+\fBnotifyd help ctl history\fR
+One of them
+.TP
+\fBnotifyd version\fR
+notifyd and its version
+.TP
+\fBnotifyd ctl status | grep version\fR
+The running daemon's
 .SH COMPLIANCE
 .B tools/compliance.py
 in the source tree checks the protocol behavior of whichever daemon owns the bus (replace ids,

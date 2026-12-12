@@ -1,0 +1,289 @@
+.SH DESCRIPTION
+.B notifyd
+is a server for the freedesktop.org Desktop Notifications specification (1.2): it owns
+.B org.freedesktop.Notifications
+on the session bus and draws the notifications applications send as translucent GTK3 popups
+on X11. It combines deadd\-notification\-center's look (the default
+.B deadd
+preset: a black card at 0.8 opacity, no frame, the shadow left to the compositor) with dunst's
+rule engine and command line control.
+.PP
+Replacing a notification by id keeps the id; the
+.B x\-dunst\-stack\-tag
+and
+.B x\-canonical\-private\-synchronous
+hints replace the previous notification with the same app and tag. The
+.B value
+hint draws a progress bar, actions become buttons, and a notification the pointer moves onto does not
+expire while it stays there (one that opens under a resting pointer still does). Summary and body take Pango markup and <a href> links (a click opens http, https and mailto links only; href="action:KEY" invokes the notification's action KEY).
+.PP
+Every event (shown, replaced, waiting, suppressed, expired, dismissed, closed, action, pause,
+reload) is written to standard error as an aligned line colored by urgency and event, or as JSON
+lines, and broadcast on D\-Bus for
+.BR "notifyd ctl watch" .
+.PP
+Every command takes
+.BR \-h / \-\-help ,
+except
+.BR send ,
+where
+.B \-h
+is
+.B \-\-hint
+as in
+.BR notify\-send (1).
+@COMMANDS@
+.SH CONFIGURATION
+YAML; every key is optional and an empty file gives the deadd look. The main keys:
+.BR preset ,
+.B style
+(overrides of the preset's keys),
+.BR width ,
+.B timeout
+(8000, 8s, 1500ms, 2m, 1h, 2d, 1w or never),
+.BR timeout\-critical ,
+.BR max\-visible ,
+.B stack\-duplicates
+(an identical notification replaces the open one and is counted),
+.B group\-by
+(a list of app, summary, category, urgency: a new notification with the same values replaces the
+open one and is counted),
+.B rate\-limit
+(\fB{count: \fIN\fB, per: \fIduration\fB}\fR: past N new notifications from one app within the
+duration, the rest fold into one card that counts them, until it calms down; each it stood for stays
+in history; in a rule it limits only what the rule matches),
+.BR height ,
+.BR max\-width / max\-height
+(the popup's size: as large as its content, up to a maximum),
+.BR position.anchor / x / y / margin / gap / follow / monitor
+(follow: mouse, focus or none; monitor: an index or an output name such as DP\-1),
+.BR icon.size / name ,
+.BR image.size / path / margin\-right ,
+.BR title.max\-lines ,
+.BR body.max\-lines ,
+.B markup
+(full, strip, plain),
+.B fullscreen
+(show, delay: wait while the focused window is fullscreen),
+.B indicate\-waiting
+(+N on the last popup while N wait),
+.B timeout\-bar
+(true: a bar drains with the timer),
+.B ignore\-close
+(true: the app's own CloseNotification is ignored),
+.BR lock.pause / processes
+(hold everything back while the screen is locked: logind LockedHint or a locker process),
+.B schedule
+(windows of the week, such as
+.IR "{pause: true, from: '22:00', to: '07:00', days: weekdays}"
+or
+.IR "{mode: focus, from: '09:00', to: '12:00', days: [mon\-fri]}" ,
+that start do not disturb or a mode until the window ends; once per opening, so a change by hand
+inside it holds),
+.BR hide ,
+.BR class ,
+.BR skip ,
+.B sound
+(a file or sound name; false silences),
+.B buttons
+(a list of
+.BR "{label: \fItext\fB, run: \fIcommand\fB}" ),
+.B snooze\-buttons
+(Snooze buttons on the popup, e.g.
+.BR "[10m, 1h]" ),
+.B actions.drop
+(the sender's actions left out, by key or label, as text or /regex/),
+.B copy\-code
+(a Copy button for a one-time code in the text, default true),
+.B copy\-code\-clear
+(the copied code leaves the clipboard after this long if still there, default 1m; never keeps it),
+.B run
+(a command for each match),
+.B run\-on
+(when it runs: any of receive, action, close),
+.B filter
+(a command that rewrites it before it shows: it prints a JSON object of summary, body, icon,
+urgency, progress, hints or skip),
+.B filter\-timeout
+(how long it may take, default 500ms; then it shows unchanged),
+.B idle\-threshold
+(no expiry while the user is away that long),
+.BR center.width / side / hide\-on\-leave / mpris / volume / brightness ,
+.BR center.modes / cards / keyboard / remote\-art / toggle\-key ,
+.B center.mpris\-ignore
+(player names the now-playing row passes over),
+.B center.group
+(history grouped by app, collapsed to each app's newest card),
+.B center.buttons
+(a row of {label, run, state, icon} buttons; on while state exits 0),
+.BR fade.in / out
+(durations such as 150ms; out defaults to 150ms, since picom does not fade translucent windows out),
+.BR history.size / keep / persist ,
+.BR log.format / color / level / file ,
+.B click.left / middle / right
+(dismiss, dismiss\-all, default\-action (the sender's default action, else its first; never
+notifyd's own Snooze or Copy button), hide, hide\-app, none, or
+.BI "exec: " command ,
+which runs it and dismisses) and
+.BR rules .
+.PP
+A rule is a
+.B match
+plus any of those keys except the daemon-wide ones (max\-visible, indicate\-waiting, log,
+click, center, lock, rules), applied in order to the notifications it matches. A rule's
+.B position
+(anchor, margin, gap, follow, monitor) puts them in a stack of their own, with its own
+.B max\-visible
+room:
+.PP
+.RS
+.nf
+rules:
+  \- name: songs
+    match: { app: [musicman, MPD, Spotify] }
+    timeout: 12s
+    hide: [app\-icon, app\-name]
+  \- match: { summary: \(aq/(?P<pct>\ed+)% battery/i\(aq }
+    urgency: critical
+    summary: \(aqBattery at {pct}%\(aq
+.fi
+.RE
+.PP
+Match fields are app, summary, body, icon, category, desktop\-entry, stack\-tag, urgency, mode,
+process and parent (the sending process and its parent, as
+.B ctl watch
+shows them after "via"), fullscreen (true when the focused window was fullscreen) and
+.BI hint: " {name: value}" ;
+a value is an exact string, a
+.BI / regex /
+(with
+.B i
+to ignore case) or a list. Rules can also rewrite summary, body and app (templates with the
+regex's named groups), urgency and stack\-tag. A rule's timeout wins over the sender's.
+.PP
+Presets are YAML files with a
+.B style
+mapping: colors, radius, border, padding, fonts per part (title, title-end, body, appname, time), urgency
+colors, progress bar, buttons, raw CSS, and named
+.B classes
+that notification text can use as
+.BR "<span class=\(dqaccent\(dq>" .
+Bundled: card, catppuccin\-latte, catppuccin\-mocha, deadd, dracula, dunst, gruvbox, high\-contrast,
+kanagawa, minimal, nord, one\-dark, rose\-pine, solarized\-light, swaync, tokyonight, xfce\-retro.
+.SH FILES
+.TP
+.I ~/.config/notifyd/config.yaml
+The config.
+.TP
+.I ~/.config/notifyd/presets/*.yaml
+Your presets; they shadow bundled ones of the same name.
+.TP
+.I $XDG_STATE_HOME/notifyd/history.jsonl
+History kept across restarts (with
+.BR history.persist ,
+the default).
+.TP
+.I $XDG_STATE_HOME/notifyd/state.json
+The mode, the paused state and the notifications held back by pause, the rules turned on or off with
+.BR "ctl rule" ,
+and when each schedule window last opened; kept across restarts.
+.TP
+.I $XDG_STATE_HOME/notifyd/open.json
+What is open now, for the next start should notifyd crash (with
+.BR history.persist );
+removed when it stops.
+.TP
+.I $XDG_RUNTIME_DIR/notifyd/send\-ids.json
+Ids for
+.BR "notifyd send \-\-replace\-name" .
+.TP
+.I $XDG_CACHE_HOME/notifyd/thumbs
+Thumbnails of image\-data pictures, for the center and
+.BR "ctl pop" ;
+pruned with the history.
+.TP
+.I share/systemd/notifyd.service
+The systemd user unit
+.RB ( "just install"
+links it). It has
+.BR KillMode=process ,
+so a restart leaves alone what notifyd started: a browser opened from a link, a program from a button
+or a
+.B run
+command.
+.PP
+Commands from
+.B run
+and
+.B buttons
+run with
+.BR sh (1)
+in the background, with the notification as
+.BR NOTIFYD_ID ,
+.BR NOTIFYD_APP ,
+.BR NOTIFYD_SUMMARY ,
+.BR NOTIFYD_BODY ,
+.BR NOTIFYD_URGENCY ,
+.BR NOTIFYD_CATEGORY ,
+.BR NOTIFYD_ICON ,
+.B NOTIFYD_STACK_TAG
+and
+.B NOTIFYD_RULES
+in the environment and as JSON on standard input.
+.B NOTIFYD_EVENT
+says why it runs (receive, action, close, click), with
+.B NOTIFYD_ACTION
+(the action's key),
+.B NOTIFYD_CLOSE_REASON
+(expired, dismissed, closed, undefined) or
+.B NOTIFYD_BUTTON
+(left, middle, right) for those events.
+.SH ENVIRONMENT
+.TP
+.B XDG_CONFIG_HOME
+Where the config directory is (default
+.IR ~/.config ).
+.TP
+.B NO_COLOR
+No colors in the log or in
+.BR "ctl watch" / history .
+.TP
+.BR DISPLAY ", " DBUS_SESSION_BUS_ADDRESS
+The X display to draw on and the session bus.
+.SH SIGNALS
+.TP
+.B SIGHUP
+Reload the config.
+.TP
+.B SIGUSR1
+Toggle the notification center.
+.TP
+.BR SIGINT ", " SIGTERM
+Close all notifications and exit.
+.SH EXIT STATUS
+0 on success; 1 when the daemon cannot own the bus name or draw, a ctl command fails, or
+.B check
+finds warnings; 2 for usage and config errors.
+@EXAMPLES@
+.SH COMPLIANCE
+.B tools/compliance.py
+in the source tree checks the protocol behavior of whichever daemon owns the bus (replace ids,
+stack tags, NotificationClosed reasons, expiry, capabilities);
+.B just compliance
+compares notifyd, dunst and deadd side by side.
+.PP
+deadd's control messages are understood: a notification with the hint
+.B deadd\-notification\-center
+(true or 1) and a
+.B type
+hint of pausePopups, unpausePopups, clearPopups,
+clearInCenter (forget the history) or reloadStyle (reload the config) is carried out and logged, never
+shown or kept.
+.SH SEE ALSO
+.BR notify\-send (1),
+.BR dunst (1),
+.BR picom (1),
+.BR fzf (1).
+The full config reference is
+.I docs/config.md
+in the source tree.

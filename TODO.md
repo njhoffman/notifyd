@@ -1100,3 +1100,12 @@ Found in a review on 2026-11-26 of the code and of dunst, deadd, mako, swaync an
       `--hide-parts` complete nothing.
 - [x] **The man page and --help catch up.** (p3) [docs] (added 2026-12-11) (done 2026-12-11 14:06) What `check` checks, days and weeks in
       durations, the unit file and thumbnail cache under FILES, newer examples.
+
+### 40. Help format (completed 2026-12-12)
+
+- [x] **Help in help-format v1.** (p2) [feature] (added 2026-12-12) (done 2026-12-12 00:37) `notifyd`, every `notifyd SUB`
+      and `notifyd ctl SUB`, and `notifyd-send` print their help in the layout fzf-tab's previews
+      read (line 1 `NAME SUB - summary`, Usage, Description, Commands, Arguments, Switches,
+      Examples, See also; width and color by the environment), from one spec that also writes the
+      man pages, the README's command list and the zsh and bash completions; tests time every help
+      and fail when a generated file is out of date.

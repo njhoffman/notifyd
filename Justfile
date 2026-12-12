@@ -82,9 +82,13 @@ compliance:
 demo *ARGS:
     tools/demo.sh {{ ARGS }}
 
-# render the man page
-man:
-    man -l share/man/man1/notifyd.1
+# render the man page (`just man notifyd-send` for the other)
+man PAGE="notifyd":
+    man -l share/man/man1/{{ PAGE }}.1
+
+# write the man pages and README's command list from the command line's spec (`--check`: only say what is stale)
+docs *ARGS:
+    tools/docs.py {{ ARGS }}
 
 # write ~/.config/notifyd/config.yaml from ~/.config/deadd (refuses to overwrite)
 import-deadd:

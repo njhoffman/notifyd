@@ -33,6 +33,7 @@ from pathlib import Path
 
 from notifyd import __version__
 from notifyd.argtypes import COUNT, EXISTING_ID
+from notifyd.helptext import arg
 
 
 def gio():
@@ -969,262 +970,472 @@ def rules_command(args):
 
 
 # -- entry ----------------------------------------------------------------------
+# The spec of the command line: the parser, and with it the help, the man page, the README's command list
+# and the completion scripts (notifyd.helptext, notifyd.manpage, notifyd.completion).
 
-DESCRIPTION = """Desktop notification daemon for X11: deadd's look, dunst's rules, preset styles,
-a notify-send replacement and a colorful event log."""
+SUMMARY = "Desktop notification daemon for X11: rules, presets, a colorful log"
 
-EPILOG = """examples:
-  notifyd daemon --replace              take over from the running notification daemon
-  notifyd send 'Hello' '<b>world</b>'   send a notification
-  notifyd ctl watch                     follow the daemon's event log
-  notifyd ctl center                    open the notification center (? there lists its keys)
-  notifyd ctl pause --for 1h            do not disturb for an hour
-  notifyd presets --pick                pick a preset with a live preview
-  notifyd rules --app Mail              which rules a notification from Mail meets
-  notifyd help ctl                      help for a command
-
-config: ~/.config/notifyd/config.yaml (notifyd check validates it); see notifyd(1).
-completion: notifyd completion zsh|bash|fish."""
-
-CTL_EPILOG = """examples:
-  notifyd ctl history --app Slack --grep deploy --since 7d
-  notifyd ctl stats --since 1w          what each app sent, and how it ended
-  notifyd ctl hide --app Discord --for 2h
-  notifyd ctl snooze 42 1h              show notification 42 again in an hour
-  notifyd ctl inhibit -- obs            hold notifications back while obs runs
-  notifyd ctl rule songs off            turn the rule named songs off
-  notifyd ctl bar --follow              a status line for polybar
-
-Durations: 90s, 30m, 1h, 1d, 2w (also 1500ms; snooze and --for up to 30 days)."""
+DURATION_TEXT = ('90s, 30m, 1h, 1d, 2w, also 1500ms; snooze and --for take up to 30 days, --since up to '
+                 '10 years')
+URGENCIES = ['low', 'normal', 'critical']
 
 
-class Formatter(argparse.RawDescriptionHelpFormatter):
-    def __init__(self, prog):
-        super().__init__(prog, max_help_position=32)
-
-
-def add_command(sub, name, help_text, description=None, epilog=None, **kwargs):
-    return sub.add_parser(name, help=help_text, description=description or help_text[0].upper() + help_text[1:] + '.',
-                          epilog=epilog, formatter_class=Formatter, **kwargs)
+def add_command(sub, name, summary, **meta):
+    """A subcommand: SUMMARY is its line 1, its entry in the Commands list and its completion description."""
+    meta.setdefault('global_help', 'notifyd')
+    return sub.add_parser(name, help=summary, summary=summary, prog=f'{sub._prog_prefix} {name}', **meta)
 
 
 def config_option(parser):
-    option = parser.add_argument('-c', '--config', metavar='PATH',
-                                 help='config file (default: ~/.config/notifyd/config.yaml)')
-    option.complete = 'files'
+    arg(parser, '-c', '--config', metavar='PATH', complete='files', help='The config file to use',
+        show_default='~/.config/notifyd/config.yaml')
 
 
 def build_parser():
     from notifyd.completion import DURATIONS
+    from notifyd.helptext import HelpParser
+    from notifyd.send import SUMMARY as SEND_SUMMARY
     from notifyd.send import build_parser as send_parser
-    parser = argparse.ArgumentParser(prog='notifyd', description=DESCRIPTION, epilog=EPILOG, formatter_class=Formatter)
-    parser.add_argument('-V', '--version', action='version', version=f'notifyd {__version__}')
+    from notifyd.send import send_meta
+    parser = HelpParser(
+        prog='notifyd', summary=SUMMARY,
+        usage_forms=['COMMAND [ARGUMENTS] [switches]', '--version'],
+        shared=('Durations', [('DURATION', DURATION_TEXT)]),
+        examples=[('notifyd daemon --replace', 'Take over from the running notification daemon'),
+                  ("notifyd send 'Hello' '<b>world</b>'", 'Send a notification'),
+                  ('notifyd ctl pause --for 1h', 'Do not disturb for an hour'),
+                  ('notifyd presets --pick', 'Pick a preset with a live preview'),
+                  ('notifyd rules --app musicman', 'Which rules a notification from musicman meets')])
+    arg(parser, '-V', '--version', action='version', version=f'notifyd {__version__}', help='Print the version')
     sub = parser.add_subparsers(dest='cmd', required=True, metavar='COMMAND', title='commands')
 
-    daemon = add_command(sub, 'daemon', 'run the notification daemon',
-                         epilog='SIGHUP or a change to the config file reloads it; SIGINT/SIGTERM stop the daemon.')
+    daemon = add_command(
+        sub, 'daemon', 'Run the notification daemon in the foreground',
+        details="""It owns org.freedesktop.Notifications on the session bus and draws the notifications
+        applications send as GTK3 popups. It reloads its config when the file or a user preset changes, on
+        SIGHUP, or on notifyd ctl reload; open popups and the center take the new look at once. A broken
+        file is shown as a notification until it is fixed, and the previous config kept. SIGINT and SIGTERM
+        stop it.""",
+        environment=[('NO_COLOR', 'Set: --color auto colors nothing')],
+        files=[('~/.config/notifyd/config.yaml', 'The config (notifyd check validates it)'),
+               ('~/.config/notifyd/presets/', 'User presets, NAME.yaml')],
+        examples=[('notifyd daemon --replace', 'Take the bus name from the daemon that owns it'),
+                  ('notifyd daemon --renderer none -v', 'Draw nothing and log every event, debug ones too'),
+                  ('notifyd daemon --log-format json', 'One JSON object per event')],
+        see_also=['notifyd ctl watch', 'notifyd check'])
     config_option(daemon)
-    daemon.add_argument('--renderer', choices=('gtk', 'none'), default='gtk',
-                        help='gtk draws popups; none only logs (default: gtk)')
-    daemon.add_argument('--replace', action='store_true', help='take the bus name from the running daemon')
-    daemon.add_argument('--log-format', choices=('pretty', 'json'), help='event log format (default: pretty)')
-    daemon.add_argument('--color', choices=('auto', 'always', 'never'), help='color the log (default: auto)')
-    daemon.add_argument('-v', '--verbose', action='store_const', const='debug', dest='level', help='log debug events')
-    daemon.add_argument('-q', '--quiet', action='store_const', const='warn', dest='level',
-                        help='log only warnings and errors')
+    arg(daemon, '--renderer', choices=('gtk', 'none'), show_default='gtk',
+        help='gtk draws popups; none only logs, for headless use and debugging')
+    arg(daemon, '--replace', action='store_true',
+        help='Take the bus name from the daemon that owns it; without it notifyd exits 1 and names that daemon')
+    arg(daemon, '--log-format', choices=('pretty', 'json'), help='The event log format',
+        show_default="the config's log.format, else pretty")
+    arg(daemon, '--color', choices=('auto', 'always', 'never'),
+        help='Color the log; auto colors a terminal unless NO_COLOR is set', show_default='auto')
+    arg(daemon, '-v', '--verbose', action='store_const', const='debug', dest='level', help='Log debug events too')
+    arg(daemon, '-q', '--quiet', action='store_const', const='warn', dest='level',
+        help='Log only warnings and errors')
 
     send = send_parser()
-    sub.add_parser('send', help='send a notification (notify-send flags)', description=send.description,
-                   epilog=send.epilog, parents=[send], add_help=False, formatter_class=Formatter)
+    sub.add_parser('send', help=SEND_SUMMARY, parents=[send], add_help=False, prog='notifyd send',
+                   **send_meta('notifyd send', standalone=False))
 
-    control = add_command(sub, 'ctl', 'control the running daemon', epilog=CTL_EPILOG)
+    control = add_command(
+        sub, 'ctl', 'Control the running daemon',
+        details="""Each command talks to the running daemon over its io.github.njhoffman.Notifyd D-Bus
+        interface; without a running notifyd they exit 1 and name the daemon that owns the notification
+        name. A DURATION is 90s, 30m, 1h, 1d or 2w (also 1500ms).""",
+        examples=[('notifyd ctl history --app musicman --since 7d', "The last week's notifications from musicman"),
+                  ('notifyd ctl hide --app zsh --for 2h', "Keep zsh's notifications off the screen for two hours"),
+                  ('notifyd ctl snooze 42 1h', 'Show notification 42 again in an hour'),
+                  ('notifyd ctl inhibit -- obs', 'Hold notifications back while obs runs'),
+                  ('notifyd ctl bar --follow', 'A status line for polybar')],
+        see_also=['notifyd rules', 'notifyd(1)'])
     commands = control.add_subparsers(dest='command', required=True, metavar='COMMAND', title='commands')
-    add_command(commands, 'status', 'show paused state, counts, preset and config')
-    history = add_command(commands, 'history', 'show closed notifications, oldest first')
-    history.add_argument('-n', type=COUNT, default=20, metavar='N', help='the last N (0: all; default: 20)')
-    history.add_argument('--app', metavar='NAME', help="this app's: its name, or /regex/").complete = 'apps'
-    history.add_argument('--grep', metavar='TEXT', help='with TEXT (any case), or /regex/, in the title or body')
-    history.add_argument('--since', metavar='DURATION', help='of the last DURATION (2h, 30m, 7d)').complete = DURATIONS
-    shown = history.add_mutually_exclusive_group()
-    shown.add_argument('--json', action='store_true', help='as JSON')
-    shown.add_argument('--pick', action='store_true', help='choose one in fzf and show it again')
-    shown.add_argument('--ids', action='store_true', help='id, a tab, app and summary, newest first (for scripts)')
-    shown.add_argument('--apps', action='store_true',
-                       help='the app names, open ones too, the most frequent first (for completion)')
-    stats = add_command(commands, 'stats', 'count the history per app and rule, by how they ended (expired: nobody '
-                        'clicked), to see what needs a rule')
-    stats.add_argument('--since', metavar='DURATION', help='of the last DURATION (12h, 7d)').complete = DURATIONS
-    stats.add_argument('--json', action='store_true', help='as JSON')
-    listing = add_command(commands, 'list', 'show open notifications: on screen, waiting, held back')
-    listing.add_argument('--hidden', action='store_true', help='only the hidden ones')
-    listing.add_argument('--json', action='store_true', help='as JSON')
-    listing.add_argument('--ids', action='store_true', help='id, a tab, app and summary (for scripts)')
-    forget = add_command(commands, 'forget', 'remove a notification from history, or all of it')
-    forget.add_argument('id', type=EXISTING_ID, nargs='?', help='its id in notifyd ctl history').complete = 'history'
-    forget.add_argument('--all', action='store_true', help='clear the whole history')
-    forget.add_argument('--undo', action='store_true', help='put back what was last forgotten (until notifyd restarts)')
-    center = add_command(commands, 'center', 'show or hide the notification center (SIGUSR1 toggles it too)')
-    center.add_argument('what', nargs='?', choices=('toggle', 'show', 'hide'), default='toggle',
-                        help='default: toggle')
-    pop = add_command(commands, 'pop', 'show a closed notification again (the last one, or ID)')
-    pop.add_argument('id', type=EXISTING_ID, nargs='?', help='its id in notifyd ctl history').complete = 'history'
-    close = add_command(commands, 'close', 'close a notification, or every open one whose fields match')
-    close.add_argument('id', type=EXISTING_ID, nargs='?',
-                       help='notification id (notifyd ctl list shows them)').complete = 'ids'
-    for field in CLOSE_FIELDS:
-        option = close.add_argument(f'--{field}', metavar='TEXT', help=f'its {field} is TEXT, or matches /regex/')
-        option.complete = {'app': 'apps', 'urgency': ['low', 'normal', 'critical']}.get(field)
-    action = add_command(commands, 'action', 'invoke an action of a notification; without an id, the default '
-                         'action of the newest one on screen that has one (for a key binding)')
-    action.add_argument('id', type=EXISTING_ID, nargs='?',
-                        help='notification id (default: the newest on screen with a default or single action)'
-                        ).complete = 'ids'
-    action.add_argument('key', nargs='?', help='action key (default: "default", else the first action)')
-    picking = action.add_mutually_exclusive_group()
-    picking.add_argument('--pick', action='store_true',
-                         help='choose among the actions of the open notifications (or of ID) in fzf')
-    picking.add_argument('--menu', metavar='CMD',
-                         help="the same in a dmenu-style picker such as 'rofi -dmenu' (for a key binding)")
-    reply = add_command(commands, 'reply', 'answer a notification that takes a reply (inline-reply)')
-    reply.add_argument('id', type=EXISTING_ID, help='notification id').complete = 'ids'
-    reply.add_argument('text', help='the reply')
-    add_command(commands, 'close-all', 'close every notification on screen or waiting')
-    pause_parser = add_command(commands, 'pause', 'hold back all but critical notifications (do not disturb)')
-    pause_parser.add_argument('--for', dest='for_', metavar='DURATION',
-                              help='resume on its own after DURATION (30m, 1h, 1d)').complete = DURATIONS
-    add_command(commands, 'resume', 'show what was held back, and new ones again')
-    toggle_parser = add_command(commands, 'toggle', 'pause or resume')
-    toggle_parser.add_argument('--for', dest='for_', metavar='DURATION',
-                               help='when it pauses: resume on its own after DURATION').complete = DURATIONS
-    add_command(commands, 'reload', 'reload the config file')
-    mode = add_command(commands, 'mode', 'show or set the mode rules can match on (match: {mode: NAME})')
-    mode.add_argument('name', nargs='?', help='e.g. dnd, presentation, normal (the default)').complete = 'modes'
-    mode.add_argument('--for', dest='for_', metavar='DURATION',
-                      help='switch back to the mode before it after DURATION (30m, 1h)').complete = DURATIONS
-    mode.add_argument('--names', action='store_true',
-                      help='only the modes the rules know, one per line (for scripts)')
-    rule = add_command(commands, 'rule', 'list the rules with on/off, or turn one on or off (kept across '
-                       'restarts)')
-    rule.add_argument('name', nargs='?', help='the rule\'s name (its `name`; else its app or ruleN)').complete = 'rules'
-    rule.add_argument('state', nargs='?', choices=('on', 'off', 'toggle'), help='without it: show whether it is on')
-    rule.add_argument('--names', action='store_true', help='only the names, one per line (for scripts)')
-    snooze = add_command(commands, 'snooze', 'hide an open notification and show it again later, as itself '
-                         '(its actions still work)')
-    snooze.add_argument('id', type=EXISTING_ID, help='notification id').complete = 'ids'
-    snooze.add_argument('duration', nargs='?', help='for how long, e.g. 10m or 1h (default: snooze-default)'
-                        ).complete = DURATIONS
-    unsnooze = add_command(commands, 'unsnooze', 'show a snoozed notification now (without an id: every one)')
-    unsnooze.add_argument('id', type=EXISTING_ID, nargs='?', help='notification id').complete = 'ids'
-    hide = add_command(commands, 'hide', 'take a notification off the screen and keep it open: its updates and '
-                       'replacements stay hidden too, until it turns critical or unhide')
-    hide.add_argument('id', type=EXISTING_ID, nargs='?', help='notification id').complete = 'ids'
-    hide.add_argument('--app', metavar='NAME', help="every one of this app's, new ones too (kept across restarts)"
-                      ).complete = 'apps'
-    hide.add_argument('--for', dest='for_', metavar='DURATION', help='show it again on its own after DURATION (1h)'
-                      ).complete = DURATIONS
-    unhide = add_command(commands, 'unhide', 'show a hidden notification again (without arguments: everything '
-                         'hidden, apps too)')
-    unhide.add_argument('id', type=EXISTING_ID, nargs='?', help='notification id').complete = 'ids'
-    unhide.add_argument('--app', metavar='NAME', help="this app's notifications, and no longer hide new ones"
-                        ).complete = 'apps'
-    inhibit_parser = add_command(commands, 'inhibit', 'run a command and hold notifications back (as pause) '
-                                 'until it exits; a plain resume ends it early')
-    inhibit_parser.add_argument('--reason', help='shown in status and the log (default: the command name)')
-    inhibit_parser.add_argument('run', nargs=argparse.REMAINDER, metavar='-- COMMAND ...',
-                                help='the command and its arguments')
-    preset = add_command(commands, 'preset', 'switch the preset until the next reload')
-    preset.add_argument('name', help='preset name (notifyd presets lists them)').complete = 'presets'
-    preview = add_command(commands, 'preview', 'show sample notifications in a preset')
-    preview.add_argument('preset', nargs='?', help='preset name (default: the current one)').complete = 'presets'
-    bar_parser = add_command(commands, 'bar', 'a status line for polybar and the like',
-                             epilog='polybar:\n'
-                                    '  [module/notifyd]\n'
-                                    '  type = custom/script\n'
-                                    '  exec = notifyd ctl bar --follow\n'
-                                    '  tail = true\n'
-                                    '  click-left = notifyd ctl toggle\n'
-                                    '  click-right = notifyd ctl center')
-    bar_parser.add_argument('--follow', action='store_true', help='print a new line whenever it changes')
-    bar_parser.add_argument('--format', default='{paused} {mode} {held}', metavar='FMT',
-                            help='with {paused} {mode} {held} {shown} {missed} {snoozed} {inhibit} {hidden} '
-                                 '(missed: expired unclicked since the center was last opened; inhibit: the reasons of '
-                                 'ctl inhibit; hidden: the hidden apps, else how many are; '
-                                 'default: "{paused} {mode} {held}")')
-    bar_parser.add_argument('--idle', default='', metavar='TEXT',
-                            help='shown when not paused, mode normal and nothing held back (default: empty)')
-    bar_parser.add_argument('--offline', default='', metavar='TEXT', help='shown when notifyd is not running')
-    watch_parser = add_command(commands, 'watch', 'follow the event log of the running daemon')
-    watch_parser.add_argument('--json', action='store_true', help='one JSON object per line')
 
-    presets_parser = add_command(sub, 'presets', 'list presets, or pick one with a live preview')
-    presets_parser.add_argument('--pick', action='store_true', help='choose in fzf; moving previews, enter switches')
-    presets_parser.add_argument('--names', action='store_true', help='names only, one per line')
+    add_command(
+        commands, 'status', 'Show the paused state, the counts, the mode, preset and config',
+        details="""Paused (and until when), whether the screen counts as locked, the mode (and until when),
+        how many expired unseen (missed), are shown, waiting, held back, deferred for a fullscreen window,
+        snoozed, hidden and in the history, the rules turned off, the modes the rules know, what holds
+        notifications back (ctl inhibit), the preset and the config file. A daemon older than the installed
+        notifyd is named on stderr.""",
+        examples=[('notifyd ctl status', 'Everything at once'),
+                  ('notifyd ctl status | grep paused', 'Whether do not disturb is on')])
+
+    history = add_command(
+        commands, 'history', 'Show the closed notifications, oldest first',
+        details="""--app, --grep and --since narrow the list; --app and --grep also take a /regex/. --pick
+        chooses one in fzf and shows it again. --ids and --apps are for scripts and completion.""",
+        examples=[('notifyd ctl history -n 5', 'The last five'),
+                  ('notifyd ctl history --app musicman --grep /song/i --since 2d', "musicman's songs of two days"),
+                  ('notifyd ctl history --pick', 'Choose one in fzf and show it again'),
+                  ('notifyd ctl history --json -n 0', 'The whole history as JSON')],
+        see_also=['notifyd ctl pop', 'notifyd ctl stats'])
+    arg(history, '-n', type=COUNT, default=20, metavar='N', help='The last N; 0 for all', show_default=20)
+    arg(history, '--app', metavar='NAME', complete='apps', help="Only this app's: its name, or /regex/")
+    arg(history, '--grep', metavar='TEXT', help='Only those with TEXT (any case), or /regex/, in the title or body')
+    arg(history, '--since', metavar='DURATION', complete=DURATIONS, help='Only those of the last DURATION')
+    shown = history.add_mutually_exclusive_group()
+    arg(shown, '--json', action='store_true', help='Print them as JSON')
+    arg(shown, '--pick', action='store_true', help='Choose one in fzf and show it again')
+    arg(shown, '--ids', action='store_true', help='Print the id, a tab, the app and summary, newest first')
+    arg(shown, '--apps', action='store_true', help='Print the app names, open ones too, the most frequent first')
+
+    stats = add_command(
+        commands, 'stats', 'Count the history per app and rule, by how each one ended',
+        details="""The most frequent first, by how the notifications ended: expired (nobody clicked),
+        dismissed, closed by the sender, or suppressed. Shows which apps could use a rule.""",
+        examples=[('notifyd ctl stats', 'The whole history'),
+                  ('notifyd ctl stats --since 1w --json', 'The last week, as JSON')])
+    arg(stats, '--since', metavar='DURATION', complete=DURATIONS, help='Only those of the last DURATION')
+    arg(stats, '--json', action='store_true', help='Print the counts as JSON')
+
+    listing = add_command(
+        commands, 'list', 'Show the open notifications: on screen, waiting, held back',
+        details="""On screen (newest first), waiting for room, held back by pause, waiting for a fullscreen
+        window to go, snoozed, and new ones still in their filter. With --json each has a state: shown,
+        waiting, held, fullscreen, snoozed (with snoozed_until) or filtering.""",
+        examples=[('notifyd ctl list', 'The open notifications'),
+                  ('notifyd ctl list --hidden --ids', 'The ids of the hidden ones')])
+    arg(listing, '--hidden', action='store_true', help='Only the hidden ones')
+    arg(listing, '--json', action='store_true', help='Print them as JSON')
+    arg(listing, '--ids', action='store_true', help='Print the id, a tab, the app and summary')
+
+    forget = add_command(
+        commands, 'forget', 'Remove a notification from the history, or all of it',
+        usage_forms=['ID', '--all', '--undo'],
+        examples=[('notifyd ctl forget 42', 'Remove notification 42 from the history'),
+                  ('notifyd ctl forget --all', 'Clear the history'),
+                  ('notifyd ctl forget --undo', 'Put back what was last removed')])
+    arg(forget, 'id', type=EXISTING_ID, nargs='?', metavar='ID', complete='history',
+        help='Its id in notifyd ctl history')
+    arg(forget, '--all', action='store_true', help='Clear the whole history')
+    arg(forget, '--undo', action='store_true', help='Put back what was last forgotten, until notifyd restarts')
+
+    center = add_command(
+        commands, 'center', 'Show or hide the notification center',
+        details="""The center is a full-height panel with a do-not-disturb toggle, a mode picker, a clear
+        button, the media player (MPRIS), the volume, the screen brightness, the open notifications and the
+        history (click one to show it again, middle-click or x to forget it, right-click for its details).
+        SIGUSR1 to the daemon toggles it too.
+
+        While it is open it takes the keyboard: j/k (or the arrows) move between cards, g/G to the first and
+        last, Enter acts like a left click, d/Delete closes or forgets one, z snoozes an open one for
+        snooze-default (or ends its snooze), h hides an open one (or shows a hidden one), H its app, /
+        searches the cards (Enter keeps the filter, Esc clears it), C clears, u puts back what was last
+        cleared or forgotten, e shows the whole body, i its details, a groups the history by app or not, ?
+        or Ctrl+/ lists every key, p toggles do not disturb, m picks the next mode, space/n/N play-pause,
+        next and previous, +/- change the volume, and Esc, Ctrl+[, q or center.toggle-key close it.""",
+        arguments=[('toggle', 'Show it when hidden, else hide it (the default)'), ('show', 'Show it'),
+                   ('hide', 'Hide it')],
+        examples=[('notifyd ctl center', 'Toggle it'), ('notifyd ctl center hide', 'Hide it')])
+    arg(center, 'what', nargs='?', choices=('toggle', 'show', 'hide'), default='toggle', help='What to do')
+
+    pop = add_command(
+        commands, 'pop', 'Show a closed notification again: the last one, or ID',
+        details="""It comes back with its icon, image and sender, so rules match it again; their commands
+        and sounds do not run again.""",
+        examples=[('notifyd ctl pop', 'The last one in the history'), ('notifyd ctl pop 42', 'Notification 42')])
+    arg(pop, 'id', type=EXISTING_ID, nargs='?', metavar='ID', complete='history', help='Its id in notifyd ctl history')
+
+    close = add_command(
+        commands, 'close', 'Close a notification, or every open one whose fields match',
+        usage_forms=['ID', '[switches]'],
+        details="""With fields, every open one (shown, waiting or held back) whose fields all match closes:
+        each is TEXT, or a /regex/ as in rules. Prints how many closed.""",
+        examples=[('notifyd ctl close 42', 'Close notification 42'),
+                  ("notifyd ctl close --app 'Claude Code' --urgency low", "Close Claude Code's low ones")])
+    arg(close, 'id', type=EXISTING_ID, nargs='?', metavar='ID', complete='ids',
+        help='The notification; notifyd ctl list shows them')
+    for field in CLOSE_FIELDS:
+        arg(close, f'--{field}', metavar='TEXT', help=f'Its {field} is TEXT, or matches /regex/',
+            complete={'app': 'apps', 'urgency': URGENCIES}.get(field))
+
+    action = add_command(
+        commands, 'action', 'Invoke an action of a notification, or pick one',
+        usage_forms=['[ID [KEY]]', '[ID] --pick', "[ID] --menu=CMD"],
+        details="""The KEY given, else the default action, else the first one. Without an ID, the default
+        action of the newest notification on screen that has one, or exactly one action: bind it to a key
+        to answer the last popup. Exits 1 when there is none, or nothing is chosen.""",
+        examples=[('notifyd ctl action', 'The default action of the newest popup'),
+                  ('notifyd ctl action 42 open', 'The action open of notification 42'),
+                  ("notifyd ctl action --menu 'rofi -dmenu'", 'Pick among every open action in rofi')])
+    arg(action, 'id', type=EXISTING_ID, nargs='?', metavar='ID', complete='ids',
+        help='The notification',
+        show_default='the newest on screen with a default or single action')
+    arg(action, 'key', nargs='?', metavar='KEY', help='The action key',
+        show_default='default, else the first action')
+    picking = action.add_mutually_exclusive_group()
+    arg(picking, '--pick', action='store_true', help='Choose among the actions of the open notifications (or of ID) '
+        'in fzf')
+    arg(picking, '--menu', metavar='CMD', help="The same in a dmenu-style picker such as 'rofi -dmenu'")
+
+    reply = add_command(
+        commands, 'reply', 'Answer a notification that takes a reply',
+        details="""For an inline-reply action: emits NotificationReplied and dismisses it, as the center's
+        reply field does.""",
+        examples=[("notifyd ctl reply 42 'on my way'", 'Answer notification 42'),
+                  ('notifyd ctl reply "$(notifyd ctl list --ids | head -1 | cut -f1)" ok', 'Answer the newest')])
+    arg(reply, 'id', type=EXISTING_ID, metavar='ID', complete='ids', help='The notification')
+    arg(reply, 'text', metavar='TEXT', help='The reply')
+
+    add_command(commands, 'close-all', 'Close every notification on screen or waiting',
+                examples=[('notifyd ctl close-all', 'Clear the screen'),
+                          ('notifyd ctl close-all && notifyd ctl pause', 'Clear it and stop new ones')])
+    pause_parser = add_command(
+        commands, 'pause', 'Hold back all but critical notifications (do not disturb)',
+        details="""What is held back shows on resume. The paused state and what is held back survive a
+        restart of the daemon; a plain pause or resume replaces a timed one.""",
+        examples=[('notifyd ctl pause', 'Until notifyd ctl resume'),
+                  ('notifyd ctl pause --for 30m', 'For half an hour')])
+    arg(pause_parser, '--for', dest='for_', metavar='DURATION', complete=DURATIONS,
+        help='Resume on its own after DURATION, also across a restart')
+    add_command(commands, 'resume', 'Show what was held back, and new notifications again',
+                details='It also ends every ctl inhibit early.',
+                examples=[('notifyd ctl resume', 'Do not disturb off'),
+                          ('notifyd ctl resume && notifyd ctl list', 'And see what was held back')])
+    toggle_parser = add_command(commands, 'toggle', 'Pause or resume',
+                                examples=[('notifyd ctl toggle', 'For a key binding or a bar click'),
+                                          ('notifyd ctl toggle --for 1h', 'Pause for an hour, or resume')])
+    arg(toggle_parser, '--for', dest='for_', metavar='DURATION', complete=DURATIONS,
+        help='When it pauses: resume on its own after DURATION')
+    add_command(commands, 'reload', 'Reload the config file',
+                details='Exits 1 with the error when the file is broken; the daemon keeps the config it had.',
+                examples=[('notifyd ctl reload', 'Read the config again'),
+                          ('notifyd check && notifyd ctl reload', 'Only when it is valid')])
+
+    mode = add_command(
+        commands, 'mode', 'Show or set the mode rules can match on',
+        details="""Rules match on it with match: {mode: NAME}, e.g. to suppress all but critical notifications
+        in a focus mode. The default mode is normal.""",
+        examples=[('notifyd ctl mode', 'The mode now'),
+                  ('notifyd ctl mode focus --for 1h', 'Focus for an hour, then back'),
+                  ('notifyd ctl mode normal', 'Back to normal')])
+    arg(mode, 'name', nargs='?', metavar='NAME', complete='modes', help='The mode to switch to')
+    arg(mode, '--for', dest='for_', metavar='DURATION', complete=DURATIONS,
+        help='Switch back to the mode before it after DURATION')
+    arg(mode, '--names', action='store_true', help='Print normal and every mode the rules know, one per line')
+
+    rule = add_command(
+        commands, 'rule', 'List the rules, or turn one on or off',
+        details="""The choice is kept across restarts and reloads; a rule with enabled: false in the config
+        starts off. A rule without a name is named after its app, else ruleN by its place in the list.
+        Without STATE it prints whether the rule is on.""",
+        arguments=[('NAME', "The rule's name"), ('on', 'Turn it on'), ('off', 'Turn it off'),
+                   ('toggle', 'Turn it on when off, else off')],
+        examples=[('notifyd ctl rule', 'Every rule, on or off'),
+                  ('notifyd ctl rule song off', 'Turn the rule song off'),
+                  ('notifyd ctl rule song toggle', 'And back')])
+    arg(rule, 'name', nargs='?', metavar='NAME', complete='rules', help="The rule's name")
+    arg(rule, 'state', nargs='?', choices=('on', 'off', 'toggle'), help='What to do with it')
+    arg(rule, '--names', action='store_true', help='Print only the names, one per line')
+
+    snooze = add_command(
+        commands, 'snooze', 'Hide an open notification and show it again later',
+        details="""It stays open, so its sender's actions still work, and comes back as itself. Snoozed ones
+        are kept across a restart; snoozing one again moves its time.""",
+        examples=[('notifyd ctl snooze 42', 'For snooze-default (10m)'),
+                  ('notifyd ctl snooze 42 1h', 'For an hour')])
+    arg(snooze, 'id', type=EXISTING_ID, metavar='ID', complete='ids', help='The notification')
+    arg(snooze, 'duration', nargs='?', metavar='DURATION', complete=DURATIONS, help='For how long, 1s to 30 days',
+        show_default='the config\'s snooze-default')
+    unsnooze = add_command(commands, 'unsnooze', 'Show a snoozed notification now, or every one',
+                           examples=[('notifyd ctl unsnooze 42', 'Notification 42'),
+                                     ('notifyd ctl unsnooze', 'Every snoozed one')])
+    arg(unsnooze, 'id', type=EXISTING_ID, nargs='?', metavar='ID', complete='ids',
+        help='The notification', show_default='every snoozed one')
+
+    hide = add_command(
+        commands, 'hide', "Take a notification, or an app's, off the screen and keep it open",
+        usage_forms=['ID [--for=DURATION]', '--app=NAME [--for=DURATION]'],
+        details="""Its updates and replacements stay hidden too and its time runs on; one that turns critical
+        shows. With --app, all of an app's and those still to come, also after a restart.""",
+        examples=[('notifyd ctl hide 42', 'Hide notification 42'),
+                  ('notifyd ctl hide --app zsh --for 2h', "zsh's for two hours")],
+        see_also=['notifyd ctl unhide'])
+    arg(hide, 'id', type=EXISTING_ID, nargs='?', metavar='ID', complete='ids', help='The notification')
+    arg(hide, '--app', metavar='NAME', complete='apps', help="Every one of this app's, new ones too")
+    arg(hide, '--for', dest='for_', metavar='DURATION', complete=DURATIONS,
+        help='Show them again on their own after DURATION')
+    unhide = add_command(commands, 'unhide', "Show a hidden notification, or an app's, again",
+                         usage_forms=['[ID]', '--app=NAME'],
+                         details='Without an ID or --app, everything hidden shows again, apps too.',
+                         examples=[('notifyd ctl unhide 42', 'Notification 42'),
+                                   ('notifyd ctl unhide --app zsh', "zsh's, and new ones show again")],
+                         see_also=['notifyd ctl hide'])
+    arg(unhide, 'id', type=EXISTING_ID, nargs='?', metavar='ID', complete='ids', help='The notification')
+    arg(unhide, '--app', metavar='NAME', complete='apps', help="This app's notifications, and no longer hide new ones")
+
+    inhibit_parser = add_command(
+        commands, 'inhibit', 'Run a command and hold notifications back until it exits',
+        usage_forms=['[--reason=TEXT] -- COMMAND [ARGUMENTS ...]'],
+        details="""Notifications are held back as pause does, and the exit status is the command's. Several
+        can overlap: the last to end resumes, unless notifications were paused before. A plain resume ends
+        them all early. When the daemon restarts meanwhile, the hold goes on with the new one.""",
+        arguments=[('COMMAND [ARGUMENTS ...]', 'The command to run, after --')],
+        examples=[('notifyd ctl inhibit -- obs', 'While obs runs'),
+                  ("notifyd ctl inhibit --reason 'screen share' -- zoom", 'Shown in status as screen share')])
+    arg(inhibit_parser, '--reason', metavar='TEXT', help='Shown in status and the log',
+        show_default='the command name')
+    arg(inhibit_parser, 'run', nargs=argparse.REMAINDER, metavar='-- COMMAND ...', help='The command to run')
+
+    preset = add_command(commands, 'preset', 'Switch the preset until the next reload',
+                         examples=[('notifyd ctl preset nord', 'Try nord'),
+                                   ('notifyd ctl preset deadd', 'Back to deadd, the default')],
+                         see_also=['notifyd presets'])
+    arg(preset, 'name', metavar='NAME', complete='presets', help='The preset; notifyd presets lists them')
+    preview = add_command(commands, 'preview', 'Show sample notifications in a preset',
+                          details='Low, a song with tags, a volume bar, actions and a critical one.',
+                          examples=[('notifyd ctl preview', 'In the current preset'),
+                                    ('notifyd ctl preview dracula', 'In dracula')])
+    arg(preview, 'preset', nargs='?', metavar='PRESET', complete='presets', help='The preset',
+        show_default='the current one')
+
+    bar_parser = add_command(
+        commands, 'bar', 'Print a status line for polybar and the like',
+        details="""It prints FMT when paused, in a mode other than normal, holding notifications back, or
+        when a field FMT shows is set ({missed}, {shown}, {snoozed}, {inhibit}, {hidden}); else the --idle
+        text, and the --offline text when notifyd is not running. {missed} counts the notifications that
+        expired unclicked since the center was last opened, {inhibit} names what ctl inhibit holds them
+        back for, {hidden} the hidden apps, else how many are hidden. A polybar module:
+
+            [module/notifyd]
+            type = custom/script
+            exec = notifyd ctl bar --follow
+            tail = true
+            click-left = notifyd ctl toggle
+            click-right = notifyd ctl center""",
+        examples=[('notifyd ctl bar', 'One line, now'),
+                  ("notifyd ctl bar --follow --format '{paused} {missed}' --offline off", 'A line on each change')])
+    arg(bar_parser, '--follow', action='store_true', help='Print a new line whenever it changes')
+    arg(bar_parser, '--format', default='{paused} {mode} {held}', metavar='FMT',
+        help='The line, with {paused} {mode} {held} {shown} {missed} {snoozed} {inhibit} {hidden}',
+        show_default='"{paused} {mode} {held}"')
+    arg(bar_parser, '--idle', default='', metavar='TEXT',
+        help='Shown when not paused, mode normal and nothing held back', show_default='empty')
+    arg(bar_parser, '--offline', default='', metavar='TEXT', help='Shown when notifyd is not running',
+        show_default='empty')
+    watch_parser = add_command(commands, 'watch', 'Follow the event log of the running daemon',
+                               examples=[('notifyd ctl watch', 'The live, colored log'),
+                                         ('notifyd ctl watch --json | jq .event', 'The event names')])
+    arg(watch_parser, '--json', action='store_true', help='One JSON object per line')
+
+    presets_parser = add_command(
+        sub, 'presets', 'List the presets, or pick one with a live preview',
+        details="""--pick chooses one in fzf, previewing each as the cursor moves and switching to it on
+        Enter (until the next reload).""",
+        examples=[('notifyd presets', 'The presets with their descriptions'),
+                  ('notifyd presets --pick', 'Pick one with a live preview')],
+        see_also=['notifyd ctl preset', 'notifyd ctl preview'])
+    arg(presets_parser, '--pick', action='store_true', help='Choose in fzf; moving previews, Enter switches')
+    arg(presets_parser, '--names', action='store_true', help='Print the names only, one per line')
 
     icons_parser = add_command(
-        sub, 'icons', "list the icon theme's icons, or pick one with a preview",
-        epilog='examples:\n'
-               '  notifyd icons volume              names containing "volume", with their context\n'
-               "  notifyd icons 'battery-*' --names  a glob, names only\n"
-               '  notifyd icons --context Status    one context (--contexts lists them)\n'
-               '  notifyd icons --pick              fzf: the icon drawn in the preview (chafa) and shown\n'
-               '                                    in a popup as you move; enter prints the name\n'
-               '  notifyd icons --theme Papirus-Dark --pick   another installed theme\n\n'
-               'An icon name works as -i (app icon) and --image in notifyd-send, and as icon.name in a rule.')
-    icons_parser.add_argument('pattern', nargs='?', help='a part of the name, or a glob (*, ?)')
-    icons_parser.add_argument('--context', metavar='NAME', help='only this context (Status, Devices, ...)')
-    icons_parser.add_argument('--contexts', action='store_true', help='list the contexts with how many icons each')
-    icons_parser.add_argument('--theme', metavar='NAME', help='another installed theme (default: the current one)')
-    icons_parser.add_argument('--names', action='store_true', help='names only, one per line')
-    icons_parser.add_argument('--pick', action='store_true', help='browse in fzf with a preview; enter prints the name')
-    icons_parser.add_argument('--preview', metavar='NAME', help="print one icon's file and sizes and draw it (chafa)")
-    icons_parser.add_argument('--size', type=int, default=64, metavar='PX', help='the size --preview draws (64)')
+        sub, 'icons', "List the icon theme's icons, or pick one with a preview",
+        details="""The icons of the theme in use, each with its context (Status, Devices, Applications, ...).
+        PATTERN keeps names containing it, or matching it as a glob; case is ignored. An icon name works as
+        -i and --image in notifyd-send, and as icon.name in a rule.""",
+        examples=[('notifyd icons volume', 'Names containing volume, with their context'),
+                  ("notifyd icons 'battery-*' --names", 'A glob, names only'),
+                  ('notifyd icons --context Status', 'One context (--contexts lists them)'),
+                  ('notifyd icons --pick', 'Browse in fzf; Enter prints the name, ctrl-y copies it')])
+    arg(icons_parser, 'pattern', nargs='?', metavar='PATTERN', help='A part of the name, or a glob with * and ?')
+    arg(icons_parser, '--context', metavar='NAME', help='Only this context')
+    arg(icons_parser, '--contexts', action='store_true', help='List the contexts with how many icons each')
+    arg(icons_parser, '--theme', metavar='NAME', help='Another installed theme', show_default='the current one')
+    arg(icons_parser, '--names', action='store_true', help='Print the names only, one per line')
+    arg(icons_parser, '--pick', action='store_true', help='Browse in fzf with a preview; Enter prints the name')
+    arg(icons_parser, '--preview', metavar='NAME', help="Print one icon's file and sizes, and draw it with chafa")
+    arg(icons_parser, '--size', type=int, default=64, metavar='PX', help='The size --preview draws',
+        show_default=64)
 
-    importer = add_command(sub, 'import', "convert another daemon's config",
-                           epilog='Prints the config unless -o is given; notes on what has no equivalent go to stderr.')
-    importer.add_argument('source', choices=('deadd', 'dunst'), help='the daemon to import from')
-    importer.add_argument('--yml', metavar='PATH',
-                          help='deadd.yml (default: ~/.config/deadd/deadd.yml)').complete = 'files'
-    importer.add_argument('--css', metavar='PATH', help='deadd.css (default: next to the yml)').complete = 'files'
-    importer.add_argument('--rc', metavar='PATH', help='dunstrc (default: ~/.config/dunst/dunstrc)').complete = 'files'
-    importer.add_argument('-o', '--output', metavar='PATH',
-                          help='file to write, or "config" for ~/.config/notifyd/config.yaml').complete = 'files'
-    importer.add_argument('--force', action='store_true', help='overwrite an existing file')
+    importer = add_command(
+        sub, 'import', "Convert deadd's or dunst's config to a notifyd config",
+        usage_forms=['deadd [--yml=PATH] [--css=PATH] [-o PATH] [--force]',
+                     'dunst [--rc=PATH] [-o PATH] [--force]'],
+        details="""It prints the config unless -o is given; notes on what has no equivalent go to stderr.
+        dunst's geometry, font, frame, urgency colors, timeouts, mouse buttons and rule sections carry over,
+        on top of the dunst preset; deadd's style values that equal the deadd preset are left out.""",
+        arguments=[('deadd', 'deadd-notification-center: deadd.yml and the deadd.css next to it'),
+                   ('dunst', "dunst's dunstrc")],
+        examples=[('notifyd import dunst', "Print dunst's config as notifyd's"),
+                  ('notifyd import deadd -o config', 'Write ~/.config/notifyd/config.yaml (refuses to overwrite)')])
+    arg(importer, 'source', choices=('deadd', 'dunst'), help='The daemon to import from')
+    arg(importer, '--yml', metavar='PATH', complete='files', help='deadd.yml', show_default='~/.config/deadd/deadd.yml')
+    arg(importer, '--css', metavar='PATH', complete='files', help='deadd.css', show_default='next to the yml')
+    arg(importer, '--rc', metavar='PATH', complete='files', help='dunstrc', show_default='~/.config/dunst/dunstrc')
+    arg(importer, '-o', '--output', metavar='PATH', complete='files',
+        help='The file to write, or config for ~/.config/notifyd/config.yaml')
+    arg(importer, '--force', action='store_true', help='Overwrite an existing file')
 
-    checker = add_command(sub, 'check', 'validate the config', epilog='Exits 1 when there are warnings, 2 on errors.')
+    checker = add_command(
+        sub, 'check', 'Validate the config file',
+        details="""Unknown keys, values of the wrong kind, durations, regexes, icons and pictures that would
+        not draw, and the styles of the config, its preset and each rule, tried on GTK. Exits 1 when there
+        are warnings, 2 on errors.""",
+        examples=[('notifyd check', 'The config in use'),
+                  ('notifyd check -c ~/.config/notifyd/config.yaml', 'A file named')])
     config_option(checker)
 
-    rules = add_command(sub, 'rules', 'show which rules match a notification, and the result')
+    rules = add_command(
+        sub, 'rules', 'Show which rules match a notification, and what it would get',
+        details="""The fields describe the notification; --id takes them all from one of the running
+        daemon's, open or in its history. The daemon's mode and ctl rule switches count, unless -c names a
+        config file.""",
+        examples=[("notifyd rules --app musicman --summary 'Song'", 'What a song notification gets'),
+                  ('notifyd rules --id 42', 'What notification 42 would get now'),
+                  ('notifyd rules --app zsh --mode focus --urgency low', 'In the focus mode')])
     config_option(rules)
-    rules.add_argument('--app', default='', help='app name').complete = 'apps'
-    rules.add_argument('--summary', default='', help='summary (title)')
-    rules.add_argument('--body', default='', help='body')
-    rules.add_argument('--id', type=EXISTING_ID, help='take one from the running daemon, open or in its history'
-                       ).complete = 'history'
-    rules.add_argument('--urgency', choices=('low', 'normal', 'critical'), help='urgency (default: normal)')
-    rules.add_argument('--mode', help='the mode (default: the running daemon\'s)').complete = 'modes'
-    rules.add_argument('--category', help='category')
-    rules.add_argument('--icon', help='app icon')
-    rules.add_argument('--stack-tag', help='stack tag')
-    rules.add_argument('--desktop-entry', help='desktop entry')
-    rules.add_argument('--process', help='the sending process\'s name')
-    rules.add_argument('--parent', help='its parent\'s name')
-    rules.add_argument('--fullscreen', action='store_true', help='as if a window were fullscreen')
-    rules.add_argument('--timeout', type=sender_timeout, default=-1, metavar='DURATION',
-                       help='the timeout the sender asks for (8s, 1500ms, never; default: none)')
-    rules.add_argument('--hint', action='append', default=[], metavar='NAME=VALUE', help='a hint (repeatable)')
+    arg(rules, '--app', default='', metavar='NAME', complete='apps', help='The app name')
+    arg(rules, '--summary', default='', metavar='TEXT', help='The summary, its title')
+    arg(rules, '--body', default='', metavar='TEXT', help='The body')
+    arg(rules, '--id', type=EXISTING_ID, metavar='ID', complete='history',
+        help='Take one from the running daemon, open or in its history')
+    arg(rules, '--urgency', choices=URGENCIES, help='The urgency', show_default='normal')
+    arg(rules, '--mode', metavar='NAME', complete='modes', help='The mode', show_default="the running daemon's")
+    arg(rules, '--category', metavar='TYPE', help='The category')
+    arg(rules, '--icon', metavar='ICON', help='The app icon')
+    arg(rules, '--stack-tag', metavar='TAG', help='The stack tag')
+    arg(rules, '--desktop-entry', metavar='NAME', help='The desktop entry')
+    arg(rules, '--process', metavar='NAME', help="The sending process's name")
+    arg(rules, '--parent', metavar='NAME', help="Its parent's name")
+    arg(rules, '--fullscreen', action='store_true', help='As if a window were fullscreen')
+    arg(rules, '--timeout', type=sender_timeout, default=-1, metavar='DURATION',
+        help='The timeout the sender asks for (8s, 1500ms or never)', show_default='none')
+    arg(rules, '--hint', action='append', default=[], metavar='NAME=VALUE', help='A hint; repeatable')
 
-    completion = add_command(sub, 'completion', 'print a shell completion script',
-                             epilog='install (or `just completions`):\n'
-                                    '  zsh:  notifyd completion zsh > ~/.local/share/zsh/site-functions/_notifyd\n'
-                                    '        (any directory in $fpath)\n'
-                                    '  bash: notifyd completion bash \\\n'
-                                    '          > ~/.local/share/bash-completion/completions/notifyd\n'
-                                    '  fish: notifyd completion fish > ~/.config/fish/completions/notifyd.fish')
-    completion.add_argument('shell', choices=('zsh', 'bash', 'fish'), help='the shell')
+    completion = add_command(
+        sub, 'completion', 'Print the zsh, bash or fish completion script',
+        details="""just completions in the source tree writes them where each shell looks. Presets complete
+        from the installed ones; ids, app names, rules and modes from the running daemon.""",
+        arguments=[('zsh', 'For ~/.local/share/zsh/site-functions/_notifyd (any directory in $fpath)'),
+                   ('bash', 'For ~/.local/share/bash-completion/completions/notifyd'),
+                   ('fish', 'For ~/.config/fish/completions/notifyd.fish')],
+        examples=[('notifyd completion zsh > ~/.local/share/zsh/site-functions/_notifyd', 'Install the zsh one'),
+                  ('notifyd completion bash > ~/.local/share/bash-completion/completions/notifyd',
+                   'Install the bash one')],
+        see_also=['notifyd-send --completion'])
+    arg(completion, 'shell', choices=('zsh', 'bash', 'fish'), help='The shell')
 
-    helper = add_command(sub, 'help', 'show help for notifyd or one of its commands')
-    helper.add_argument('topic', nargs='*', metavar='COMMAND', help='e.g. ctl, or ctl history').complete = 'commands'
-    add_command(sub, 'version', 'print the version')
+    manpage = add_command(
+        sub, 'manpage', 'Print the man page of notifyd or notifyd-send',
+        details="""The pages in share/man/man1 are these (just manpages writes them, just install links them
+        into ~/.local/share/man/man1).""",
+        arguments=[('notifyd', 'notifyd(1), the default'), ('notifyd-send', 'notifyd-send(1)')],
+        examples=[('notifyd manpage | man -l -', 'Read it'),
+                  ('notifyd manpage notifyd-send > notifyd-send.1', 'Write the other one')])
+    arg(manpage, 'page', nargs='?', choices=('notifyd', 'notifyd-send'), default='notifyd', help='The page')
+
+    helper = add_command(sub, 'help', 'Show the help of notifyd or one of its commands',
+                         details='The same as COMMAND --help.',
+                         examples=[('notifyd help ctl', "ctl's commands"),
+                                   ('notifyd help ctl history', 'One of them')])
+    arg(helper, 'topic', nargs='*', metavar='COMMAND', complete='commands', help='A command, e.g. ctl or ctl history')
+    add_command(sub, 'version', 'Print the version',
+                details='The same as notifyd --version.',
+                examples=[('notifyd version', 'notifyd and its version'),
+                          ('notifyd ctl status | grep version', "The running daemon's")])
     return parser
 
 
@@ -1263,6 +1474,10 @@ def main(argv=None):
     if args.cmd == 'completion':
         from notifyd.completion import script
         sys.stdout.write(script(args.shell, parser))
+        return 0
+    if args.cmd == 'manpage':
+        from notifyd.manpage import manpage
+        sys.stdout.write(manpage(args.page))
         return 0
     if args.cmd == 'version':
         print(f'notifyd {__version__}')

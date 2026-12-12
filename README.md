@@ -68,12 +68,60 @@ notifyd rules --app MPD --summary 'Song'   # which rules match, and the result
 notifyd ctl rule slack-quiet off             # turn a rule off in the running daemon (kept across restarts)
 ```
 
-`notifyd help [COMMAND]` and `man notifyd` cover every command; `notifyd completion zsh|bash|fish`
+`notifyd help [COMMAND]` (or `COMMAND --help`) and `man notifyd` cover every command; `notifyd completion zsh|bash|fish`
 and `notifyd-send --completion zsh|bash|fish` print completion scripts (`just completions` installs
 them); ids, app names, rules and modes complete from the running daemon. `just demo` tours the
 fields, markup, styles, rules, snooze, do not disturb, flood control, the history and presets on a private daemon (its own bus and history, shown on your
 display); `just demo --step` waits for Enter between sections, `--section NAME` runs one. `docs/config.md` describes the config, rules, styles and markup;
 `docs/presets.md` shows the presets; `examples/config.yaml` is this desktop's deadd setup with longer song and wallpaper notifications.
+
+### Commands
+
+<!-- notifyd --help: written by `just docs` -->
+```
+notifyd - Desktop notification daemon for X11: rules, presets, a colorful log
+
+Usage:
+  notifyd COMMAND [ARGUMENTS] [switches]
+  notifyd --version
+
+Commands:
+  daemon      Run the notification daemon in the foreground
+  send        Send a notification, with notify-send's and notify-send.py's flags
+  ctl         Control the running daemon
+  presets     List the presets, or pick one with a live preview
+  icons       List the icon theme's icons, or pick one with a preview
+  import      Convert deadd's or dunst's config to a notifyd config
+  check       Validate the config file
+  rules       Show which rules match a notification, and what it would get
+  completion  Print the zsh, bash or fish completion script
+  manpage     Print the man page of notifyd or notifyd-send
+  help        Show the help of notifyd or one of its commands
+  version     Print the version
+
+Durations:
+  DURATION  90s, 30m, 1h, 1d, 2w, also 1500ms; snooze and --for take up to 30 days, --since up to 10
+            years
+
+Switches:
+  -h, --help     Show this help
+  -V, --version  Print the version
+
+Examples:
+  notifyd daemon --replace
+      Take over from the running notification daemon
+  notifyd send 'Hello' '<b>world</b>'
+      Send a notification
+  notifyd ctl pause --for 1h
+      Do not disturb for an hour
+  notifyd presets --pick
+      Pick a preset with a live preview
+  notifyd rules --app musicman
+      Which rules a notification from musicman meets
+
+Run notifyd COMMAND --help for details.
+```
+<!-- end of notifyd --help -->
 
 ## Development
 

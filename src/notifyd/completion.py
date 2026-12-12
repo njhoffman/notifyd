@@ -263,12 +263,15 @@ def zsh(root):
             listing = '\n'.join(f"    '{cmd}:{_zsh_help(child.help).replace(':', chr(92) + ':')}'"
                                 for cmd, child in node.commands.items())
             functions.append(f'{name}_commands() {{\n  local -a commands=(\n{listing}\n  )\n'
-                             f"  _describe -t commands '{command} command' commands\n}}\n")
+                             f"  _describe -t commands command commands\n}}\n")
             cases = '\n'.join(f'        {cmd}) {_zsh_function(child, p)} ;;' for cmd, child in node.commands.items())
             specs += [f"': :{name}_commands'", "'*:: :->args'"]
             body = ('  local curcontext="$curcontext" state line\n  typeset -A opt_args\n'
                     '  _arguments -C \\\n    ' + ' \\\n    '.join(specs) + ' && return\n'
-                    f'  case $state in\n    args)\n      case $words[1] in\n{cases}\n      esac ;;\n  esac\n')
+                    f'  case $state in\n    args)\n'
+                    # the context fzf-tab's previews read: notifyd-ctl, then notifyd-ctl-history
+                    f'      curcontext="${{curcontext%:*:*}}:{"-".join(node.path)}-$words[1]:"\n'
+                    f'      case $words[1] in\n{cases}\n      esac ;;\n  esac\n')
         else:
             for positional in node.positionals:
                 colons = '*:' if positional.many else ('::' if positional.optional else ':')

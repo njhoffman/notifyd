@@ -27,10 +27,23 @@ import sys
 import tempfile
 from pathlib import Path
 
-from gi.repository import Gio, GLib
-
 from notifyd import __version__
 from notifyd.argtypes import EXPIRE_MS, NOTIFICATION_ID, PIXELS
+
+
+class _Lazy:
+    """gi.repository.NAME, imported on first use: --help and completion need no GObject (it takes most of
+    the startup time)."""
+
+    def __init__(self, name):
+        self._name = name
+
+    def __getattr__(self, attr):
+        import importlib
+        return getattr(importlib.import_module(f'gi.repository.{self._name}'), attr)
+
+
+Gio, GLib = _Lazy('Gio'), _Lazy('GLib')
 
 BUS_NAME = 'org.freedesktop.Notifications'
 OBJECT_PATH = '/org/freedesktop/Notifications'
@@ -237,23 +250,6 @@ def save_id(name, nid):
         os.close(lock)
 
 
-EPILOG = """examples:
-  {prog} 'Build done' 'all 118 tests passed'
-  {prog} -u critical -a battery 'Battery low' '<b>4%</b> left'
-  {prog} --tag volume --progress 60 -a Volume 'Volume 60%'
-  {prog} -A 'change=Change layout' -A keep=Keep 'Monitors changed'   # prints the key chosen
-  {prog} 'Monitors changed' --action change:Change keep:Keep          # notify-send.py's form
-  {prog} --replace-name backup 'Backup' 'running...'; {prog} --replace-name backup 'Backup' 'done'
-  id=$({prog} -p --no-wait -A stop=Stop 'Tests' 'running'); {prog} --listen "$id" &   # prints stop if chosen
-  {prog} -r "$id" --keep-actions --progress 40 'Tests' '40 of 100'                  # the Stop button stays
-  {prog} --title-end '★ 4.5' --image ~/cover.jpg -a MPD 'Song' 'Artist\\nAlbum'
-  {prog} --fg '#ffffff' --bg '#5a1d1d' --frame '#ff5555' 'Disk full' '/home at 99%'
-
--h is --hint, as in notify-send (notify-send.py's -h is help); help is --help only.
-Rules may override the timeout, urgency and look; `notifyd rules --app NAME` shows what applies.
-"""
-
-
 # for completion; config.ANCHORS and config.HIDE_PARTS, which notifyd-send does not import to start fast
 ANCHORS = ['top-left', 'top-center', 'top-right', 'center-left', 'center', 'center-right', 'bottom-left',
            'bottom-center', 'bottom-right']
@@ -279,104 +275,120 @@ def hide_parts(text):
     return text
 
 
+SUMMARY = "Send a notification, with notify-send's and notify-send.py's flags"
+
+
+def send_meta(prog, standalone):
+    """The help of `notifyd send` (STANDALONE false) and `notifyd-send`: all but the switches."""
+    forms = ['[switches] SUMMARY [BODY]', '--listen=ID [--dont-quit-on-action]', '--close=ID']
+    if standalone:
+        forms.append('--completion=SHELL')
+    return dict(
+        summary=SUMMARY, usage_forms=forms, global_help=None if standalone else 'notifyd',
+        details=f"""{prog} sends a notification through whichever daemon owns the notification name. It takes
+        notify-send's flags and notify-send.py's (--replaces-id, --replaces-process, several values after one
+        --hint or --action, --dontQuitOnAction, --close), plus flags for the hints notifyd and dunst
+        understand; those marked notifyd only are left to the rules, which win over them. With actions it
+        waits, prints the key of the action chosen and exits; --no-wait sends them and returns, and --listen
+        waits on a notification already sent.
+
+        -h is --hint, as in notify-send; help is --help only. In SUMMARY and BODY, \\n, \\t and \\\\ become a
+        line break, a tab and a backslash. Exits 1 when the daemon cannot be reached, 2 for a wrong command
+        line.""",
+        environment=[('XDG_RUNTIME_DIR', 'Where --replace-name keeps the ids it sent')],
+        files=[('$XDG_RUNTIME_DIR/notifyd/send-ids.json', 'The ids --replace-name replaces')],
+        examples=[(f"{prog} 'Build done' 'all 118 tests passed'", 'A plain notification'),
+                  (f"{prog} -u critical -a battery 'Battery low' '<b>4%</b> left'", 'Critical, with markup'),
+                  (f"{prog} --tag volume --progress 60 -a Volume 'Volume 60%'",
+                   'A progress bar that replaces the last one with the same tag'),
+                  (f"{prog} -A 'change=Change layout' -A keep=Keep 'Monitors changed'",
+                   'Two buttons; prints the key of the one clicked'),
+                  (f"{prog} --replace-name backup 'Backup' 'done'", 'Replace the last one sent as backup')],
+        see_also=['notifyd ctl', 'notifyd rules', 'notify-send(1)'])
+
+
 def build_parser(prog='notifyd send', standalone=False):
     """The send flags. STANDALONE (notifyd-send) adds --completion; `notifyd send` gets it from `notifyd
     completion`."""
-    parser = argparse.ArgumentParser(
-        prog=prog, add_help=False, epilog=EPILOG.format(prog=prog),
-        formatter_class=argparse.RawDescriptionHelpFormatter,
-        description='Send a desktop notification through any notification daemon: notify-send and notify-send.py '
-                    'compatible, with flags for the hints notifyd (and dunst) understand.')
-    parser.add_argument('summary', nargs='?', default=None, help='the title (\\n and \\t are expanded)')
-    parser.add_argument('body', nargs='?', default='', help='the text; Pango markup (\\n and \\t are expanded)')
+    from notifyd.helptext import HelpParser, arg
+    parser = HelpParser(prog=prog, add_help=False, **send_meta(prog, standalone))
+    arg(parser, 'summary', nargs='?', default=None, metavar='SUMMARY', help='The title')
+    arg(parser, 'body', nargs='?', default='', metavar='BODY', help='The text, in Pango markup')
 
-    note = parser.add_argument_group('notification')
-    note.add_argument('-a', '--app-name', default=None, metavar='NAME',
-                      help='the sending application (rules match on it; default notifyd-send)').complete = 'apps'
-    note.add_argument('-u', '--urgency', choices=sorted(URGENCIES), default=None, help='low, normal or critical')
-    note.add_argument('-t', '--expire-time', type=EXPIRE_MS, default=-1, metavar='MS',
-                      help='how long to show it, ms (0: until closed; rules may override)')
-    note.add_argument('-i', '--icon', default='', metavar='ICON', help='app icon: an icon name or a path')
-    note.add_argument('-c', '--category', default=None, metavar='TYPE', help='category hint, e.g. email.arrived')
-    note.add_argument('-e', '--transient', action='store_true', help='keep it out of history')
+    arg(parser, '-a', '--app-name', default=None, metavar='NAME', complete='apps',
+        help='The sending application; rules match on it', show_default='notifyd-send')
+    arg(parser, '-u', '--urgency', choices=sorted(URGENCIES, key=URGENCIES.get), default=None, help='The urgency')
+    arg(parser, '-t', '--expire-time', type=EXPIRE_MS, default=-1, metavar='MS',
+        help='How long to show it, in ms; 0 until closed; a rule\'s timeout wins over it')
+    arg(parser, '-i', '--icon', default='', metavar='ICON', help='The app icon: an icon name or a path')
+    arg(parser, '-c', '--category', default=None, metavar='TYPE', help='The category hint, e.g. email.arrived')
+    arg(parser, '-e', '--transient', action='store_true', help='Keep it out of the history')
+    arg(parser, '-h', '--hint', action='append', default=[], metavar='TYPE:NAME:VALUE',
+        help='An extra hint; TYPE is int, double, string, byte, boolean or variant (GVariant text); '
+             'repeatable, and --hint takes several')
+    arg(parser, '--tag', default=None, metavar='TAG', help='Stack tag: replaces the last one with this app and tag')
+    arg(parser, '--image', default=None, metavar='PATH', complete='files',
+        help='A picture shown in the notification: a file, URI or icon name')
+    arg(parser, '--progress', type=int, default=None, metavar='N', help='A progress bar at N percent')
+    arg(parser, '--title-end', default=None, metavar='MARKUP',
+        help='Shown at the right end of the title: a rating, a count; notifyd only')
+    arg(parser, '--body-end', default=None, metavar='MARKUP',
+        help='Shown at the right end of the last line of the body: the time left; notifyd only')
+    arg(parser, '--desktop-entry', default=None, metavar='NAME',
+        help="The sender's .desktop file name, without .desktop: gives the icon, and rules match it")
+    arg(parser, '--sound-name', default=None, metavar='NAME', help='A freedesktop sound name to play')
+    arg(parser, '--sound-file', default=None, metavar='PATH', complete='files', help='A sound file to play')
+    arg(parser, '--suppress-sound', action='store_true', help='Ask the daemon not to play a sound')
+    arg(parser, '--resident', action='store_true', help='It stays open after an action is chosen')
+    arg(parser, '--action-icons', action='store_true',
+        help='Each action NAME is an icon name, drawn instead of its text, which becomes its tooltip')
+    arg(parser, '--keep-actions', action='store_true',
+        help="Replacing (-r) without actions keeps the old notification's buttons; notifyd only")
+    arg(parser, '--fg', default=None, metavar='COLOR', help='The text color of this notification: the fgcolor hint')
+    arg(parser, '--bg', default=None, metavar='COLOR', help='The background of this notification: the bgcolor hint')
+    arg(parser, '--frame', default=None, metavar='COLOR',
+        help='The border color of this notification: the frcolor hint')
+    arg(parser, '--highlight', default=None, metavar='COLOR', help='The progress bar color: the hlcolor hint')
 
-    hints = parser.add_argument_group('hints')
-    hints.add_argument('-h', '--hint', action='append', default=[], metavar='TYPE:NAME:VALUE',
-                       help='extra hint; TYPE is int, double, string, byte, boolean or variant (GVariant text); '
-                            'repeatable, and --hint takes several')
-    hints.add_argument('--tag', default=None, help='stack tag: replaces the last one with this app and tag')
-    image = hints.add_argument('--image', default=None, metavar='PATH',
-                               help='picture shown in the notification (a file, URI or icon name)')
-    image.complete = 'files'
-    hints.add_argument('--progress', type=int, default=None, metavar='N', help='progress bar at N percent')
-    hints.add_argument('--title-end', default=None, metavar='MARKUP',
-                       help='shown at the right end of the title: a rating, a count (notifyd only)')
-    hints.add_argument('--body-end', default=None, metavar='MARKUP',
-                       help='shown at the right end of the last line of the body: the time left (notifyd only)')
-    hints.add_argument('--desktop-entry', default=None, metavar='NAME',
-                       help='the sender\'s .desktop file name, without .desktop (gives the icon; rules match it)')
-    hints.add_argument('--sound-name', default=None, metavar='NAME', help='a freedesktop sound name to play')
-    sound = hints.add_argument('--sound-file', default=None, metavar='PATH', help='a sound file to play')
-    sound.complete = 'files'
-    hints.add_argument('--suppress-sound', action='store_true', help='ask the daemon not to play a sound')
-    hints.add_argument('--resident', action='store_true', help='stays open after an action is chosen')
-    hints.add_argument('--action-icons', action='store_true',
-                       help='each action NAME is an icon name, drawn instead of its text (the text is its tooltip)')
-    hints.add_argument('--keep-actions', action='store_true',
-                       help='replacing (-r) without actions keeps the old notification\'s buttons (notifyd only)')
-    hints.add_argument('--fg', default=None, metavar='COLOR', help='text color of this notification (fgcolor)')
-    hints.add_argument('--bg', default=None, metavar='COLOR', help='background of this notification (bgcolor)')
-    hints.add_argument('--frame', default=None, metavar='COLOR', help='border color of this notification (frcolor)')
-    hints.add_argument('--highlight', default=None, metavar='COLOR', help='progress bar color (hlcolor)')
+    arg(parser, '--width', type=PIXELS, default=None, metavar='PX', help='This wide; notifyd only')
+    arg(parser, '--height', type=PIXELS, default=None, metavar='PX',
+        help='This tall: text past it is cut, hovering shows it; notifyd only')
+    arg(parser, '--max-width', type=PIXELS, default=None, metavar='PX',
+        help='As wide as its content, up to this; notifyd only')
+    arg(parser, '--max-height', type=PIXELS, default=None, metavar='PX',
+        help='As tall as its content, up to this; text past it is cut; notifyd only')
+    arg(parser, '--position', type=position, default=None, metavar='WHERE', complete=ANCHORS,
+        help='Where it shows: an anchor, or X,Y in pixels on the monitor, negative from its right or bottom'
+             '; notifyd only')
+    arg(parser, '--hide-parts', type=hide_parts, default=None, metavar='LIST', complete=HIDE_PARTS,
+        help='Leave out these parts, comma-separated; notifyd only')
+    arg(parser, '--click-hide', action='store_true',
+        help='A left click hides it, and its updates; ctl unhide or the center bring it back; notifyd only')
 
-    look = parser.add_argument_group('size and place (notifyd only; rules win over these)')
-    look.add_argument('--width', type=PIXELS, default=None, metavar='PX', help='this wide')
-    look.add_argument('--height', type=PIXELS, default=None, metavar='PX',
-                      help='this tall: text past it is cut (hovering shows it)')
-    look.add_argument('--max-width', type=PIXELS, default=None, metavar='PX',
-                      help='as wide as its content, up to this')
-    look.add_argument('--max-height', type=PIXELS, default=None, metavar='PX',
-                      help='as tall as its content, up to this: text past it is cut (hovering shows it)')
-    look.add_argument('--position', type=position, default=None, metavar='WHERE',
-                      help='top-left, top-center, top-right, center-left, center, center-right, bottom-left, '
-                           'bottom-center, bottom-right, or X,Y in pixels on the monitor (negative: from the '
-                           'right or bottom)').complete = ANCHORS
-    look.add_argument('--hide-parts', type=hide_parts, default=None, metavar='LIST',
-                      help='leave out parts, e.g. app-name,time (also app-icon, title, body, image, actions, progress)'
-                      ).complete = HIDE_PARTS
-    look.add_argument('--click-hide', action='store_true',
-                      help='a left click hides it, and its updates (ctl unhide or the center bring it back)')
+    arg(parser, '-A', '--action', action='append', default=[], metavar='[NAME=]TEXT',
+        help='A button (also NAME:TEXT); waits and prints the NAME chosen; repeatable, and --action takes '
+             'several')
+    arg(parser, '--dont-quit-on-action', '--dontQuitOnAction', dest='dont_quit', action='store_true',
+        help='After an action, keep waiting (and printing) until it closes')
+    arg(parser, '-w', '--wait', action='store_true', help='Wait until it is closed')
+    arg(parser, '--no-wait', action='store_true',
+        help='Send the actions and return; -p prints the id, --listen ID waits on them')
+    arg(parser, '--listen', type=NOTIFICATION_ID, default=None, metavar='ID', complete='ids',
+        help='Send nothing: print the key of the action chosen on notification ID, each one until it closes '
+             'with --dont-quit-on-action; exits 1 when ID is not open')
+    arg(parser, '-r', '--replace-id', '--replaces-id', dest='replace_id', type=NOTIFICATION_ID, default=0,
+        metavar='ID', complete='ids', help='Replace notification ID')
+    arg(parser, '--replace-name', '--replaces-process', dest='replace_name', default=None, metavar='NAME',
+        help='Replace the last notification sent with this NAME')
+    arg(parser, '-p', '--print-id', action='store_true', help='Print the notification id')
+    arg(parser, '--close', type=NOTIFICATION_ID, default=None, metavar='ID', complete='ids',
+        help='Close notification ID and exit')
 
-    acting = parser.add_argument_group('actions, replacing and waiting')
-    acting.add_argument('-A', '--action', action='append', default=[], metavar='[NAME=]TEXT',
-                        help='a button (also NAME:TEXT); waits and prints the NAME chosen (repeatable, and '
-                             '--action takes several)')
-    acting.add_argument('--dont-quit-on-action', '--dontQuitOnAction', dest='dont_quit', action='store_true',
-                        help='after an action, keep waiting (and printing) until it closes')
-    acting.add_argument('-w', '--wait', action='store_true', help='wait until it is closed')
-    acting.add_argument('--no-wait', action='store_true',
-                        help='send the actions and return (-p prints the id, --listen ID waits on them)')
-    listen = acting.add_argument('--listen', type=NOTIFICATION_ID, default=None, metavar='ID',
-                                 help='send nothing: print the key of the action chosen on notification ID (each '
-                                      'one until it closes, with --dont-quit-on-action)')
-    listen.complete = 'ids'
-    acting.add_argument('-r', '--replace-id', '--replaces-id', dest='replace_id', type=NOTIFICATION_ID, default=0,
-                        metavar='ID',
-                        help='replace notification ID').complete = 'ids'
-    acting.add_argument('--replace-name', '--replaces-process', dest='replace_name', default=None, metavar='NAME',
-                        help='replace the last notification sent with this NAME')
-    acting.add_argument('-p', '--print-id', action='store_true', help='print the notification id')
-    close = acting.add_argument('--close', type=NOTIFICATION_ID, default=None, metavar='ID',
-                                help='close notification ID and exit')
-    close.complete = 'ids'
-
-    other = parser.add_argument_group('other')
-    other.add_argument('-v', '--version', action='version', version=f'{prog} {__version__}',
-                       help='print the version and exit')
+    arg(parser, '-v', '--version', action='version', version=f'{prog} {__version__}', help='Print the version')
     if standalone:
-        other.add_argument('--completion', choices=('zsh', 'bash', 'fish'), default=None, metavar='SHELL',
-                           help='print a completion script for zsh, bash or fish and exit')
-    other.add_argument('--help', action='help', help='show this help and exit')
+        arg(parser, '--completion', choices=('zsh', 'bash', 'fish'), default=None, metavar='SHELL',
+            help='Print the completion script for SHELL')
+    arg(parser, '--help', action='help', help='Show this help; -h is --hint')
     return parser
 
 

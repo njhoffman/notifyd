@@ -1,1 +1,176 @@
-.so man1/notifyd.1
+.TH NOTIFYD\-SEND 1 "" "notifyd 0.72.0" "User Commands"
+.SH NAME
+notifyd\-send \- Send a notification, with notify\-send's and notify\-send.py's flags
+.SH SYNOPSIS
+.nf
+notifyd\-send [switches] SUMMARY [BODY]
+notifyd\-send \-\-listen=ID [\-\-dont\-quit\-on\-action]
+notifyd\-send \-\-close=ID
+notifyd\-send \-\-completion=SHELL
+.fi
+.SH DESCRIPTION
+notifyd\-send sends a notification through whichever daemon owns the notification name. It takes notify\-send's flags and notify\-send.py's (\-\-replaces\-id, \-\-replaces\-process, several values after one \-\-hint or \-\-action, \-\-dontQuitOnAction, \-\-close), plus flags for the hints notifyd and dunst understand; those marked notifyd only are left to the rules, which win over them. With actions it waits, prints the key of the action chosen and exits; \-\-no\-wait sends them and returns, and \-\-listen waits on a notification already sent.
+.PP
+\-h is \-\-hint, as in notify\-send; help is \-\-help only. In SUMMARY and BODY, \en, \et and \e\e become a line break, a tab and a backslash. Exits 1 when the daemon cannot be reached, 2 for a wrong command line.
+.SH ARGUMENTS
+.TP
+\fISUMMARY\fR
+The title
+.TP
+\fIBODY\fR
+The text, in Pango markup
+.SH SWITCHES
+.TP
+\fB\-a, \-\-app\-name=\fR\fINAME\fR
+The sending application; rules match on it (default: notifyd\-send)
+.TP
+\fB\-u, \-\-urgency=\fR\fIURGENCY\fR
+The urgency (low, normal, critical)
+.TP
+\fB\-t, \-\-expire\-time=\fR\fIMS\fR
+How long to show it, in ms; 0 until closed; a rule's timeout wins over it
+.TP
+\fB\-i, \-\-icon=\fR\fIICON\fR
+The app icon: an icon name or a path
+.TP
+\fB\-c, \-\-category=\fR\fITYPE\fR
+The category hint, e.g. email.arrived
+.TP
+\fB\-e, \-\-transient\fR
+Keep it out of the history
+.TP
+\fB\-h, \-\-hint=\fR\fITYPE\fR\fB:\fR\fINAME\fR\fB:\fR\fIVALUE\fR
+An extra hint; TYPE is int, double, string, byte, boolean or variant (GVariant text); repeatable, and \-\-hint takes several
+.TP
+\fB\-\-tag=\fR\fITAG\fR
+Stack tag: replaces the last one with this app and tag
+.TP
+\fB\-\-image=\fR\fIPATH\fR
+A picture shown in the notification: a file, URI or icon name
+.TP
+\fB\-\-progress=N\fR
+A progress bar at N percent
+.TP
+\fB\-\-title\-end=\fR\fIMARKUP\fR
+Shown at the right end of the title: a rating, a count; notifyd only
+.TP
+\fB\-\-body\-end=\fR\fIMARKUP\fR
+Shown at the right end of the last line of the body: the time left; notifyd only
+.TP
+\fB\-\-desktop\-entry=\fR\fINAME\fR
+The sender's .desktop file name, without .desktop: gives the icon, and rules match it
+.TP
+\fB\-\-sound\-name=\fR\fINAME\fR
+A freedesktop sound name to play
+.TP
+\fB\-\-sound\-file=\fR\fIPATH\fR
+A sound file to play
+.TP
+\fB\-\-suppress\-sound\fR
+Ask the daemon not to play a sound
+.TP
+\fB\-\-resident\fR
+It stays open after an action is chosen
+.TP
+\fB\-\-action\-icons\fR
+Each action NAME is an icon name, drawn instead of its text, which becomes its tooltip
+.TP
+\fB\-\-keep\-actions\fR
+Replacing (\-r) without actions keeps the old notification's buttons; notifyd only
+.TP
+\fB\-\-fg=\fR\fICOLOR\fR
+The text color of this notification: the fgcolor hint
+.TP
+\fB\-\-bg=\fR\fICOLOR\fR
+The background of this notification: the bgcolor hint
+.TP
+\fB\-\-frame=\fR\fICOLOR\fR
+The border color of this notification: the frcolor hint
+.TP
+\fB\-\-highlight=\fR\fICOLOR\fR
+The progress bar color: the hlcolor hint
+.TP
+\fB\-\-width=\fR\fIPX\fR
+This wide; notifyd only
+.TP
+\fB\-\-height=\fR\fIPX\fR
+This tall: text past it is cut, hovering shows it; notifyd only
+.TP
+\fB\-\-max\-width=\fR\fIPX\fR
+As wide as its content, up to this; notifyd only
+.TP
+\fB\-\-max\-height=\fR\fIPX\fR
+As tall as its content, up to this; text past it is cut; notifyd only
+.TP
+\fB\-\-position=\fR\fIWHERE\fR
+Where it shows: an anchor, or X,Y in pixels on the monitor, negative from its right or bottom; notifyd only (e.g. top\-left, top\-center, top\-right, center\-left, center, center\-right, bottom\-left, bottom\-center, bottom\-right)
+.TP
+\fB\-\-hide\-parts=\fR\fILIST\fR
+Leave out these parts, comma\-separated; notifyd only (e.g. app\-icon, app\-name, time, title, body, image, actions, progress)
+.TP
+\fB\-\-click\-hide\fR
+A left click hides it, and its updates; ctl unhide or the center bring it back; notifyd only
+.TP
+\fB\-A, \-\-action=[\fR\fINAME\fR\fB=]\fR\fITEXT\fR
+A button (also NAME:TEXT); waits and prints the NAME chosen; repeatable, and \-\-action takes several
+.TP
+\fB\-\-dont\-quit\-on\-action, \-\-dontQuitOnAction\fR
+After an action, keep waiting (and printing) until it closes
+.TP
+\fB\-w, \-\-wait\fR
+Wait until it is closed
+.TP
+\fB\-\-no\-wait\fR
+Send the actions and return; \-p prints the id, \-\-listen ID waits on them
+.TP
+\fB\-\-listen=\fR\fIID\fR
+Send nothing: print the key of the action chosen on notification ID, each one until it closes with \-\-dont\-quit\-on\-action; exits 1 when ID is not open
+.TP
+\fB\-r, \-\-replace\-id=\fR\fIID\fR\fB, \-\-replaces\-id=\fR\fIID\fR
+Replace notification ID
+.TP
+\fB\-\-replace\-name=\fR\fINAME\fR\fB, \-\-replaces\-process=\fR\fINAME\fR
+Replace the last notification sent with this NAME
+.TP
+\fB\-p, \-\-print\-id\fR
+Print the notification id
+.TP
+\fB\-\-close=\fR\fIID\fR
+Close notification ID and exit
+.TP
+\fB\-v, \-\-version\fR
+Print the version
+.TP
+\fB\-\-completion=\fR\fISHELL\fR
+Print the completion script for SHELL (zsh, bash, fish)
+.TP
+\fB\-\-help\fR
+Show this help; \-h is \-\-hint
+.SH ENVIRONMENT
+.TP
+\fIXDG_RUNTIME_DIR\fR
+Where \-\-replace\-name keeps the ids it sent
+.SH FILES
+.TP
+\fI$XDG_RUNTIME_DIR/notifyd/send\-ids.json\fR
+The ids \-\-replace\-name replaces
+.SH EXAMPLES
+.TP
+\fBnotifyd\-send 'Build done' 'all 118 tests passed'\fR
+A plain notification
+.TP
+\fBnotifyd\-send \-u critical \-a battery 'Battery low' '<b>4%</b> left'\fR
+Critical, with markup
+.TP
+\fBnotifyd\-send \-\-tag volume \-\-progress 60 \-a Volume 'Volume 60%'\fR
+A progress bar that replaces the last one with the same tag
+.TP
+\fBnotifyd\-send \-A 'change=Change layout' \-A keep=Keep 'Monitors changed'\fR
+Two buttons; prints the key of the one clicked
+.TP
+\fBnotifyd\-send \-\-replace\-name backup 'Backup' 'done'\fR
+Replace the last one sent as backup
+.SH EXIT STATUS
+0 on success; 1 when the daemon cannot be reached, or \-\-listen finds no such notification; 2 for a wrong command line.
+.SH SEE ALSO
+notifyd ctl, notifyd rules, notify\-send(1), notifyd(1).
