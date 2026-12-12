@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# zsh-complete-watch: ../src/notifyd/__init__.py
+# zsh-complete-watch: ../src/notifyd/send.py
+# zsh-complete-watch: ../src/notifyd/completion.py
 # notifyd-send from a checkout (notify-send and notify-send.py in one): puts ../src on the path, so a symlink in
 # ~/.local/bin works without installing.
 import os

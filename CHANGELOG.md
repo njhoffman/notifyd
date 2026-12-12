@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.73.1] - 2026-12-12
+
+### Fixed
+
+- The zsh completions of `notifyd` and `notifyd-send` run from a checkout are generated again when
+  the version, the command line or the completion code changes: `bin/notifyd` and `bin/notifyd-send`
+  name those files in `# zsh-complete-watch:` lines (relative paths need shell 0.234.8's
+  zsh-complete). Before, the cached `_notifyd` stayed from Nov 22 until `zsh-complete generate --force`.
+
 ## [0.73.0] - 2026-12-12
 
 ### Added
