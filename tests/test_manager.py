@@ -482,6 +482,7 @@ def test_held_back_notifications_and_pause_survive_a_restart(make_manager, tmp_p
                      sender={'process': 'musicman'})
     m.notify('chat', summary='hi')
     assert m.ran == [('run', 'echo hi', first)]
+    m.scheduler.advance(100)                                       # a burst of held ones is saved once, soon
     saved = json.loads(state.read_text())
     assert saved['paused'] is True and [h['summary'] for h in saved['held']] == ['song', 'hi']
     assert 'image-data' not in saved['held'][0]['hints']          # bytes are not kept
@@ -1917,6 +1918,7 @@ def test_a_restored_one_is_rewritten_once(make_manager, tmp_path):
     m, *_ = make_manager(config, state_path=state)
     m.pause(True)
     m.notify('a', summary='x', hints={'category': 'im'}, actions=['open', 'Open'])
+    m.scheduler.advance(100)
     for _ in range(2):
         m, *_ = make_manager(config, state_path=state)
         n, = m.active.values()
@@ -1930,6 +1932,7 @@ def test_a_filtered_one_is_restored_as_its_filter_left_it(make_manager, tmp_path
     m.pause(True)
     m.notify('a', summary='raw')
     filters.answer(0, {'summary': 'tidied'})
+    m.scheduler.advance(100)
     m, *_ = make_manager('filter: tidy', state_path=state, filter_runner=filters)
     assert [n.summary for n in m.active.values()] == ['tidied']
 
@@ -2440,3 +2443,28 @@ def test_the_default_action_is_never_snooze_or_copy(make_manager):
     assert manager.main_action(manager.active[nid]) == ''
     manager.click(nid, 'right')                              # nothing to do: closed, as without buttons
     assert nid not in manager.active and closed[-1][0] == nid
+
+
+def test_a_flood_while_paused_saves_the_state_once_and_stays_fast(make_manager, tmp_path):
+    state = tmp_path / 'state.json'
+    m, scheduler, *_ = make_manager('stack-duplicates: false', state_path=state)
+    m.pause(True)
+    writes = []
+    save = m._save_state
+    m._save_state = lambda: (writes.append(1), save())
+    started = time.monotonic()
+    for i in range(2000):
+        m.notify('app', summary=f's{i}', body='x' * 200)
+    elapsed = time.monotonic() - started
+    assert len(m.held_back) == 2000 and writes == []             # nothing written per arrival
+    scheduler.advance(100)
+    assert writes == [1] and len(json.loads(state.read_text())['held']) == 2000
+    assert elapsed < 5, f'2000 held-back arrivals took {elapsed:.1f} s'   # 14 s when each wrote the state
+
+
+def test_rate_limit_keeps_only_the_last_count_arrival_times(make_manager):
+    m, scheduler, *_ = make_manager('rate-limit: {count: 3, per: 1h}\nstack-duplicates: false')
+    for i in range(50):
+        m.notify('chat', summary=f'm{i}')
+        scheduler.advance(10)
+    assert len(m.arrivals['chat'][0]) == 3

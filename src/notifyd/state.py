@@ -173,7 +173,14 @@ class StateMixin:
             return {}
         return state if isinstance(state, dict) else {}
 
+    def _state_changed(self):
+        """A notification was held back: save the state soon, once for a burst of them (a flood while paused
+        would otherwise write every held one again for each arrival)."""
+        if self.state_path and self.state_timer is None:
+            self.state_timer = self.scheduler.call_later(OPEN_SAVE_MS, self._save_state)
+
     def _save_state(self):
+        self._cancel_timer_handle('state_timer')
         if not self.state_path:
             return
         try:

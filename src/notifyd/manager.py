@@ -107,6 +107,7 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
         self.open_path = self.state_path.with_name('open.json') if self.state_path else None
         self.keep_open = bool(history_path)
         self.open_timer = None
+        self.state_timer = None     # a held-back arrival's state.json save, soon (_state_changed)
         self.crash_records = []     # what the file held at start: open when the last daemon crashed
         self.started = False        # until start() has dealt with those, the file stays as it is
         self.thumbs_path = Path(thumbs_path) if thumbs_path else None   # image-data kept for the history
@@ -227,7 +228,7 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
             self.active[n.id] = n
             self._hold_or_place(n)
             if n.id in self.held_back:
-                self._save_state()                # held ones outlive a restart (or a crash)
+                self._state_changed()             # held ones outlive a restart (or a crash), saved soon
         self._open_changed()
         return n.id
 
@@ -332,10 +333,12 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
             for nid, other in others:
                 if other.app == n.app and other.stack_tag == tag:
                     return nid
-        others = [(nid, other) for nid, other in others
-                  if nid not in self.snoozed and nid not in self.hidden
-                  and not (other.urgency >= 2 and n.urgency < 2)]
         group = n.settings.get('group-by') or []
+        if not (group or n.settings.get('stack-duplicates') or n.settings.get('rate-limit')):
+            return 0                              # nothing else to look for: no pass over every open one
+        parked, critical = {*self.snoozed, *self.hidden}, n.urgency >= 2
+        others = [(nid, other) for nid, other in others
+                  if nid not in parked and (critical or other.urgency < 2)]
         if group:
             key = [getattr(n, field) for field in group]
             for nid, other in others:
@@ -365,7 +368,8 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
             if until > now and len(self.arrivals) < MAX_ARRIVAL_APPS:
                 break
             del self.arrivals[app]
-        self.arrivals[n.app] = ([*times, now], now + limit['per'])
+        # only the last COUNT count: a long PER must not keep every arrival
+        self.arrivals[n.app] = ([*times, now][-limit['count']:], now + limit['per'])
         if not flooding:
             return 0
         n.flood = True

@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A flood of notifications no longer stalls the daemon. While paused, each held-back arrival used to
+  rewrite the whole state file (2000 arrivals took 14 s); a burst is now saved once, 100 ms after it
+  (0.65 s). Notifications that are not grouped, stacked or rate-limited no longer scan every open one,
+  and `rate-limit` keeps only the last COUNT arrival times however long its PER.
+
 ## [0.74.0] - 2026-12-30
 
 ### Added
