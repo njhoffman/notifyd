@@ -24,6 +24,7 @@ from notifyd.model import (
     KEEP_ACTIONS_HINT,
     REASON_NAMES,
     REPLY_ACTION,
+    TAG_HINTS,
     TITLE_END_HINT,
     UNDEFINED,
     Notification,
@@ -405,6 +406,7 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
             self._save_state()
         elif n.id in self.hidden:                 # so does a hidden one, with a fresh clock
             self._cancel_timer(n.id)
+            n.hidden_at = old.hidden_at
             if n.urgency >= 2 and old.urgency < 2:
                 self.hidden.remove(n.id)
                 self._hold_or_place(n)
@@ -908,11 +910,13 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
         return restored
 
     def entry_hints(self, entry):
-        """The hints a history entry brings back: urgency, category, the title end, its picture and
-        desktop entry."""
+        """The hints a history entry brings back: urgency, category, stack tag, the title end, its picture
+        and desktop entry."""
         hints = {'urgency': ('low', 'normal', 'critical').index(entry.get('urgency', 'normal'))}
         if entry.get('category'):
             hints['category'] = entry['category']
+        if entry.get('stack_tag'):
+            hints[TAG_HINTS[0]] = entry['stack_tag']
         if entry.get('title_end'):
             hints[TITLE_END_HINT] = entry['title_end']
         if entry.get('body_end'):
@@ -945,19 +949,46 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
 
     def pop(self, nid=0, entry=None):
         """Show a closed notification again (ENTRY, else the last one with NID, else the last one); its
-        new id, or 0 when none."""
+        new id, or 0 when none. One that never expires stays again, and moves: its entry leaves the history,
+        so closing it again does not leave two."""
         if entry is None:
             entries = [e for e in self.history if not nid or e['id'] == nid]
             if not entries:
                 return 0
             entry = entries[-1]
         hints = self.entry_hints(entry)
+        if self._tag_open(entry):                 # shown beside the newer one with its tag, not in its place
+            hints.pop(TAG_HINTS[0], None)
+        stays = entry.get('timeout') == 0
         # a look back, not a new arrival: rules style it again, but their rewrites, commands and sounds are over,
-        # and it shows although paused or its app is hidden
-        return self.notify(entry.get('app', ''), 0, entry.get('app_icon', ''), entry.get('summary', ''),
-                           entry.get('body', ''), [], hints,
-                           extra={'run': None, 'filter': None, 'sound': False, 'rate-limit': None},
-                           sender=entry.get('sender'), again=True)
+        # and it shows although paused, its app is hidden or a rule skips it now
+        new = self.notify(entry.get('app', ''), 0, entry.get('app_icon', ''), entry.get('summary', ''),
+                          entry.get('body', ''), [], hints, timeout=0 if stays else -1,
+                          extra={'run': None, 'filter': None, 'sound': False, 'rate-limit': None, 'skip': False},
+                          sender=entry.get('sender'), again=True)
+        if stays and self.history.remove(entry=entry):
+            self._prune_thumbnails()
+            self._save_state()                    # next_id: the history no longer tells it
+        return new
+
+    def _tag_open(self, entry):
+        """Whether one with ENTRY's app and stack tag is open: a newer version of it."""
+        tag = entry.get('stack_tag')
+        return bool(tag) and any(n.app == entry.get('app') and n.stack_tag == tag
+                                 for _nid, n in self._open_and_filtering())
+
+    def pop_persistent(self):
+        """Undo the last dismissal of a notification that never expires: the one dismissed (a click, its action,
+        close all) or hidden last shows again; the next call brings back the one before it. One whose newer
+        version (its stack tag) is open is passed over. Its id, or 0 when there is none."""
+        entry = max((e for e in self.history if e.get('timeout') == 0 and e.get('closed') == 'dismissed'
+                     and not self._tag_open(e)), key=lambda e: e.get('closed_at') or 0, default=None)
+        hidden = max((n for n in map(self.active.get, self.hidden) if n.timeout == 0 and n.hidden_at),
+                     key=lambda n: n.hidden_at, default=None)
+        if hidden and (entry is None or hidden.hidden_at >= (entry.get('closed_at') or 0)):
+            self.unhide(hidden.id)
+            return hidden.id
+        return self.pop(entry=entry) if entry else 0
 
     # settings a reload carries over to open notifications: their look and place (position: which stack),
     # not their clock or actions
@@ -1062,12 +1093,15 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
         self._prune_thumbnails()
 
     def _prune_thumbnails(self):
-        """Thumbnails go with their history entries; one a popped entry's image points at stays."""
+        """Thumbnails go with their history entries; one a popped entry's image (or an open one's) points at
+        stays."""
         if not (self.thumbs_path and self.thumbs_path.is_dir()):
             return
         keep = {Path(str(entry.get(key))).name for entry in [*self.history, *self.forgotten]
                 for key in ('thumb', 'image')
                 if entry.get(key) and Path(str(entry[key])).parent == self.thumbs_path}
+        keep |= {Path(n.image_path).name for n in self.active.values()
+                 if n.image_path and Path(n.image_path).parent == self.thumbs_path}
         prune_thumbnails(self.thumbs_path, keep)
 
     def listing(self):

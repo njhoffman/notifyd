@@ -6,6 +6,29 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.76.0] - 2026-12-30
+
+### Added
+
+- `notifyd ctl pop --persistent`: show the last notification that never expires (timeout 0) you dismissed
+  or hid again, then, called again, the one before it. Bound to a key it is the reverse of `ctl action
+  --or-close`. It passes over one whose newer version (its stack tag) is open, and exits 1 when there is
+  none.
+
+### Changed
+
+- A notification that never expires stays again when it is shown from the center or with `ctl pop`,
+  instead of leaving after the default timeout, and its entry leaves the history while it is open.
+- `center.toggle-key` is `<Super><Control>grave` by default (was `<Super>grave`), for a center bound to
+  `$mod+Ctrl+grave`.
+- `ctl action --or-close` dismisses the notification, as a click does: its sender and the history see
+  "dismissed", not "closed".
+
+### Fixed
+
+- One shown again from the history keeps its stack tag, so rules that match the tag style it (and its card
+  in the center), and an update from its sender replaces it. It also shows when a rule skips it now.
+
 ## [0.75.1] - 2026-12-30
 
 ### Fixed

@@ -57,6 +57,7 @@ class Notification:
     filtered: bool = False                           # its filter command answered with changes
     again: bool = False                              # one from the history, shown again when asked to
     restored: bool = False                           # critical, shown again after a crash
+    hidden_at: float = 0                             # when it was taken off the screen with hide(), else 0
     sent: dict = field(default_factory=dict)         # app, summary, body, hints and extra as they came,
                                                      # so a reload applies the rules to them again
     # filled in by the rules

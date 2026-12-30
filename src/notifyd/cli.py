@@ -187,7 +187,14 @@ def ctl(args):
             raise SystemExit(f'no notification {args.id} in history')
         print(f'forgot {removed}')
     elif command == 'pop':
-        nid = control_call('Pop', GLib.Variant('(u)', (args.id or 0,)), '(u)')
+        if args.persistent and args.id is not None:
+            usage_error('notifyd ctl pop --persistent: only without an ID')
+        if args.persistent:
+            nid = control_call('PopPersistent', None, '(u)')
+            if not nid:
+                raise SystemExit('no dismissed or hidden notification that stays')
+        else:
+            nid = control_call('Pop', GLib.Variant('(u)', (args.id or 0,)), '(u)')
         if not nid:
             raise SystemExit('nothing in history' if not args.id else f'no notification {args.id} in history')
         print(nid)
@@ -271,7 +278,7 @@ def ctl(args):
                 raise SystemExit('no notification on screen with a default action')
             else:                                 # else close the newest that stays (timeout 0)
                 nid = newest_persistent(json.loads(control_call('List')))
-                if nid is None or not control_call('Close', GLib.Variant('(u)', (nid,)), '(b)'):
+                if nid is None or not control_call('Dismiss', GLib.Variant('(u)', (nid,)), '(b)'):
                     raise SystemExit('no notification on screen with a default action, nor one that stays')
         elif not control_call('Invoke', GLib.Variant('(us)', (args.id, args.key or '')), '(b)'):
             raise SystemExit(f'no notification {args.id} with that action')
@@ -401,7 +408,7 @@ def pick_history(entries):
                             stdout=subprocess.PIPE, check=False)
     if result.returncode != 0 or not result.stdout.strip():
         return result.returncode
-    return ctl(argparse.Namespace(command='pop', id=int(result.stdout.split('\t', 1)[0])))
+    return ctl(argparse.Namespace(command='pop', persistent=False, id=int(result.stdout.split('\t', 1)[0])))
 
 
 def inhibit(args):
@@ -1155,10 +1162,17 @@ def build_parser():
 
     pop = add_command(
         commands, 'pop', 'Show a closed notification again: the last one, or ID',
+        usage_forms=['[ID]', '--persistent'],
         details="""It comes back with its icon, image and sender, so rules match it again; their commands
-        and sounds do not run again.""",
-        examples=[('notifyd ctl pop', 'The last one in the history'), ('notifyd ctl pop 42', 'Notification 42')])
+        and sounds do not run again, and its sender's buttons are gone. One that never expires stays again,
+        and leaves the history. With --persistent, the last of those that was dismissed (a click, notifyd
+        ctl action --or-close) or hidden comes back, and the next call brings back the one before it: bind
+        it to a key to undo a dismissal. Exits 1 when there is none.""",
+        examples=[('notifyd ctl pop', 'The last one in the history'), ('notifyd ctl pop 42', 'Notification 42'),
+                  ('notifyd ctl pop --persistent', 'The last dismissed one that never expires')])
     arg(pop, 'id', type=EXISTING_ID, nargs='?', metavar='ID', complete='history', help='Its id in notifyd ctl history')
+    arg(pop, '--persistent', action='store_true', help='Without an ID, the last dismissed or hidden one that '
+        'never expires')
 
     close = add_command(
         commands, 'close', 'Close a notification, or every open one whose fields match',

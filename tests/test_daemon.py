@@ -1130,6 +1130,19 @@ def test_ctl_action_or_close_closes_the_newest_that_stays(bus, daemon):
     assert sorted(listed) == sorted([ids['old'], ids['brief']])
 
 
+def test_ctl_pop_persistent_reverses_action_or_close(bus, daemon):
+    daemon('', '--renderer', 'none')
+    assert run(bus, 'ctl', 'pop', '--persistent', '1', check=False).returncode == 2
+    gdbus(bus, 'Notify', 'powerd', '0', '', 'disk full', '', '[]', '{}', '0')
+    result = run(bus, 'ctl', 'pop', '--persistent', check=False)
+    assert result.returncode == 1 and 'no dismissed or hidden' in result.stderr
+    run(bus, 'ctl', 'action', '--or-close')
+    nid = run(bus, 'ctl', 'pop', '--persistent').stdout.strip()
+    assert [line.split('\t')[0] for line in run(bus, 'ctl', 'list', '--ids').stdout.splitlines()] == [nid]
+    run(bus, 'ctl', 'action', '--or-close')                             # and away again
+    assert run(bus, 'ctl', 'list', '--ids').stdout.strip() == ''
+
+
 def test_a_save_through_a_missing_file_reloads_once_and_never_the_defaults(bus, daemon, tmp_path):
     config = tmp_path / 'notifyd.yaml'
     daemon('history: {size: 300}\n', '--renderer', 'none')

@@ -130,6 +130,7 @@ class ParkedMixin:
                 queue.remove(nid)
         if shown:
             self._render('close', nid, nid)
+        n.hidden_at = time.time()
         self._park_hidden(n, ms=max(left, MIN_RESUME_MS) if n.timeout > 0 and left else None)
         if seconds:
             self._hide_until(nid, time.time() + seconds)

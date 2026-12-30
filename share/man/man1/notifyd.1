@@ -1,4 +1,4 @@
-.TH NOTIFYD 1 "" "notifyd 0.75.1" "User Commands"
+.TH NOTIFYD 1 "" "notifyd 0.76.0" "User Commands"
 .SH NAME
 notifyd \- Desktop notification daemon for X11: rules, presets, a colorful log
 .SH SYNOPSIS
@@ -18,6 +18,7 @@ notifyd ctl forget \-\-all
 notifyd ctl forget \-\-undo
 notifyd ctl center [toggle | show | hide]
 notifyd ctl pop [ID]
+notifyd ctl pop \-\-persistent
 notifyd ctl close ID
 notifyd ctl close [switches]
 notifyd ctl action [ID [KEY]]
@@ -593,12 +594,16 @@ Show a closed notification again: the last one, or ID.
 .PP
 .nf
 notifyd ctl pop [ID]
+notifyd ctl pop \-\-persistent
 .fi
 .PP
-It comes back with its icon, image and sender, so rules match it again; their commands and sounds do not run again.
+It comes back with its icon, image and sender, so rules match it again; their commands and sounds do not run again, and its sender's buttons are gone. One that never expires stays again, and leaves the history. With \-\-persistent, the last of those that was dismissed (a click, notifyd ctl action \-\-or\-close) or hidden comes back, and the next call brings back the one before it: bind it to a key to undo a dismissal. Exits 1 when there is none.
 .TP
 \fIID\fR
 Its id in notifyd ctl history
+.TP
+\fB\-\-persistent\fR
+Without an ID, the last dismissed or hidden one that never expires
 .PP
 Examples:
 .TP
@@ -607,6 +612,9 @@ The last one in the history
 .TP
 \fBnotifyd ctl pop 42\fR
 Notification 42
+.TP
+\fBnotifyd ctl pop \-\-persistent\fR
+The last dismissed one that never expires
 .SS ctl close
 Close a notification, or every open one whose fields match.
 .PP

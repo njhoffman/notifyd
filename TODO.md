@@ -65,6 +65,17 @@ Reviewed: 2026-12-30
       result before printing or writing (a `note:` and drop the key, or refuse with `-o`), catch
       UnicodeDecodeError as "not UTF-8 text" as `check` does; tests for both.
 
+## History and restoring
+
+- [ ] **A notification restored from the history loses its buttons, progress bar and layout hints.** (p3) [feature] (added 2026-12-30) `ctl pop` and the center bring back text, picture and tag only
+      `Manager.entry_hints` (`manager.py`) knows urgency, category, stack tag, the ends and the picture; the
+      `value` hint and the `x-notifyd-*` size, place and wrap hints are not in `summary_dict`, so a restored
+      card can look different. Actions are dropped since the sender has already heard NotificationClosed.
+      Fix: keep the plain layout hints and `value` in the entry; buttons only for rule commands (as now).
+- [ ] **`ctl unhide` and `pop --persistent` of a hidden one show nothing while paused.** (p3) [bug] (added 2026-12-30) it goes to the held-back queue, though a popped one shows
+      `ParkedMixin.unhide` calls `_hold_or_place`, whose `why_held` only lets critical ones and `n.again`
+      through a pause. Asked for by hand, it should show as `pop` does (not over the lock).
+
 ## Completed
 
 ### 1. Decisions (completed 2026-11-10)

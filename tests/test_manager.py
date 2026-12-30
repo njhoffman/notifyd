@@ -818,7 +818,8 @@ def test_repeated_ids_keep_separate_entries_and_thumbnails(make_manager, tmp_pat
     assert m.forget(entry=one) == 1 and [e['summary'] for e in m.history][:1] == ['two']
     assert m.forget(entry=two) == 1
     m.close(m.notify('a', summary='x'))
-    assert len(list(thumbs.iterdir())) == 1                     # two's, which can be undone
+    # two's, which can be undone, and one's, which is open again
+    assert {p.name for p in thumbs.iterdir()} == {Path(e['thumb']).name for e in (one, two)}
 
 
 def test_reload_restyles_open_notifications_but_keeps_their_clock(make_manager):
@@ -2477,3 +2478,65 @@ def test_one_folded_into_a_flood_card_does_not_run_the_receive_hook(make_manager
         m.notify('spam', summary=f'm{i}')
     # two new cards, then the flood card (it runs the hook), the rest fold into it without
     assert len(m.ran) == 3
+
+
+def test_pop_persistent_undoes_dismissals_newest_first(make_manager):
+    m, *_ = make_manager()
+    ids = {name: m.notify('powerd', summary=name, timeout=0) for name in ('one', 'two', 'sender')}
+    brief = m.notify('powerd', summary='brief', timeout=5000)
+    m.click(ids['one'], 'left')
+    m.click(ids['two'], 'left')
+    m.close(ids['sender'], CLOSED)                                   # its sender took it back: not hidden by hand
+    m.click(brief, 'left')
+    first, second = m.pop_persistent(), m.pop_persistent()
+    assert [m.active[i].summary for i in (first, second)] == ['two', 'one']
+    assert m.active[first].timeout == 0                              # it stays again
+    assert m.pop_persistent() == 0
+    assert [e['summary'] for e in m.history] == ['sender', 'brief']  # what came back left the history
+    m.click(first, 'left')
+    assert m.active[m.pop_persistent()].summary == 'two'
+
+
+def test_pop_persistent_brings_back_hidden_ones_as_they_are(make_manager):
+    m, *_ = make_manager('click: {left: hide}')
+    hidden = m.notify('chat', summary='hidden', timeout=0, actions=['default', 'Open'])
+    gone = m.notify('chat', summary='gone', timeout=0)
+    m.close(gone, DISMISSED)
+    m.history[-1]['closed_at'] -= 60
+    m.click(hidden, 'left')
+    m.notify('chat', replaces_id=hidden, summary='updated', timeout=0, actions=['default', 'Open'])
+    assert m.pop_persistent() == hidden and m.displayed == [hidden]  # the same one, its action still there
+    assert m.active[hidden].actions == [('default', 'Open')]
+    assert m.active[m.pop_persistent()].summary == 'gone'
+
+
+def test_pop_persistent_passes_over_one_with_a_newer_version_open(make_manager):
+    m, *_ = make_manager("rules:\n- match: {stack-tag: mem}\n  width: 500\n")
+    tag = {'x-dunst-stack-tag': 'mem'}
+    m.close(m.notify('powerd', summary='old', hints=tag, timeout=0), DISMISSED)
+    newer = m.notify('powerd', summary='newer', hints=tag, timeout=0)
+    assert m.pop_persistent() == 0 and m.active[newer].summary == 'newer'
+    beside = m.pop()                                                 # asked for by hand: next to it
+    assert beside != newer and set(m.displayed) == {beside, newer}
+    m.close(beside, CLOSED)
+    m.close(newer, DISMISSED)
+    again = m.pop_persistent()
+    assert m.active[again].summary == 'newer' and m.active[again].settings['width'] == 500
+    assert m.notify('powerd', summary='update', hints=tag, timeout=0) == again
+
+
+def test_pop_persistent_shows_it_while_a_rule_skips_it(make_manager):
+    m, *_ = make_manager('rules:\n- match: {mode: focus}\n  skip: true\n')
+    m.close(m.notify('a', summary='s', timeout=0), DISMISSED)
+    m.set_mode('focus')
+    assert m.displayed == [m.pop_persistent()]
+
+
+def test_a_persistent_ones_thumbnail_outlives_its_history_entry(make_manager, tmp_path):
+    m, *_ = make_manager('', thumbs_path=tmp_path / 'thumbs')
+    m.close(m.notify('a', summary='s', hints={'image-data': image_data(4, 4)}, timeout=0), DISMISSED)
+    thumb = Path(m.history[-1]['thumb'])
+    nid = m.pop(entry=m.history[-1])                                 # as a click in the center does
+    assert len(m.history) == 0 and thumb.exists() and m.active[nid].timeout == 0
+    m.close(nid, DISMISSED)
+    assert thumb.exists()
