@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.75.0] - 2026-12-30
+
 ### Added
 
 - `image.wrap`: body lines under the picture use the card's full width instead of the narrow column

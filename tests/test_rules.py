@@ -26,7 +26,7 @@ def test_list_match_applies_settings_and_timeout():
     assert n.rules == ['songs']
     assert n.timeout == 12000
     assert n.settings['hide'] == ['app-icon', 'app-name']
-    assert n.settings['image'] == {'size': 60, 'path': None, 'margin-right': 0}
+    assert n.settings['image'] == {'size': 60, 'path': None, 'margin-right': 0, 'wrap': False}
 
 
 def test_no_match_keeps_defaults():

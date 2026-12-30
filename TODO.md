@@ -47,15 +47,6 @@ Reviewed: 2026-12-30
       iteration and splitting its attribute list, true flow at more cost. Either has to keep the
       hover-to-expand body (`body_part`), `body.max-lines` and the `body_end` row working across two labels.
 
-## Size and placement
-
-- [ ] **`middle-*` names for the middle anchors.** (p3) [feature] (added 2026-12-30) `middle-left`, `middle`, `middle-right` as other names for `center-left`, `center`, `center-right`
-      Width, height, max sizes and anchors or X,Y already work in the config, rules and notifyd-send
-      (`--width`, `--height`, `--max-width`, `--max-height`, `--position`); only the middle row's name
-      differs from what one expects (`middle-left` is refused). Accept the aliases in `parse_position`
-      (`config.py` ANCHORS) and `notifyd-send --position`, normalize to the center-* name, offer them in
-      completion with topic pages, and mention them in docs/config.md.
-
 ## notifyd-send
 
 - [ ] **`notifyd-send -i` should also send the image-path hint, as notify-send 0.8 does.** (p3) [bug] (added 2026-12-30) A script moved from notify-send to notifyd-send loses its picture
