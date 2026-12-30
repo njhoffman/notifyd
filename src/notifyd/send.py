@@ -12,6 +12,8 @@ the text, --dontQuitOnAction, --close). On top, flags for hints that otherwise n
   --width, --height, --max-width, --max-height PX, --position ANCHOR|X,Y, --hide-parts LIST, --click-hide
                         the popup's size, place, left-out parts, and a left click that hides it (notifyd only)
   --keep-actions        x-notifyd-keep-actions: a replace that sends no actions keeps the old ones (notifyd only)
+  --wrap LINE|auto      x-notifyd-wrap: body lines from LINE (the title is 1) use the full width under the
+                        picture; auto: the ones that start below it (notifyd only)
   --desktop-entry, --sound-name, --sound-file, --suppress-sound, --resident, --fg, --bg, --frame, --highlight
 With actions it waits and prints the key of the action chosen, then exits (as notify-send does);
 --no-wait sends them and returns, and --listen ID waits on a notification already sent.
@@ -69,6 +71,7 @@ FLAG_HINTS = {
     'resident': ('resident', 'b'),
     'action_icons': ('action-icons', 'b'),
     'keep_actions': ('x-notifyd-keep-actions', 'b'),
+    'wrap': ('x-notifyd-wrap', 's'),
     'fg': ('fgcolor', 's'),
     'bg': ('bgcolor', 's'),
     'frame': ('frcolor', 's'),
@@ -275,6 +278,18 @@ def hide_parts(text):
     return text
 
 
+def wrap_line(text):
+    """--wrap's argparse type: auto, or the first line under the picture (from 1; the title is line 1)."""
+    from notifyd.config import ConfigError, parse_wrap
+    try:
+        value = parse_wrap(text, '--wrap')
+    except ConfigError as exc:
+        raise argparse.ArgumentTypeError(str(exc).removeprefix('--wrap: ')) from None
+    if value is False:
+        raise argparse.ArgumentTypeError('expected auto or a line number from 1 (the title is line 1)')
+    return str(value)
+
+
 SUMMARY = "Send a notification, with notify-send's and notify-send.py's flags"
 
 
@@ -371,6 +386,9 @@ def build_parser(prog='notifyd send', standalone=False):
         help='Leave out these parts, comma-separated; notifyd only')
     arg(parser, '--click-hide', action='store_true',
         help='A left click hides it, and its updates; ctl unhide or the center bring it back; notifyd only')
+    arg(parser, '--wrap', type=wrap_line, default=None, metavar='LINE',
+        help='Body lines from LINE on (the title is line 1) use the full width under the picture; auto: '
+             'the ones that start below it; notifyd only')
 
     arg(parser, '-A', '--action', action='append', default=[], metavar='[NAME=]TEXT',
         help='A button (also NAME:TEXT); waits and prints the NAME chosen; repeatable, and --action takes '

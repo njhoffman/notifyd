@@ -976,3 +976,111 @@ def test_the_center_keeps_its_place_and_its_keys(display):
     asked.clear()
     assert center.tick() is True and asked == [1] and center.clock.get_text() != 'old'
     """)
+
+
+WRAP_PRELUDE = """
+from gi.repository import GdkPixbuf
+import tempfile, os
+def picture(size):
+    path = os.path.join(tempfile.mkdtemp(), f'p{size}.png')
+    pixbuf = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, False, 8, size, size)
+    pixbuf.fill(0xff8800ff)
+    pixbuf.savev(path, 'png', [], [])
+    return path
+def texts(box):
+    return [w.get_text() for w in widgets(box, Gtk.Label)
+            if set(w.get_style_context().list_classes()) & {'title', 'body', 'body-end'}]
+def split(nid):
+    window = renderer.windows[nid]
+    below = [w for w in widgets(window, Gtk.Box) if w.get_style_context().has_class('below-image')]
+    content = [w for w in widgets(window, Gtk.Box) if w.get_style_context().has_class('content')][0]
+    return texts(content), texts(below[0]) if below else []
+BODY = 'bar\\nlegend\\nmemory\\nprograms wait\\nzsh 13 GB'
+"""
+
+
+def run_wrap(display, script):
+    return run_gtk(display, WRAP_PRELUDE + textwrap.dedent(script))
+
+
+def test_wrap_puts_body_lines_from_a_line_number_under_the_picture(display):
+    run_wrap(display, """
+        manager, renderer = setup('position: {follow: none}\\nimage: {size: 60}\\n'
+                                  'rules: [{match: {app: powerd}, image: {wrap: 4}}]')
+        image = picture(60)
+        nid = manager.notify('powerd', summary='Memory almost full', body=BODY, hints={'image-path': image})
+        beside, below = split(nid)
+        assert beside == ['Memory almost full', 'bar\\nlegend'], beside          # lines 1-3: title, bar, legend
+        assert below == ['memory\\nprograms wait\\nzsh 13 GB'], below            # line 4 on: the full width
+        window = renderer.windows[nid]
+        under = [w for w in widgets(window, Gtk.Box) if w.get_style_context().has_class('below-image')][0]
+        card = under.get_parent()
+        names = [c.get_style_context().list_classes() for c in card.get_children()]
+        place = [i for i, c in enumerate(names) if 'below-image' in c]
+        assert place == [[i for i, c in enumerate(names) if 'content' in c][0] + 1], names
+        # the sender's hint asks the same; a rule's wrap wins over it
+        sent = manager.notify('mail', summary='t', body=BODY, hints={'image-path': image, 'x-notifyd-wrap': '3'})
+        assert split(sent) == (['t', 'bar'], ['legend\\nmemory\\nprograms wait\\nzsh 13 GB'])
+        ruled = manager.notify('powerd', summary='t', body=BODY, hints={'image-path': image, 'x-notifyd-wrap': '2'})
+        assert split(ruled)[0] == ['t', 'bar\\nlegend']
+        # past the last line, or no picture: as before
+        assert split(manager.notify('mail', summary='t', body='a\\nb', hints={'image-path': image,
+                                                                            'x-notifyd-wrap': '9'}))[1] == []
+        plain = manager.notify('mail', summary='t', body=BODY, hints={'x-notifyd-wrap': '2'})
+        assert split(plain)[1] == []
+        # the title hidden: the body's first line is line 1
+        hidden = manager.notify('mail', summary='t', body=BODY, hints={'image-path': image, 'x-notifyd-wrap': '2',
+                                                                    'x-notifyd-hide-parts': 'title'})
+        assert split(hidden) == (['bar'], ['legend\\nmemory\\nprograms wait\\nzsh 13 GB'])
+        assert 'markup' not in stream.getvalue(), stream.getvalue()
+    """)
+
+
+def test_wrap_keeps_tags_the_last_line_progress_and_max_lines_under_the_picture(display):
+    run_wrap(display, """
+        manager, renderer = setup('position: {follow: none}\\nimage: {size: 60, wrap: 3}\\nbody: {max-lines: 4}')
+        image = picture(60)
+        # a tag over the break is closed and opened again; the last-line row and the bar follow the lines
+        nid = manager.notify('a', summary='t', body='<b>one\\ntwo</b>\\nthree\\nfour\\nfive\\nsix',
+                             hints={'image-path': image, 'x-notifyd-body-end': 'END', 'value': 40})
+        beside, below = split(nid)
+        assert beside == ['t', 'one'], beside
+        assert below[0].startswith('two\\nthree') and below[-1] == 'END', below
+        window = renderer.windows[nid]
+        under = [w for w in widgets(window, Gtk.Box) if w.get_style_context().has_class('below-image')][0]
+        assert widgets(under, Gtk.ProgressBar) or [w for w in widgets(under) if 'Progress' in type(w).__name__]
+        bold = [w for w in widgets(under, Gtk.Label) if w.get_text().startswith('two')][0]
+        assert bold.get_attributes() is not None or '<b>' in bold.get_label()
+        # max-lines counts the whole body; hovering shows the rest of the part under the picture
+        label, lines, full, capped = renderer.bodies[nid]
+        assert label is bold and lines == 3 and capped is not None and 'five' in full  # 4 - the one beside
+        assert 'five' not in label.get_text()          # ('six' is the last-line row's)
+        renderer.expand(nid, True)
+        assert 'five' in label.get_text()
+        renderer.expand(nid, False)
+        assert 'five' not in label.get_text()
+    """)
+
+
+def test_wrap_auto_moves_the_lines_that_start_below_the_picture(display):
+    run_wrap(display, """
+        manager, renderer = setup('position: {follow: none}\\nimage: {wrap: auto}\\nbody: {max-lines: 0}')
+        body = '\\n'.join(f'line {i}' for i in range(1, 13))
+        kept = {}
+        for size in (20, 60, 120):
+            manager.config.settings['image']['size'] = size
+            nid = manager.notify('a', summary='t', body=body, hints={'image-path': picture(size)})
+            beside, below = split(nid)
+            n = beside[1].count('\\n') + 1 if len(beside) > 1 else 0
+            kept[size] = n
+            assert below and below[0].startswith(f'line {n + 1}\\n'), (size, beside, below)
+            # each line kept beside starts above the picture's bottom, the first one under it does not
+            window = renderer.windows[nid]
+            image = [w for w in widgets(window, Gtk.Image)][-1]
+            assert n == 0 or image.get_preferred_height()[1] > 0
+        assert kept[20] <= kept[60] <= kept[120] and kept[20] < kept[120], kept
+        # a short body that fits beside the picture stays there
+        manager.config.settings['image']['size'] = 120
+        short = manager.notify('a', summary='t', body='one\\ntwo', hints={'image-path': picture(120)})
+        assert split(short)[1] == []
+    """)

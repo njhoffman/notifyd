@@ -39,7 +39,16 @@ from notifyd.images import (  # noqa: E402, F401
     pixbuf_from_image_data,
     visible_glyph,
 )
-from notifyd.markup import action_link, cap_lines, markup_error, plain_text, prepare, safe_link, split_action_links  # noqa: E402
+from notifyd.markup import (  # noqa: E402
+    action_link,
+    cap_lines,
+    markup_error,
+    plain_text,
+    prepare,
+    safe_link,
+    split_action_links,
+    split_at_line,
+)
 from notifyd.model import BODY_END_HINT, REPLY_ACTION, TITLE_END_HINT  # noqa: E402
 from notifyd.render.center import Center  # noqa: E402
 from notifyd.render.css import (  # noqa: E402
@@ -292,6 +301,24 @@ def all_widgets(widget):
     yield widget
     for child in widget.get_children() if isinstance(widget, Gtk.Container) else ():
         yield from all_widgets(child)
+
+
+def content_width(widget, width):
+    """The width WIDGET's children get when its toplevel is WIDTH px wide: less each ancestor's padding and
+    border, and each one's margins below the toplevel (a box adds nothing across its orientation)."""
+    chain = []
+    while widget is not None:
+        chain.append(widget)
+        widget = widget.get_parent()
+    for depth, ancestor in enumerate(reversed(chain)):
+        context = ancestor.get_style_context()
+        state = context.get_state()
+        if depth:
+            margin = context.get_margin(state)
+            width -= margin.left + margin.right + ancestor.get_margin_start() + ancestor.get_margin_end()
+        padding, border = context.get_padding(state), context.get_border(state)
+        width -= padding.left + padding.right + border.left + border.right
+    return width
 
 
 def split_last_line(body, mode):
@@ -651,6 +678,9 @@ class GtkRenderer:
             self.timeout_bars[n.id] = (bar, n.timeout, GLib.timeout_add(TIMEOUT_BAR_TICK, self.tick_timeout_bar, n.id))
             self.tick_timeout_bar(n.id)
         window.add(events)
+        if parts['wrap'] is not None and not parts['wrap']['done']:
+            window.get_child().show_all()          # measured as shown
+            self.wrap_auto(parts, int(n.settings.get('width') or 350))
         self.size(window, n, parts)
 
     def size(self, window, n, parts):
@@ -783,6 +813,7 @@ class GtkRenderer:
 
         content = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
         content.get_style_context().add_class('content')
+        image = None
         if picture is not None:
             image = self.picture_widget(picture, scale)
             image.get_style_context().add_class('image')
@@ -791,7 +822,8 @@ class GtkRenderer:
             content.pack_start(image, False, False, 0)
         text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         link_nid = n.id if actions else None     # a closed card in the center has no actions to invoke
-        if 'title' not in hide and n.summary:
+        titled = 'title' not in hide and bool(n.summary)
+        if titled:
             title = self.label(prepare(n.summary, mode, classes), 'title', nid=link_nid)
             title_lines = int((settings.get('title') or {}).get('max-lines') or 0)
             if title_lines:
@@ -823,12 +855,19 @@ class GtkRenderer:
                     body.set_ellipsize(Pango.EllipsizeMode.END)
                 body_part = (body, lines, full, capped)
                 text.pack_start(body, False, False, 0)
+        last_row = None
         if body_end is not None:
-            text.pack_start(self.last_line(last, body_end, mode, classes, link_nid, settings), False, False, 0)
+            last_row = self.last_line(last, body_end, mode, classes, link_nid, settings)
+            text.pack_start(last_row, False, False, 0)
         if 'progress' not in hide and n.progress is not None:
             text.pack_start(self.progress_bar(n, style, animate), False, False, 0)
         content.pack_start(text, True, True, 0)
         card.pack_start(content, False, False, 0)
+        wrap = image_settings.get('wrap') if image is not None else False
+        wrapping = None
+        if wrap and (body_part is not None or last_row is not None):
+            wrapping = {'wrap': wrap, 'card': card, 'content': content, 'text': text, 'image': image,
+                        'titled': titled, 'last_row': last_row, 'done': False}
 
         buttons = [(key, label) for key, label in n.actions if key != 'default'] if actions else []
         row = None
@@ -854,7 +893,117 @@ class GtkRenderer:
                 row.pack_start(button, True, True, 0)
             self.cap_buttons(row, settings)
             card.pack_start(row, False, False, 0)
-        return card, {'header': header, 'body': body_part, 'reply': reply_entry, 'buttons': row}
+        parts = {'header': header, 'body': body_part, 'reply': reply_entry, 'buttons': row, 'wrap': wrapping}
+        if wrapping is not None and wrap != 'auto':     # line WRAP on, under the picture (the title is line 1)
+            self.wrap_under(parts, wrap - 1 - int(titled))
+        return card, parts
+
+    @staticmethod
+    def body_line_count(parts):
+        """How many lines the card's body shows: its label's paragraphs, and the last-line row."""
+        body, wrapping = parts['body'], parts['wrap']
+        shown = 0
+        if body is not None:
+            _label, _lines, full, capped = body
+            shown = (capped or full).count('\n') + 1
+        return shown + (wrapping['last_row'] is not None)
+
+    def wrap_under(self, parts, beside):
+        """Keep the first BESIDE body lines next to the picture and put the rest, with the last-line row and
+        the progress bar after them, in a full-width box under it. Whole lines move: one that starts beside
+        the picture stays there. parts['body'] becomes the part under it (max-lines and hovering act there)."""
+        wrapping = parts['wrap']
+        if wrapping is None or wrapping['done']:
+            return
+        wrapping['done'] = True
+        beside = max(beside, 0)
+        if beside >= self.body_line_count(parts):
+            return
+        text, card = wrapping['text'], wrapping['card']
+        below = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=text.get_spacing())
+        below.get_style_context().add_class('below-image')
+        moving = []
+        body = parts['body']
+        if body is not None:
+            label, lines, full, capped = body
+            shown = capped or full
+            head, tail = split_at_line(shown, beside)
+            moving = text.get_children()[text.get_children().index(label) + 1:]
+            if tail:
+                under = self.label(tail, 'body', nid=label.link_nid, spacing=getattr(label, 'spacing', 0))
+                rest_lines = max(lines - beside, 1) if lines else 0
+                full_tail = split_at_line(full, beside)[1] if capped is not None else tail
+                if rest_lines:
+                    under.set_lines(rest_lines)
+                    under.set_ellipsize(Pango.EllipsizeMode.END)
+                parts['body'] = (under, rest_lines, full_tail, tail if capped is not None else None)
+                below.pack_start(under, False, False, 0)
+                if head:
+                    self.set_markup(label, head)
+                    label.set_lines(-1)
+                    label.set_ellipsize(Pango.EllipsizeMode.NONE)
+                else:
+                    text.remove(label)
+            # else every line of the label stays: only the last-line row (and the bar) go under it
+        else:
+            moving = text.get_children()[text.get_children().index(wrapping['last_row']):]
+        for widget in moving:
+            text.remove(widget)
+            below.pack_start(widget, False, False, 0)
+        card.pack_start(below, False, False, 0)
+        card.reorder_child(below, card.get_children().index(wrapping['content']) + 1)
+        if text.get_visible():                    # split after it was shown (auto): show what moved too
+            below.show_all()
+        wrapping['below'] = below
+
+    def wrap_auto(self, parts, width):
+        """image.wrap: auto: the body lines that start below the picture's bottom go under it, measured in
+        the card as it is placed, WIDTH px wide at its toplevel. Its widgets must be shown."""
+        wrapping = parts.get('wrap')
+        if wrapping is None or wrapping['done'] or wrapping['wrap'] != 'auto':
+            return
+        text, image = wrapping['text'], wrapping['image']
+        image_height = image.get_preferred_height()[1] + image.get_margin_top() + image.get_margin_bottom()
+        column = content_width(wrapping['content'], width) - image.get_preferred_width()[1] \
+            - image.get_margin_start() - image.get_margin_end()
+        column = max(column, 1)
+        total = self.body_line_count(parts)
+        body = parts['body']
+        label = body[0] if body is not None else None
+        shown = (body[3] or body[2]) if body is not None else ''
+        after = text.get_children()[text.get_children().index(label) + 1:] if label is not None else \
+            text.get_children()[text.get_children().index(wrapping['last_row']):]
+        visible = [(w, w.get_visible()) for w in after]
+        spacing = text.get_spacing()
+        beside = total
+        try:
+            for w, _was in visible:
+                w.hide()
+            for line in range(total):
+                # where LINE starts: the column with the lines before it, and the gap to the next child
+                if label is not None and 0 < line <= shown.count('\n') + 1:
+                    self.set_markup(label, split_at_line(shown, line)[0])
+                    label.show()
+                    top = text.get_preferred_height_for_width(column)[1]
+                    if line == shown.count('\n') + 1:      # the last-line row follows the label
+                        top += spacing
+                elif line == 0:
+                    if label is not None:
+                        label.hide()
+                    top = text.get_preferred_height_for_width(column)[1]
+                    top += spacing if top else 0
+                else:
+                    top = text.get_preferred_height_for_width(column)[1] + spacing
+                if top >= image_height:
+                    beside = line
+                    break
+        finally:
+            if label is not None:
+                self.set_markup(label, shown)
+                label.show()
+            for w, was in visible:
+                w.set_visible(was)
+        self.wrap_under(parts, beside)
 
     def cap_buttons(self, row, settings):
         """ROW of action buttons, at most twice as wide as the popup: cut labels have a tooltip."""

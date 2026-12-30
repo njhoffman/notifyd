@@ -3,6 +3,8 @@
 import configparser
 from pathlib import Path
 
+import pytest
+
 UNIT = Path(__file__).resolve().parents[1] / 'share/systemd/notifyd.service'
 
 
@@ -89,3 +91,29 @@ def test_seen_once_warns_once_per_key_and_keeps_only_the_last_ones():
     assert seen.first('/tmp/a.png')                       # pushed out long ago: warned again
     seen.clear()
     assert len(seen) == 0
+
+
+def test_split_at_line_keeps_each_part_valid_markup():
+    from notifyd.markup import parses, split_at_line
+    head, tail = split_at_line('<span size="small"><b>a\nb</b>\nc</span>\nd', 1)
+    assert (head, tail) == ('<span size="small"><b>a</b></span>', '<span size="small"><b>b</b>\nc</span>\nd')
+    assert parses(head) and parses(tail)
+    assert split_at_line('a\nb\nc', 2) == ('a\nb', 'c')
+    assert split_at_line('a\nb', 5) == ('a\nb', '')            # no more lines than that
+    assert split_at_line('a\nb', 0) == ('', 'a\nb')
+    assert split_at_line('<a href="x\ny">l</a>\nz', 1) == ('<a href="x\ny">l</a>', 'z')   # a break in a tag
+
+
+def test_image_wrap_setting_and_hint():
+    from notifyd.config import ConfigError, load_config, parse_wrap
+    from notifyd.rules import hint_settings
+    assert [parse_wrap(v) for v in (False, None, 'off', True, 'auto', 'TRUE', 4, '7')] == \
+        [False, False, False, 'auto', 'auto', 'auto', 4, 7]
+    for bad in (0, -1, 'below', 2.5, [], 1001):
+        with pytest.raises(ConfigError):
+            parse_wrap(bad)
+    assert load_config(text='image: {wrap: 4}').settings['image']['wrap'] == 4
+    with pytest.raises(ConfigError, match=r'image\.wrap'):
+        load_config(text='image: {wrap: under}')
+    assert hint_settings({'x-notifyd-wrap': '3'}) == {'image': {'wrap': 3}}
+    assert hint_settings({'x-notifyd-wrap': 'nonsense'}) == {}         # a value that makes no sense: not sent

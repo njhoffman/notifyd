@@ -23,6 +23,7 @@ SIZE_HINTS = {'x-notifyd-width': 'width', 'x-notifyd-height': 'height', 'x-notif
 POSITION_HINT = 'x-notifyd-position'
 HIDE_PARTS_HINT = 'x-notifyd-hide-parts'
 CLICK_HIDE_HINT = 'x-notifyd-click-hide'
+WRAP_HINT = 'x-notifyd-wrap'     # image.wrap for one notification: auto or the first line under the picture
 # a replace that sends no actions keeps the ones of the notification it replaces (a progress update
 # leaves the sender's buttons alone)
 KEEP_ACTIONS_HINT = 'x-notifyd-keep-actions'

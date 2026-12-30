@@ -34,6 +34,7 @@ that stays until it is fixed, and the old config is kept. `notifyd check` valida
 | `position.monitor` | `0` | an index, or an output name as `xrandr` lists it (`DP-1`, any case), which stays put when the layout changes; an unknown name warns once and uses the primary monitor |
 | `icon.size` / `icon.name` | `25` / - | app icon in the header; `name` replaces the sender's; with neither, the icon of the `desktop-entry` hint's `.desktop` file |
 | `image.size` / `image.path` / `image.margin-right` | `75` / - / `0` | the picture on the left; a one-color icon the card would hide (a black one on a dark card, as Android apps send through KDE Connect) is drawn in the text color |
+| `image.wrap` | `false` | body lines under the picture use the card's full width: a line number (the title is line 1, then each body line; `4` puts line 4 and the rest under it), or `auto`, the lines that start below the picture's bottom. Whole lines move: one that starts beside the picture stays there. The last-line row (`--body-end`) and the progress bar follow the lines under it, and `body.max-lines` and hovering act on them. A sender asks with `x-notifyd-wrap` (`notifyd-send --wrap`); a rule's wins |
 | `title.max-lines` / `body.max-lines` | `0` / `6` | longer summaries and bodies end in … (`0`: no limit), counting both wrapped lines and line breaks; hovering a popup (moving the pointer on it) shows its whole body (with action buttons, moving it on the text: over the buttons the popup keeps its size, so they stay put), and `e` does on the selected center card |
 | `markup` | `full` | `full` (Pango), `strip` (text only), `plain` (tags shown as typed) |
 | `snooze-default` | `10m` | how long `ctl snooze ID` and the center's `z` snooze for. Not settable in a rule |
@@ -321,6 +322,7 @@ The size and place of one notification (notifyd only; a rule wins over these):
 |---|---|
 | `--width`, `--height`, `--max-width`, `--max-height PX` | `x-notifyd-width`, `-height`, `-max-width`, `-max-height` (int) |
 | `--position WHERE` | `x-notifyd-position`: an anchor (`top-center`) or pixels `X,Y` (see `position.x`) |
+| `--wrap LINE` | `x-notifyd-wrap` (string): `auto` or the first line under the picture (see `image.wrap`) |
 | `--hide-parts LIST` | `x-notifyd-hide-parts`: parts to leave out besides `hide`'s, e.g. `app-name,time` |
 | `--click-hide` | `x-notifyd-click-hide`: a left click hides it (`click.left: hide`) |
 

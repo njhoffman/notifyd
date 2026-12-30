@@ -293,6 +293,34 @@ def cap_lines(markup, lines):
     return capped if parses(capped) else escape(plain_text(kept)) + '…'
 
 
+def split_at_line(markup, lines):
+    """(MARKUP's first LINES lines, the rest), each markup on its own: tags open at the break are closed at
+    the end of the first part and opened again at the start of the rest. (MARKUP, '') when it has no
+    more lines than that."""
+    if lines <= 0:
+        return '', markup
+    stack, count = [], 0
+    for found in _OPEN_OR_CLOSE_OR_BREAK.finditer(markup):
+        if found.group(0) == '\n':
+            count += 1
+            if count == lines:
+                head = markup[:found.start()] + ''.join(f'</{name}>' for name, _tag in reversed(stack))
+                return head, ''.join(tag for _name, tag in stack) + markup[found.end():]
+            continue
+        closing, name, empty = found.groups()
+        if empty:
+            continue
+        if closing:
+            if stack and stack[-1][0] == name:
+                stack.pop()
+        else:
+            stack.append((name, found.group(0)))
+    return markup, ''
+
+
+_OPEN_OR_CLOSE_OR_BREAK = re.compile(_OPEN_OR_CLOSE.pattern + r'|\n')
+
+
 def _closed(kept):
     """KEPT, the start of some markup, with an ellipsis and its open tags closed."""
     stack = []

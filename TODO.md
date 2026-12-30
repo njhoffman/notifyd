@@ -37,7 +37,7 @@ Reviewed: 2026-12-30
       card with markup, `a & b` misses `a &amp; b`. Clear during a search (`center.py:1265`) uses the
       same matcher, so it can forget cards never meant to match. Fix: match on `markup.plain_text()`
       (raw for `markup: plain`), cached per entry; a test_center case with a bold body.
-- [~] **Text that flows under the image.** (p3) [feature] (added 2026-12-30) Body lines past the image's height use the full width, as powerd's memory card wants
+- [x] **Text that flows under the image.** (p3) [feature] (added 2026-12-30) (done 2026-12-30 02:13) Body lines past the image's height use the full width, as powerd's memory card wants
       `render/gtk.py` `build_card` puts the picture and a vertical text box side by side in a horizontal
       box, so every line stays in the narrow column. GTK3 labels cannot float text around a widget.
       Options: (a) a rule setting (`image.wrap`) that lays `content` out as a Gtk.Grid, title, progress
@@ -46,6 +46,23 @@ Reviewed: 2026-12-30
       (b) the same, but splitting a paragraph mid-way at the image's bottom edge through Pango line
       iteration and splitting its attribute list, true flow at more cost. Either has to keep the
       hover-to-expand body (`body_part`), `body.max-lines` and the `body_end` row working across two labels.
+
+## Size and placement
+
+- [ ] **`middle-*` names for the middle anchors.** (p3) [feature] (added 2026-12-30) `middle-left`, `middle`, `middle-right` as other names for `center-left`, `center`, `center-right`
+      Width, height, max sizes and anchors or X,Y already work in the config, rules and notifyd-send
+      (`--width`, `--height`, `--max-width`, `--max-height`, `--position`); only the middle row's name
+      differs from what one expects (`middle-left` is refused). Accept the aliases in `parse_position`
+      (`config.py` ANCHORS) and `notifyd-send --position`, normalize to the center-* name, offer them in
+      completion with topic pages, and mention them in docs/config.md.
+
+## notifyd-send
+
+- [ ] **`notifyd-send -i` should also send the image-path hint, as notify-send 0.8 does.** (p3) [bug] (added 2026-12-30) A script moved from notify-send to notifyd-send loses its picture
+      notify-send 0.8.8 sends `-i ICON` as app_icon and as the image-path hint (powerd's dialog-warning
+      shows as the card's picture that way). `notifyd-send -i` sets only app_icon (`send.py` --icon),
+      which notifyd draws in the header, so a rule hiding app-icon leaves no icon at all. Send
+      image-path too when `--image` is not given, as notify-send does; note it in the help.
 
 ## Importers
 

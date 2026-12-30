@@ -422,3 +422,14 @@ def test_a_reload_reopens_a_rotated_log_file(tmp_path):
 def test_an_endless_progress_height_is_the_default():
     from notifyd.render.css import PROGRESS_DEFAULTS, progress_look
     assert progress_look({'progress': {'height': float('inf')}})['height'] == PROGRESS_DEFAULTS['height']
+
+
+def test_wrap_flag_sends_the_line_or_auto(capsys):
+    from notifyd.send import expand_multi
+    parse = lambda *argv: build_parser().parse_args(expand_multi(list(argv)))  # noqa: E731
+    assert build_hints(parse('--wrap', '4', 'x'))['x-notifyd-wrap'].unpack() == '4'
+    assert build_hints(parse('--wrap=auto', 'x'))['x-notifyd-wrap'].unpack() == 'auto'
+    for bad in (['--wrap', '0'], ['--wrap', 'false'], ['--wrap', 'below']):
+        with pytest.raises(SystemExit):
+            parse(*bad, 'x')
+    assert 'line number' in capsys.readouterr().err

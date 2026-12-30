@@ -141,6 +141,7 @@ class Center:
         self.clock = None
         self.volume_widgets = None # (mute button, scale) to update in place
         self.cards = []            # [(event box, entry, opened)] top to bottom, for the keyboard
+        self.auto_wraps = []       # cards with image.wrap: auto, measured once they are in the window
         self.selected = None       # card_key() of the selected card
         self.selected_index = None # its place among the open or the closed cards, for its neighbor once gone
         self.more = None           # the next limit when "show more" is there
@@ -467,6 +468,7 @@ class Center:
 
         rows = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self.cards = []
+        self.auto_wraps = []       # cards with image.wrap: auto, measured once they are in the window
         self.reply_entries = {}
         self.reply_drafts = {nid: text for nid, text in self.reply_drafts.items() if nid in self.manager.active}
         self.more = None
@@ -506,6 +508,11 @@ class Center:
         self.restore_selection(stay=place is not None)
         panel.pack_start(scroll, True, True, 0)
         self.window.add(panel)
+        if self.auto_wraps:
+            panel.show_all()                      # measured as shown (the window shows all of it anyway)
+            width = int(self.settings().get('width') or 400)
+            for parts in self.auto_wraps:
+                self.renderer.wrap_auto(parts, width)
         if self.search_focus and self.search_entry is not None:
             self.search_entry.grab_focus_without_selecting()
         if self.reply_focus in self.reply_entries:   # typing a reply: the new field takes the keyboard
@@ -856,6 +863,8 @@ class Center:
                                                reply=self.send_reply if opened else None, animate=False)
         if parts.get('reply') is not None:
             self.keep_reply(nid, parts['reply'])
+        if parts.get('wrap') is not None and not parts['wrap']['done']:
+            self.auto_wraps.append(parts)
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)       # carries the card's own style scope
         context = box.get_style_context()
         context.add_class(scope)

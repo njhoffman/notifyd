@@ -25,8 +25,9 @@ from notifyd.config import (
     lay_over,
     normalize,
     parse_position,
+    parse_wrap,
 )
-from notifyd.model import CLICK_HIDE_HINT, HIDE_PARTS_HINT, POSITION_HINT, SIZE_HINTS, URGENCY_NAMES
+from notifyd.model import CLICK_HIDE_HINT, HIDE_PARTS_HINT, POSITION_HINT, SIZE_HINTS, URGENCY_NAMES, WRAP_HINT
 
 MAX_SIZE = 10_000   # px: the largest size a sender can ask for
 
@@ -270,6 +271,11 @@ def hint_settings(hints):
         out['hide'] = [part for part in re.split(r'[,\s]+', hints[HIDE_PARTS_HINT]) if part in HIDE_PARTS]
     if hints.get(CLICK_HIDE_HINT) is True:
         out['click'] = {'left': 'hide'}
+    if isinstance(hints.get(WRAP_HINT), (str, int)) and not isinstance(hints.get(WRAP_HINT), bool):
+        try:
+            out['image'] = {'wrap': parse_wrap(hints[WRAP_HINT])}
+        except ConfigError:
+            pass
     return out
 
 

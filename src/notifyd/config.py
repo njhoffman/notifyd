@@ -37,7 +37,7 @@ DEFAULTS = {
     'rate-limit': None,          # {count: 5, per: 10s}: past COUNT new ones from an app in PER, one card counts on
     'group-by': [],              # e.g. [app]: a new one with the same app replaces the open one, counted
     'icon': {'size': 25, 'name': None},
-    'image': {'size': 75, 'path': None, 'margin-right': 0},
+    'image': {'size': 75, 'path': None, 'margin-right': 0, 'wrap': False},
     'title': {'max-lines': 0},   # 0: as many as it needs
     'body': {'max-lines': 6},
     'markup': 'full',            # full (Pango), strip (text only), plain (shown as typed)
@@ -214,6 +214,21 @@ def parse_position(text):
 SIZE_PAIRS = (('width', 'max-width'), ('height', 'max-height'))
 
 
+def parse_wrap(value, where='image.wrap'):
+    """image.wrap: False (beside the picture, the default), 'auto' (true: the lines that start below the
+    picture use the full width) or the first line under it (a number from 1; the title is line 1)."""
+    if value is None or value is False or (isinstance(value, str) and value.strip().lower() in ('false', 'off')):
+        return False
+    if value is True or (isinstance(value, str) and value.strip().lower() in ('auto', 'true', 'on')):
+        return 'auto'
+    if isinstance(value, str) and value.strip().isdigit():
+        value = int(value)
+    if isinstance(value, int) and not isinstance(value, bool) and 1 <= value <= 1000:
+        return value
+    raise ConfigError(f'{where}: expected auto, false or a line number from 1 (the title is line 1), '
+                      f'got {value!r}')
+
+
 def lay_over(base, over):
     """deep_merge, but a width in OVER ends a max-width in BASE and the other way round (heights too), and
     an anchor ends x and y."""
@@ -275,6 +290,8 @@ def normalize(settings, where='config'):
             settings[key] = parse_duration(settings[key], f'{where}: {key}')
     if 'snooze-default' in settings and not 1000 <= settings['snooze-default'] <= 30 * 86400_000:
         raise ConfigError(f'{where}: snooze-default: from 1s to 30 days')
+    if isinstance(settings.get('image'), dict) and 'wrap' in settings['image']:
+        settings['image']['wrap'] = parse_wrap(settings['image']['wrap'], f'{where}: image.wrap')
     if 'hide' in settings:
         hide = settings['hide']
         if isinstance(hide, str):

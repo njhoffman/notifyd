@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `image.wrap`: body lines under the picture use the card's full width instead of the narrow column
+  beside it. A line number puts that line and the rest under the picture (the title is line 1, so `4`
+  moves powerd's memory card from "0.6 of 15 GB free" on); `auto` moves the lines that start below
+  the picture's bottom. Whole lines move, never part of one. The last-line row and the progress bar
+  follow them, and `body.max-lines` and hovering act on them. In the config, a rule, or for one
+  notification with `notifyd-send --wrap=LINE|auto` (the `x-notifyd-wrap` hint).
+
 ### Fixed
 
 - A flood of notifications no longer stalls the daemon. While paused, each held-back arrival used to
