@@ -77,3 +77,15 @@ def test_mpris_pick_prefers_playing_and_passes_over_ignored_players():
 
 def test_a_restart_leaves_what_it_started():
     assert service()['KillMode'] == 'process'
+
+
+def test_seen_once_warns_once_per_key_and_keeps_only_the_last_ones():
+    from notifyd.images import SeenOnce
+    seen = SeenOnce(kept=3)
+    assert seen.first('/tmp/a.png') and not seen.first('/tmp/a.png')
+    for i in range(100):                                  # a new temp path each time
+        assert seen.first(f'/tmp/x{i}.png')
+    assert len(seen) == 3
+    assert seen.first('/tmp/a.png')                       # pushed out long ago: warned again
+    seen.clear()
+    assert len(seen) == 0

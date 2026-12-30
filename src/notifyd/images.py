@@ -157,6 +157,28 @@ def prune_thumbnails(directory, keep_names):
                 pass
 
 
+class SeenOnce:
+    """The last KEPT keys seen, for a warning given once per key: first(key) is True the first time (and
+    again once KEPT newer keys pushed it out), so a sender making up a new path each time cannot grow it."""
+
+    def __init__(self, kept=256):
+        self.kept, self.keys = kept, {}
+
+    def first(self, key):
+        if key in self.keys:
+            return False
+        if len(self.keys) >= self.kept:
+            self.keys.pop(next(iter(self.keys)))       # the oldest
+        self.keys[key] = True
+        return True
+
+    def clear(self):
+        self.keys.clear()
+
+    def __len__(self):
+        return len(self.keys)
+
+
 _desktop_icons = {}
 DESKTOP_ICONS_KEPT = 256   # entries looked up; a sender can send any desktop-entry, so the cache is capped
 

@@ -15,6 +15,9 @@ All notable changes to this project are documented here. The format follows
 - At most 32 rule commands (`run`) and filters run at once; past that a `run` is skipped with one
   warning and a filter counts as failed, so a flood cannot run the machine out of processes. Buttons
   and click commands always run. One folded into a `rate-limit` flood card no longer runs `receive`.
+- The record of icons, pictures and monitors that failed to load (each is warned about once) keeps
+  only the last 256, so a sender using a new temporary image path for each notification no longer
+  grows the daemon's memory until the next reload.
 
 ## [0.74.0] - 2026-12-30
 

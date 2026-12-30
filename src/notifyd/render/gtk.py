@@ -32,6 +32,7 @@ from notifyd.config import ConfigError, load_preset  # noqa: E402
 from notifyd.icons import current_theme_name, why_missing  # noqa: E402
 from notifyd.images import (  # noqa: E402, F401
     MAX_IMAGE_SIDE,
+    SeenOnce,
     desktop_icon,
     file_too_large,
     image_data_problem,
@@ -350,7 +351,7 @@ class GtkRenderer:
         self.link_clicked = None   # the event time of the last link click, which must not dismiss
         self.action_labels = {}    # label -> (notification id, [(action key, start, end)]): its action links
         self.hand = None           # the pointer cursor shown over an action link
-        self.missing_seen = set()  # icons and pictures that did not load, warned about once per run
+        self.missing_seen = SeenOnce()  # icons, pictures and monitors that were not there: warned once
         self.measured = None       # (notification, window) built by fits() for show()
         self.fades = {}            # window -> its running fade's GLib source
         self.bodies = {}           # notification id -> (body label, max-lines) when its body is capped
@@ -951,8 +952,7 @@ class GtkRenderer:
         """load_pixbuf(SOURCE), with a warning (once per source per run) when SOURCE was given and does not
         load. WHAT says where it came from: 'image (image-path hint)', 'app icon', ..."""
         pixbuf = load_pixbuf(source, size, color, enlarge)
-        if pixbuf is None and source and size > 0 and source not in self.missing_seen:
-            self.missing_seen.add(source)
+        if pixbuf is None and source and size > 0 and self.missing_seen.first(source):
             reason = why_missing(source, Gtk.IconTheme.get_default(), current_theme_name()) or 'could not be drawn'
             if 'icon theme' in reason:
                 reason += '; `notifyd icons PATTERN` lists the theme\'s icons'
@@ -1107,8 +1107,7 @@ class GtkRenderer:
         if isinstance(value, str) and not value.lstrip('-').isdigit():
             monitors = [display.get_monitor(i) for i in range(display.get_n_monitors())]
             found = next((m for m in monitors if (m.get_model() or '').lower() == value.lower()), None)
-            if found is None and value not in self.missing_seen:
-                self.missing_seen.add(value)
+            if found is None and self.missing_seen.first(value):
                 names = ', '.join(m.get_model() or '?' for m in monitors)
                 self.log.warn(f'position.monitor {value!r}: no such monitor (there are: {names}); '
                               'using the primary one')

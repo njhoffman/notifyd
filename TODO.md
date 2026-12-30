@@ -25,7 +25,7 @@ Reviewed: 2026-12-30
       the flood card; `effects.Runner` and `Filter` start threads per command with no cap. Fix: skip the
       receive hook for `n.flood` notifications (or once per flood card) and cap concurrent commands
       (about 32), queueing or dropping the rest with one warning.
-- [~] **The renderer's `missing_seen` set grows until the next reload.** (p3) [perf] (added 2026-12-30) One entry per distinct icon, image path or monitor name that failed to load
+- [x] **The renderer's `missing_seen` set grows until the next reload.** (p3) [perf] (added 2026-12-30) (done 2026-12-30 02:05) One entry per distinct icon, image path or monitor name that failed to load
       `render/gtk.py:955` and `:1111` add every failed source; only `reload` clears it (`gtk.py:455`). A
       sender using a new temp path per notification grows it without bound. Fix: a small LRU (about
       256 entries), as `DESKTOP_ICONS_KEPT` does for `_desktop_icons`.
