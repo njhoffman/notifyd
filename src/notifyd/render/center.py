@@ -23,6 +23,7 @@ from gi.repository import Gdk, Gio, GLib, Gtk, Pango
 
 from notifyd import art, brightness, mpris, volume
 from notifyd.config import ConfigError, load_preset
+from notifyd.markup import plain_text
 from notifyd.model import DISMISSED
 from notifyd.render.css import build_css, resolve_style, style_class
 from notifyd.rules import known_modes
@@ -101,6 +102,7 @@ NOT_OURS = Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.MOD1_MASK | Gdk.Modi
     | Gdk.ModifierType.SUPER_MASK
 
 DETAIL_CHARS = 400   # longest value `i` shows in full
+SEARCH_CACHE_KEPT = 2000   # cards' search texts kept; past that it starts over
 # what `i` shows of a card, in this order (empty ones are left out)
 DETAIL_FIELDS = ('app', 'summary', 'body', 'app_icon', 'image', 'thumb', 'urgency', 'category', 'stack_tag',
                  'rules', 'timeout', 'markup', 'mode', 'actions', 'duplicates', 'sender', 'hints', 'state',
@@ -156,6 +158,7 @@ class Center:
         self.group_override = None     # By app / `a` until the next reload; None: center.group
         self.volume_level = None   # the last level read (reads are async, so the center never waits on pactl)
         self.search_text = None    # the cards' filter while searching (`/`), else None
+        self.search_cache = {}     # (summary, body, app, markup) -> the folded text the search looks in
         self.search_entry = None   # its field: one widget, moved into each rebuilt panel
         self.search_focus = False  # the field has the keyboard (typing); False: j/k move through the matches
         self.brightness_level = None   # the same for the backlight (brightnessctl); None: no row
@@ -1070,11 +1073,30 @@ class Center:
 
     # -- search (/) -------------------------------------------------------------
     def matches(self, entry):
-        """Whether ENTRY's card shows under the search (summary, body or app, any case)."""
+        """Whether ENTRY's card shows under the search: its summary, body or app as read, without markup
+        tags or entities (as `ctl history --grep`), any case."""
         if not self.search_text:
             return True
-        text = ' '.join(str(entry.get(key) or '') for key in ('summary', 'body', 'app'))
-        return self.search_text.casefold() in text.casefold()
+        return self.search_text.casefold() in self.search_haystack(entry)
+
+    def search_haystack(self, entry):
+        """ENTRY's searched text, folded: kept per (summary, body, app, markup), so typing stays fast."""
+        mode = entry.get('markup')
+        if mode is None:                          # an open one: its markup setting is on the notification
+            n = self.manager.active.get(entry.get('id'))
+            mode = n.settings.get('markup', 'full') if n is not None else 'full'
+        key = (entry.get('summary') or '', entry.get('body') or '', entry.get('app') or '', mode)
+        cache = self.search_cache
+        text = cache.get(key)
+        if text is None:
+            summary, body, app = (str(part) for part in key[:3])
+            if mode != 'plain':
+                summary, body = plain_text(summary), plain_text(body)
+            text = ' '.join((summary, body, app)).casefold()
+            if len(cache) >= SEARCH_CACHE_KEPT:
+                cache.clear()
+            cache[key] = text
+        return text
 
     def start_search(self):
         if self.search_entry is None:

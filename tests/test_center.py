@@ -795,6 +795,11 @@ assert center.window.get_focus() is not center.search_entry and selected() == 'I
 center.search_entry.set_text('nothing like it')
 assert wait_for(lambda: center.cards == [])
 assert [l for l in widgets(center.window, Gtk.Label) if l.get_text() == 'No matches']
+manager.close(manager.notify('shop', summary='Order', body='<b>fish</b> &amp; chips'))
+center.search_entry.set_text('fish & chips')      # as it reads: no tags, entities decoded
+assert wait_for(lambda: [c[1]['summary'] for c in center.cards] == ['Order'])
+center.search_entry.set_text('/b> &amp;')         # the markup source is not searched
+assert wait_for(lambda: center.cards == [])
 press('Escape')                                   # clears the search; the center stays
 assert center.visible and center.search_text is None
 assert wait_for(lambda: len(center.cards) > 2)

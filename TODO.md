@@ -32,7 +32,7 @@ Reviewed: 2026-12-30
 
 ## Center and popup layout
 
-- [~] **The center's search matches markup tags and entities.** (p3) [bug] (added 2026-12-30) `/` searches the raw Pango source; `ctl history --grep` searches the plain text
+- [x] **The center's search matches markup tags and entities.** (p3) [bug] (added 2026-12-30) (done 2026-12-30 02:06) `/` searches the raw Pango source; `ctl history --grep` searches the plain text
       `render/center.py:1072` `matches()` joins raw summary, body and app: `b` or `span` matches every
       card with markup, `a & b` misses `a &amp; b`. Clear during a search (`center.py:1265`) uses the
       same matcher, so it can forget cards never meant to match. Fix: match on `markup.plain_text()`

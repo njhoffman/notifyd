@@ -18,6 +18,9 @@ All notable changes to this project are documented here. The format follows
 - The record of icons, pictures and monitors that failed to load (each is warned about once) keeps
   only the last 256, so a sender using a new temporary image path for each notification no longer
   grows the daemon's memory until the next reload.
+- The center's search (`/`) looks in the text as it reads, as `notifyd ctl history --grep` does: markup
+  tags no longer match (`b` or `span` used to find every card with markup), `fish & chips` finds a body
+  sent as `fish &amp; chips`, and Clear during a search only takes the cards you see.
 
 ## [0.74.0] - 2026-12-30
 
