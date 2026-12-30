@@ -190,6 +190,12 @@ def icon_source(icon):
     return icon
 
 
+def app_icon_of(args):
+    """The app_icon sent: -i only beside --image. Alone, -i is sent as the image-path hint and app_icon is
+    empty, as notify-send 0.8 does, so a script moved from notify-send looks the same."""
+    return icon_source(args.icon) if args.image else ''
+
+
 def ids_file():
     runtime = os.environ.get('XDG_RUNTIME_DIR') or f'/tmp/notifyd-{os.getuid()}'
     return Path(runtime) / 'notifyd' / 'send-ids.json'
@@ -342,7 +348,8 @@ def build_parser(prog='notifyd send', standalone=False):
     arg(parser, '-u', '--urgency', choices=sorted(URGENCIES, key=URGENCIES.get), default=None, help='The urgency')
     arg(parser, '-t', '--expire-time', type=EXPIRE_MS, default=-1, metavar='MS',
         help='How long to show it, in ms; 0 until closed; a rule\'s timeout wins over it')
-    arg(parser, '-i', '--icon', default='', metavar='ICON', help='The app icon: an icon name or a path')
+    arg(parser, '-i', '--icon', default='', metavar='ICON',
+        help="An icon name or a path: the picture, as notify-send sends it; with --image, the app icon")
     arg(parser, '-c', '--category', default=None, metavar='TYPE', help='The category hint, e.g. email.arrived')
     arg(parser, '-e', '--transient', action='store_true', help='Keep it out of the history')
     arg(parser, '-h', '--hint', action='append', default=[], metavar='TYPE:NAME:VALUE',
@@ -432,6 +439,8 @@ def build_hints(args):
         hints['x-dunst-stack-tag'] = GLib.Variant('s', args.tag)
     if args.image:
         hints['image-path'] = GLib.Variant('s', image_uri(args.image))
+    elif args.icon:                               # notify-send 0.8: -i alone is the picture (app_icon_of)
+        hints['image-path'] = GLib.Variant('s', image_uri(icon_source(args.icon)))
     if args.progress is not None:
         hints['value'] = GLib.Variant('i', min(max(args.progress, 0), 100))
     for dest, (hint, how) in FLAG_HINTS.items():
@@ -575,7 +584,7 @@ def main(argv=None, out=None, err=None, prog='notifyd send', standalone=False):
         waiter = None
         if (args.wait or actions) and not args.no_wait:
             waiter = Waiter(connection, out, quit_on_action=bool(actions) and not args.dont_quit)
-        params = GLib.Variant('(susssasa{sv}i)', (args.app_name or 'notifyd-send', replace_id, icon_source(args.icon),
+        params = GLib.Variant('(susssasa{sv}i)', (args.app_name or 'notifyd-send', replace_id, app_icon_of(args),
                                                   unescape(args.summary), unescape(args.body), actions, hints,
                                                   args.expire_time))
         nid = call(connection, 'Notify', params, '(u)').unpack()[0]

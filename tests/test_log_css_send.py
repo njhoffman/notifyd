@@ -433,3 +433,17 @@ def test_wrap_flag_sends_the_line_or_auto(capsys):
         with pytest.raises(SystemExit):
             parse(*bad, 'x')
     assert 'line number' in capsys.readouterr().err
+
+
+def test_icon_alone_is_the_picture_as_notify_send_sends_it(tmp_path, monkeypatch):
+    from notifyd.send import app_icon_of, expand_multi
+    parse = lambda *argv: build_parser().parse_args(expand_multi(list(argv)))  # noqa: E731
+    alone = parse('-i', 'dialog-warning', 'x')
+    assert build_hints(alone)['image-path'].unpack() == 'dialog-warning' and app_icon_of(alone) == ''
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / 'pic.png').write_bytes(b'')
+    path = parse('-i', 'pic.png', 'x')                       # a file: its URI, as --image sends one
+    assert build_hints(path)['image-path'].unpack() == (tmp_path / 'pic.png').as_uri()
+    both = parse('-i', 'mail', '--image', 'dialog-warning', 'x')   # with --image, -i is the app icon
+    assert build_hints(both)['image-path'].unpack() == 'dialog-warning' and app_icon_of(both) == 'mail'
+    assert 'image-path' not in build_hints(parse('x')) and app_icon_of(parse('x')) == ''

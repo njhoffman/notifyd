@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.75.1] - 2026-12-30
+
+### Fixed
+
+- `notifyd-send -i ICON` sends the icon as the picture (the image-path hint, with no app icon), as
+  notify-send 0.8 does, so a script moved from notify-send to notifyd-send looks the same; before, it
+  was only the app icon, which notifyd draws small in the header (and not at all where a rule hides
+  `app-icon`). With `--image`, `-i` is still the app icon.
+
 ## [0.75.0] - 2026-12-30
 
 ### Added

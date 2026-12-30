@@ -49,7 +49,7 @@ Reviewed: 2026-12-30
 
 ## notifyd-send
 
-- [ ] **`notifyd-send -i` should also send the image-path hint, as notify-send 0.8 does.** (p3) [bug] (added 2026-12-30) A script moved from notify-send to notifyd-send loses its picture
+- [x] **`notifyd-send -i` should also send the image-path hint, as notify-send 0.8 does.** (p3) [bug] (added 2026-12-30) (done 2026-12-30 02:23) A script moved from notify-send to notifyd-send loses its picture
       notify-send 0.8.8 sends `-i ICON` as app_icon and as the image-path hint (powerd's dialog-warning
       shows as the card's picture that way). `notifyd-send -i` sets only app_icon (`send.py` --icon),
       which notifyd draws in the header, so a rule hiding app-icon leaves no icon at all. Send
