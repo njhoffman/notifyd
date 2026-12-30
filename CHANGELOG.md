@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.76.1] - 2026-12-30
+
+### Fixed
+
+- `notifyd ctl action --or-close` only invokes an action its sender calls `default`; it used to press a
+  card's only button too, which is Stop on a running task's card. Such a card is dismissed now (`ctl pop
+  --persistent` brings it back), or hidden when a click hides it (`click.left: hide`, `notifyd-send
+  --click-hide`), so its next update does not put it back on screen. Plain `ctl action` still takes a single action as the default.
+
 ## [0.76.0] - 2026-12-30
 
 ### Added

@@ -369,7 +369,8 @@ close-all | pause [--for DUR] | resume | toggle [--for DUR] | mode [NAME] [--for
 `action` without an id invokes the default action of the newest notification on screen that has one,
 or exactly one action of its sender's (notifyd's own buttons and Copy do not count), for a key binding
 (i3: `bindsym $mod+grave exec --no-startup-id notifyd ctl action --or-close`); it exits 1 when none has.
-With `--or-close` it then dismisses the newest one on screen that never expires instead. `pop --persistent`
+With `--or-close` only an action keyed `default` counts, never a lone button (it may be Stop), and when
+none has one the newest on screen that never expires is dismissed instead (hidden, when a click hides it). `pop --persistent`
 is the reverse (`bindsym $mod+Shift+grave exec --no-startup-id notifyd ctl pop --persistent`): the last
 one that never expires you dismissed or hid shows again, then the one before it.
 `action --pick` chooses among the actions of every open notification (or of one id) in fzf, and

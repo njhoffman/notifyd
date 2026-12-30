@@ -2540,3 +2540,18 @@ def test_a_persistent_ones_thumbnail_outlives_its_history_entry(make_manager, tm
     assert len(m.history) == 0 and thumb.exists() and m.active[nid].timeout == 0
     m.close(nid, DISMISSED)
     assert thumb.exists()
+
+
+def test_put_away_hides_what_a_click_hides(make_manager):
+    m, *_ = make_manager()
+    task = m.notify('Claude Code', summary='tests', timeout=0, actions=['stop', 'Stop'],
+                    hints={'x-notifyd-click-hide': True})
+    plain = m.notify('powerd', summary='disk', timeout=0)
+    assert m.put_away(plain) and plain not in m.active and m.history[-1]['closed'] == 'dismissed'
+    assert m.put_away(task) and m.hidden == [task]
+    m.notify('Claude Code', replaces_id=task, summary='tests 50%', timeout=0, actions=['stop', 'Stop'],
+             hints={'x-notifyd-click-hide': True})
+    assert m.displayed == []                                         # its update stays off the screen
+    m.history[-1]['closed_at'] -= 60
+    assert m.pop_persistent() == task and m.active[task].actions == [('stop', 'Stop')]
+    assert not m.put_away(999)

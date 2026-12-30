@@ -11,7 +11,7 @@ import socket
 from gi.repository import Gio, GLib
 
 from notifyd import __version__
-from notifyd.model import CLOSED, DISMISSED, EXPIRED
+from notifyd.model import CLOSED, EXPIRED
 
 BUS_NAME = 'org.freedesktop.Notifications'
 CONTROL_NAME = 'io.github.njhoffman.Notifyd'
@@ -380,7 +380,7 @@ class Server:
             if method == 'PopPersistent':
                 return GLib.Variant('(u)', (m.pop_persistent(),))
             if method == 'Dismiss':               # Close, but as the user does it
-                return GLib.Variant('(b)', (m.close(params.unpack()[0], DISMISSED, pending_too=True),))
+                return GLib.Variant('(b)', (m.put_away(params.unpack()[0]),))
             if method == 'Rules':
                 return GLib.Variant('(s)', (json.dumps(m.rule_listing(), ensure_ascii=False),))
             if method == 'Snooze':

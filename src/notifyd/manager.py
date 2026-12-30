@@ -724,6 +724,14 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
         if n.settings.get('run') and event in (n.settings.get('run-on') or ['receive']):
             self.runner(n.settings['run'], n, 'run', env={'NOTIFYD_EVENT': event, **env})
 
+    def put_away(self, nid):
+        """Take NID off the screen by a key as a left click would: hidden when a click hides it (its sender keeps
+        updating it, and would put a dismissed one back), else dismissed. False when it is not open."""
+        n = self.active.get(nid)
+        if n is not None and n.settings.get('click', {}).get('left') in ('hide', 'hide-app'):
+            return self.hide(nid)
+        return self.close(nid, DISMISSED, pending_too=True)
+
     def click(self, nid, button):
         """A click on NID with BUTTON (left, middle, right), as config.click says."""
         n = self.active.get(nid)

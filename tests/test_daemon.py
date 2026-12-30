@@ -1130,6 +1130,16 @@ def test_ctl_action_or_close_closes_the_newest_that_stays(bus, daemon):
     assert sorted(listed) == sorted([ids['old'], ids['brief']])
 
 
+def test_ctl_action_or_close_never_presses_a_lone_button(bus, daemon, tmp_path):
+    daemon('', '--renderer', 'none')
+    gdbus(bus, 'Notify', 'Claude Code', '0', '', 'tests running', '', "['stop', 'Stop']", '{}', '0')
+    run(bus, 'ctl', 'action', '--or-close')
+    assert run(bus, 'ctl', 'list', '--ids').stdout.strip() == ''
+    kinds = [e['event'] for e in events(tmp_path)]
+    assert 'action' not in kinds and kinds[-1] == 'dismissed'
+    assert run(bus, 'ctl', 'pop', '--persistent').returncode == 0
+
+
 def test_ctl_pop_persistent_reverses_action_or_close(bus, daemon):
     daemon('', '--renderer', 'none')
     assert run(bus, 'ctl', 'pop', '--persistent', '1', check=False).returncode == 2

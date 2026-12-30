@@ -271,15 +271,17 @@ def ctl(args):
             return pick_action(json.loads(control_call('List')), args.id, args.menu)
         if args.or_close and args.id is not None:
             usage_error('notifyd ctl action --or-close: only without an ID')
-        if args.id is None:                       # the newest on screen with a default (or single) action
-            if control_call('InvokeDefault', None, '(u)'):
-                pass
-            elif not args.or_close:
+        if args.or_close:                         # a real default action, never a lone button (it may be Stop)
+            entries = json.loads(control_call('List'))
+            nid = newest_shown(entries, lambda e: 'default' in (e.get('action_labels') or {}))
+            if nid is not None and control_call('Invoke', GLib.Variant('(us)', (nid, 'default')), '(b)'):
+                return 0
+            nid = newest_shown(entries, lambda e: e.get('timeout') == 0)
+            if nid is None or not control_call('Dismiss', GLib.Variant('(u)', (nid,)), '(b)'):
+                raise SystemExit('no notification on screen with a default action, nor one that stays')
+        elif args.id is None:                     # the newest on screen with a default (or single) action
+            if not control_call('InvokeDefault', None, '(u)'):
                 raise SystemExit('no notification on screen with a default action')
-            else:                                 # else close the newest that stays (timeout 0)
-                nid = newest_persistent(json.loads(control_call('List')))
-                if nid is None or not control_call('Dismiss', GLib.Variant('(u)', (nid,)), '(b)'):
-                    raise SystemExit('no notification on screen with a default action, nor one that stays')
         elif not control_call('Invoke', GLib.Variant('(us)', (args.id, args.key or '')), '(b)'):
             raise SystemExit(f'no notification {args.id} with that action')
     elif command == 'reply':
@@ -478,10 +480,10 @@ def inhibit(args):
     return 128 - code if code < 0 else code    # killed by a signal: 128 + its number, as shells say
 
 
-def newest_persistent(entries):
-    """The id of the newest notification on screen that never expires (timeout 0), or None."""
-    staying = [e for e in entries if e.get('state') == 'shown' and e.get('timeout') == 0]
-    return max(staying, key=lambda e: e.get('received') or 0)['id'] if staying else None
+def newest_shown(entries, wanted):
+    """The id of the newest notification on screen for which WANTED(entry) holds, or None."""
+    shown = [e for e in entries if e.get('state') == 'shown' and wanted(e)]
+    return max(shown, key=lambda e: e.get('received') or 0)['id'] if shown else None
 
 
 def action_choices(entries, nid=None):
@@ -1192,10 +1194,11 @@ def build_parser():
         usage_forms=['[ID [KEY]]', '--or-close', '[ID] --pick', "[ID] --menu=CMD"],
         details="""The KEY given, else the default action, else the first one. Without an ID, the default
         action of the newest notification on screen that has one, or exactly one action: bind it to a key
-        to answer the last popup. With --or-close, when none has, the newest on screen that never expires
-        is closed instead. Exits 1 when there is none, or nothing is chosen.""",
+        to answer the last popup. With --or-close only an action the sender calls default counts, never a
+        lone button (it may be Stop); when none has one, the newest on screen that never expires is
+        dismissed instead (hidden, when a click hides it). Exits 1 when there is none, or nothing is chosen.""",
         examples=[('notifyd ctl action', 'The default action of the newest popup'),
-                  ('notifyd ctl action --or-close', 'That, else close the newest popup that stays'),
+                  ('notifyd ctl action --or-close', 'The default action, else dismiss the newest popup that stays'),
                   ('notifyd ctl action 42 open', 'The action open of notification 42'),
                   ("notifyd ctl action --menu 'rofi -dmenu'", 'Pick among every open action in rofi')])
     arg(action, 'id', type=EXISTING_ID, nargs='?', metavar='ID', complete='ids',
@@ -1204,7 +1207,7 @@ def build_parser():
     arg(action, 'key', nargs='?', metavar='KEY', help='The action key',
         show_default='default, else the first action')
     picking = action.add_mutually_exclusive_group()
-    arg(picking, '--or-close', action='store_true', help='Without an ID and no action on screen, close the '
+    arg(picking, '--or-close', action='store_true', help='Without an ID and no default action on screen, dismiss the '
         'newest notification on screen that never expires')
     arg(picking, '--pick', action='store_true', help='Choose among the actions of the open notifications (or of ID) '
         'in fzf')
