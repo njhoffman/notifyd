@@ -1112,6 +1112,24 @@ def test_ctl_action_without_an_id(bus, daemon):
     assert run(bus, 'ctl', 'list', '--ids').stdout.strip() == ''          # invoked, so it closed
 
 
+def test_ctl_action_or_close_closes_the_newest_that_stays(bus, daemon):
+    daemon('', '--renderer', 'none')
+    result = run(bus, 'ctl', 'action', '--or-close', check=False)
+    assert result.returncode == 1 and 'nor one that stays' in result.stderr
+    assert run(bus, 'ctl', 'action', '--or-close', '1', check=False).returncode == 2
+    ids = {}
+    for summary, timeout in (('old', '0'), ('new', '0'), ('brief', '60000')):
+        reply = gdbus(bus, 'Notify', 'powerd', '0', '', summary, '', '[]', '{}', timeout).stdout
+        ids[summary] = re.search(r'uint32 (\d+)', reply).group(1)
+    assert run(bus, 'ctl', 'action', '--or-close').returncode == 0      # no action: the newest that stays
+    listed = [line.split('\t')[0] for line in run(bus, 'ctl', 'list', '--ids').stdout.split('\n') if line]
+    assert sorted(listed) == sorted([ids['old'], ids['brief']])
+    gdbus(bus, 'Notify', 'Claude Code', '0', '', 'waiting', '', "['default', 'Open']", '{}', '0')
+    assert run(bus, 'ctl', 'action', '--or-close').returncode == 0      # an action wins: invoked, not closed
+    listed = [line.split('\t')[0] for line in run(bus, 'ctl', 'list', '--ids').stdout.split('\n') if line]
+    assert sorted(listed) == sorted([ids['old'], ids['brief']])
+
+
 def test_a_save_through_a_missing_file_reloads_once_and_never_the_defaults(bus, daemon, tmp_path):
     config = tmp_path / 'notifyd.yaml'
     daemon('history: {size: 300}\n', '--renderer', 'none')

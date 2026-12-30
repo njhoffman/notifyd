@@ -1,4 +1,4 @@
-.TH NOTIFYD 1 "" "notifyd 0.73.0" "User Commands"
+.TH NOTIFYD 1 "" "notifyd 0.74.0" "User Commands"
 .SH NAME
 notifyd \- Desktop notification daemon for X11: rules, presets, a colorful log
 .SH SYNOPSIS
@@ -21,6 +21,7 @@ notifyd ctl pop [ID]
 notifyd ctl close ID
 notifyd ctl close [switches]
 notifyd ctl action [ID [KEY]]
+notifyd ctl action \-\-or\-close
 notifyd ctl action [ID] \-\-pick
 notifyd ctl action [ID] \-\-menu=CMD
 notifyd ctl reply ID TEXT
@@ -649,17 +650,21 @@ Invoke an action of a notification, or pick one.
 .PP
 .nf
 notifyd ctl action [ID [KEY]]
+notifyd ctl action \-\-or\-close
 notifyd ctl action [ID] \-\-pick
 notifyd ctl action [ID] \-\-menu=CMD
 .fi
 .PP
-The KEY given, else the default action, else the first one. Without an ID, the default action of the newest notification on screen that has one, or exactly one action: bind it to a key to answer the last popup. Exits 1 when there is none, or nothing is chosen.
+The KEY given, else the default action, else the first one. Without an ID, the default action of the newest notification on screen that has one, or exactly one action: bind it to a key to answer the last popup. With \-\-or\-close, when none has, the newest on screen that never expires is closed instead. Exits 1 when there is none, or nothing is chosen.
 .TP
 \fIID\fR
 The notification (default: the newest on screen with a default or single action)
 .TP
 \fIKEY\fR
 The action key (default: default, else the first action)
+.TP
+\fB\-\-or\-close\fR
+Without an ID and no action on screen, close the newest notification on screen that never expires
 .TP
 \fB\-\-pick\fR
 Choose among the actions of the open notifications (or of ID) in fzf
@@ -671,6 +676,9 @@ Examples:
 .TP
 \fBnotifyd ctl action\fR
 The default action of the newest popup
+.TP
+\fBnotifyd ctl action \-\-or\-close\fR
+That, else close the newest popup that stays
 .TP
 \fBnotifyd ctl action 42 open\fR
 The action open of notification 42
@@ -1791,8 +1799,8 @@ Close Claude Code's low ones
 \fBnotifyd ctl action\fR
 The default action of the newest popup
 .TP
-\fBnotifyd ctl action 42 open\fR
-The action open of notification 42
+\fBnotifyd ctl action \-\-or\-close\fR
+That, else close the newest popup that stays
 .TP
 \fBnotifyd ctl reply 42 'on my way'\fR
 Answer notification 42

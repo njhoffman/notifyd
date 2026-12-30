@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.74.0] - 2026-12-30
+
+### Added
+
+- `notifyd ctl action --or-close`: when no notification on screen has a default (or single) action,
+  close the newest one on screen that never expires (timeout 0) instead of failing. One key can then
+  answer the last popup or clear the last persistent one; it still exits 1 when there is neither.
+
 ## [0.73.1] - 2026-12-12
 
 ### Fixed
