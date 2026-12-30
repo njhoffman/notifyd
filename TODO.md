@@ -76,6 +76,11 @@ Reviewed: 2026-12-30
       `ParkedMixin.unhide` calls `_hold_or_place`, whose `why_held` only lets critical ones and `n.again`
       through a pause. Asked for by hand, it should show as `pop` does (not over the lock).
 
+- [ ] **`ctl action --or-close` ($mod+grave) presses Stop on a running task's card.** (p1) [bug] (added 2026-12-30) a card whose only action is destructive counts as having a default one
+      `Manager.default_target` (`manager.py`) takes a lone action as the default, and the claude-tasks cards
+      send just `stop`, so the key meant to open or dismiss ends the task. Fix: with `--or-close`, only an
+      action keyed `default` counts and any other card that stays is dismissed; or claude-tasks marks it.
+
 ## Completed
 
 ### 1. Decisions (completed 2026-11-10)
