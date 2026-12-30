@@ -66,7 +66,7 @@ Reviewed: 2026-12-30
 
 ## Importers
 
-- [~] **`notifyd import dunst` writes configs that `notifyd check` rejects, and crashes on non-UTF-8 files.** (p3) [bug] (added 2026-12-30) Values are copied without checking; a bad file ends in a traceback
+- [x] **`notifyd import dunst` writes configs that `notifyd check` rejects, and crashes on non-UTF-8 files.** (p3) [bug] (added 2026-12-30) (done 2026-12-30 02:14) Values are copied without checking; a bad file ends in a traceback
       `timeout = abc` under `[urgency_low]` imports with exit 0; `notifyd check` then fails ("expected a
       duration"): `_dunst_duration` (`importer.py:294-300`) returns non-numeric values unchanged. A
       non-UTF-8 deadd.yml or dunstrc raises UnicodeDecodeError: `import_command`'s `read()` catches

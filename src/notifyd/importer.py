@@ -291,13 +291,32 @@ def _bool(value):
     return str(value).lower() in ('yes', 'true', '1', 'on')
 
 
-def _dunst_duration(value):
-    """dunst durations: plain numbers are seconds; '10s', '500ms', '2m' as written."""
+def _dunst_duration(value, where=None, report=None):
+    """dunst durations: plain numbers are seconds; '10s', '500ms', '2m' as written. None, with a note in
+    REPORT about WHERE, for one notifyd would not read."""
     value = str(value).strip()
     if re.fullmatch(r'\d+(\.\d+)?', value):
         number = float(value)
         return format_duration(int(number * 1000))
+    try:
+        parse_duration(value, where or 'duration')
+    except ConfigError:
+        if report is not None:
+            report.append(f'{where} {value!r}: not a duration (ignored)')
+        return None
     return value
+
+
+def _dunst_count(value, where, report):
+    """A whole number from 0, or None with a note in REPORT."""
+    try:
+        number = int(str(value).strip())
+    except ValueError:
+        number = -1
+    if number < 0:
+        report.append(f'{where} {value!r}: not a whole number (ignored)')
+        return None
+    return number
 
 
 def _glob(value):
@@ -363,11 +382,15 @@ def import_dunst(text):
     if 'notification_limit' in g:
         out['max-visible'] = int(g['notification_limit'])
     if 'history_length' in g:
-        out['history'] = {'size': int(g['history_length'])}
+        size = _dunst_count(g['history_length'], 'global.history_length', report)
+        if size is not None:
+            out['history'] = {'size': size}
     if 'stack_duplicates' in g:
         out['stack-duplicates'] = _bool(g['stack_duplicates'])
-    if 'idle_threshold' in g and _dunst_duration(g['idle_threshold']) != 'never':
-        out['idle-threshold'] = _dunst_duration(g['idle_threshold'])
+    if 'idle_threshold' in g:
+        idle = _dunst_duration(g['idle_threshold'], 'global.idle_threshold', report)
+        if idle not in (None, 'never'):
+            out['idle-threshold'] = idle
     click = {button: DUNST_CLICK.get(g[f'mouse_{button}_click'].split(',')[0].strip())
              for button in ('left', 'middle', 'right') if f'mouse_{button}_click' in g}
     if click:
@@ -408,7 +431,9 @@ def import_dunst(text):
         if part:
             style[urgency] = part
         if 'timeout' in section:
-            timeouts[urgency] = _dunst_duration(section['timeout'])
+            timeout = _dunst_duration(section['timeout'], f'urgency_{urgency}.timeout', report)
+            if timeout is not None:
+                timeouts[urgency] = timeout
         for key in section:
             if key not in ('background', 'foreground', 'frame_color', 'timeout', 'highlight', 'icon',
                            'default_icon'):
@@ -445,7 +470,9 @@ def import_dunst(text):
                 else:
                     match[DUNST_MATCH[key]] = f'/{value}/' if regex else _glob(value)
             elif key == 'timeout':
-                rule['timeout'] = _dunst_duration(value)
+                timeout = _dunst_duration(value, f'[{name}] timeout', report)
+                if timeout is not None:
+                    rule['timeout'] = timeout
             elif key == 'urgency':
                 rule['urgency'] = value.lower()
             elif key == 'skip_display':

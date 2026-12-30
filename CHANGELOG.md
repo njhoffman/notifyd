@@ -30,6 +30,10 @@ All notable changes to this project are documented here. The format follows
 - The center's search (`/`) looks in the text as it reads, as `notifyd ctl history --grep` does: markup
   tags no longer match (`b` or `span` used to find every card with markup), `fish & chips` finds a body
   sent as `fish &amp; chips`, and Clear during a search only takes the cards you see.
+- `notifyd import dunst` leaves out a duration or count it cannot read (`timeout = abc`,
+  `history_length = lots`) with a note, instead of writing a config `notifyd check` rejects or
+  crashing; the result is loaded before it is printed or written, and one that does not load is
+  refused. An imported file that is not UTF-8 is reported as such instead of ending in a traceback.
 
 ## [0.74.0] - 2026-12-30
 

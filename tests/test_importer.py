@@ -3,7 +3,7 @@ from pathlib import Path
 import yaml
 
 from notifyd.config import load_config
-from notifyd.importer import dump_config, import_deadd, parse_css
+from notifyd.importer import dump_config, import_deadd, import_dunst, parse_css
 
 FIXTURES = Path(__file__).parent / 'fixtures'
 
@@ -257,3 +257,51 @@ def test_import_writes_a_file_refuses_to_overwrite_and_force_replaces(tmp_path, 
     monkeypatch.setenv('XDG_CONFIG_HOME', str(tmp_path / 'xdg'))
     assert main(['import', 'dunst', '--rc', rc, '-o', 'config']) == 0
     assert (tmp_path / 'xdg' / 'notifyd' / 'config.yaml').read_text() == written
+
+
+def test_import_dunst_drops_values_notifyd_would_not_read_and_the_result_loads(tmp_path, capsys):
+    from notifyd.cli import main
+    rc = tmp_path / 'dunstrc'
+    rc.write_text('[global]\nhistory_length = lots\nidle_threshold = soon\n'
+                  '[urgency_low]\ntimeout = abc\n[urgency_normal]\ntimeout = 5\n'
+                  '[spam]\nappname = spam\ntimeout = later\n')
+    config, report = import_dunst(rc.read_text())
+    assert 'history' not in config and 'idle-threshold' not in config
+    assert "urgency_low.timeout 'abc': not a duration (ignored)" in report
+    assert "[spam] timeout 'later': not a duration (ignored)" in report
+    assert "global.history_length 'lots': not a whole number (ignored)" in report
+    out = tmp_path / 'out.yaml'
+    assert main(['import', 'dunst', '--rc', str(rc), '-o', str(out)]) == 0
+    assert load_config(out).settings                                   # notifyd check would pass it
+    assert 'not a duration' in capsys.readouterr().err
+
+
+def test_import_refuses_files_that_are_not_utf8(tmp_path):
+    import pytest
+
+    from notifyd.cli import main
+    rc = tmp_path / 'dunstrc'
+    rc.write_bytes(b'[global]\nfont = Caf\xe9\n')
+    with pytest.raises(SystemExit) as dunst:
+        main(['import', 'dunst', '--rc', str(rc)])
+    assert str(dunst.value) == f'notifyd import: {rc}: not UTF-8 text'
+    yml, css = tmp_path / 'deadd.yml', tmp_path / 'deadd.css'
+    yml.write_text('notification: {}\n')
+    css.write_bytes(b'.title { color: \xff; }\n')
+    with pytest.raises(SystemExit) as deadd:
+        main(['import', 'deadd', '--yml', str(yml), '--css', str(css)])
+    assert str(deadd.value) == f'notifyd import: {css}: not UTF-8 text'
+
+
+def test_import_refuses_a_result_that_does_not_load(tmp_path, monkeypatch):
+    import pytest
+
+    import notifyd.importer
+    from notifyd.cli import main
+    monkeypatch.setattr(notifyd.importer, 'import_dunst', lambda _text: ({'timeout': 'whenever'}, []))
+    rc, out = tmp_path / 'dunstrc', tmp_path / 'out.yaml'
+    rc.write_text('[global]\n')
+    with pytest.raises(SystemExit) as refused:
+        main(['import', 'dunst', '--rc', str(rc), '-o', str(out)])
+    assert 'does not load' in str(refused.value) and 'nothing written' in str(refused.value)
+    assert not out.exists()

@@ -771,7 +771,7 @@ def icons_command(args):
 # -- import, check, rules -----------------------------------------------------------
 
 def import_command(args):
-    from notifyd.config import ConfigError, default_path
+    from notifyd.config import ConfigError, default_path, load_config
     from notifyd.importer import dump_config, import_deadd, import_dunst
     home = Path(os.environ.get('XDG_CONFIG_HOME') or Path.home() / '.config')
 
@@ -780,13 +780,15 @@ def import_command(args):
             return path.read_text()
         except OSError as exc:
             raise SystemExit(f'notifyd import: {path}: {exc.strerror}') from exc
+        except UnicodeDecodeError as exc:
+            raise SystemExit(f'notifyd import: {path}: not UTF-8 text') from exc
     if args.source == 'deadd':
         yml = Path(args.yml) if args.yml else home / 'deadd' / 'deadd.yml'
         css = Path(args.css) if args.css else yml.with_suffix('.css')
         if args.css and not css.is_file():         # one asked for by name must be there (the default may not)
             usage_error(f'notifyd import: {css}: no such file')
         try:
-            config, report = import_deadd(read(yml), css.read_text() if css.is_file() else None)
+            config, report = import_deadd(read(yml), read(css) if css.is_file() else None)
         except ConfigError as exc:
             raise SystemExit(f'notifyd import: {yml}: {exc}') from exc
         text = dump_config(config, 'deadd-notification-center')
@@ -795,6 +797,10 @@ def import_command(args):
         text = dump_config(config, 'dunst')
     for line in report:
         print(f'note: {line}', file=sys.stderr)
+    try:                                          # what it writes must load: notifyd check would say the same
+        load_config(text=text)
+    except ConfigError as exc:
+        raise SystemExit(f'notifyd import: the imported config does not load ({exc}); nothing written') from exc
     if not args.output:
         sys.stdout.write(text)
         return 0
