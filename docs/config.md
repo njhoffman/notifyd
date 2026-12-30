@@ -140,6 +140,11 @@ A rule's `filter` command can rewrite a notification before it shows. It gets th
 leaves it as it is, and a failure, a timeout or output that is not an object shows it unchanged with a
 warning. The rules are not matched again on what it prints, and `run` sees the filtered notification.
 
+At most 32 rule commands (`run`) and filters run at once, so a flood cannot use up the machine's
+processes: past that a `run` is skipped (one warning for the run of them) and a filter counts as
+failed, until one ends. Buttons and `click` commands are always run. A notification that `rate-limit`
+folds into its app's flood card does not run `receive` again: the card ran it.
+
 ```yaml
 rules:
   - match: { app: Signal }

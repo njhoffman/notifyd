@@ -2468,3 +2468,12 @@ def test_rate_limit_keeps_only_the_last_count_arrival_times(make_manager):
         m.notify('chat', summary=f'm{i}')
         scheduler.advance(10)
     assert len(m.arrivals['chat'][0]) == 3
+
+
+def test_one_folded_into_a_flood_card_does_not_run_the_receive_hook(make_manager):
+    m, *_ = make_manager("rate-limit: {count: 2, per: 10s}\nstack-duplicates: false\n"
+                                    "rules: [{match: {app: spam}, run: 'echo got'}]\nmax-visible: 20\n")
+    for i in range(6):
+        m.notify('spam', summary=f'm{i}')
+    # two new cards, then the flood card (it runs the hook), the rest fold into it without
+    assert len(m.ran) == 3

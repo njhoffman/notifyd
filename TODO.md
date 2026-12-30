@@ -20,7 +20,7 @@ Reviewed: 2026-12-30
       list). `_flood_target` (`manager.py:360`) keeps every arrival within `per`. Fix: debounce
       `_save_state` like `_open_changed` (flush in `shutdown()`), keep only the last `count` arrival
       times, make `hidden` and `snoozed` sets; a timing test for 2000 arrivals while paused.
-- [~] **Rule commands and filters can start any number of processes at once.** (p3) [perf] (added 2026-12-30) A flood matching a rule with `run:` or `filter:` starts one `sh` and up to two threads per notification
+- [x] **Rule commands and filters can start any number of processes at once.** (p3) [perf] (added 2026-12-30) (done 2026-12-30 02:03) A flood matching a rule with `run:` or `filter:` starts one `sh` and up to two threads per notification
       `_admit` (`manager.py:209`) runs the receive hook for every arrival, even ones rate-limit folds into
       the flood card; `effects.Runner` and `Filter` start threads per command with no cap. Fix: skip the
       receive hook for `n.flood` notifications (or once per flood card) and cap concurrent commands

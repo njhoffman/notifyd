@@ -207,7 +207,8 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
             error = markup_error(text, n.settings.get('markup', 'full'))
             if error:
                 self.log.warn(f'#{n.id} {part} is not valid markup, shown as typed: {error}')
-        self._hook(n, 'receive')
+        if not (n.flood and target):              # one folded into its app's flood card: that card ran it
+            self._hook(n, 'receive')
         if n.settings.get('skip'):
             if target:
                 self.close(target, CLOSED, quiet=True)

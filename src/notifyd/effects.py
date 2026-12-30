@@ -32,21 +32,59 @@ def notification_env(n):
 
 
 STDERR_KEPT = 4096   # bytes of what a command wrote to stderr kept for the log line when it fails
+MAX_RUNNING = 32     # rule commands and filters at once: a flood must not run out of pids or threads
+
+
+class Running:
+    """How many rule commands and filters run now, across threads: take() a place (False when all
+    MAX_RUNNING are taken), give() it back when the command ends."""
+
+    def __init__(self, limit=MAX_RUNNING):
+        self.limit, self.count, self.lock = limit, 0, threading.Lock()
+        self.refused = False                     # one warning per run of refusals, not one per command
+
+    def take(self):
+        with self.lock:
+            if self.count >= self.limit:
+                first, self.refused = not self.refused, True
+                return False if not first else None
+            self.count += 1
+            self.refused = False
+            return True
+
+    def give(self):
+        with self.lock:
+            self.count = max(self.count - 1, 0)
+
+
+RUNNING = Running()
 
 
 class Runner:
     """Runs shell commands without waiting: the notification as NOTIFYD_* variables and as JSON on stdin."""
 
-    def __init__(self, log=None):
+    def __init__(self, log=None, running=None):
         self.log = log
+        self.running = running or RUNNING
 
     def __call__(self, command, n, what='run', env=None):
+        # a rule's command is capped; a button or a click is the user's own and always runs
+        capped = what == 'run'
+        if capped:
+            taken = self.running.take()
+            if not taken:
+                if taken is None and self.log:
+                    self.log.warn(f'{what} {command!r}: {self.running.limit} rule commands and filters are '
+                                  'running already, so it and the next ones are skipped until one ends')
+                return None
         env = {**os.environ, **notification_env(n), **(env or {})}
         data = (json.dumps(n.summary_dict(), ensure_ascii=False) + '\n').encode()
         try:
             proc = subprocess.Popen(['sh', '-c', command], env=env, stdin=subprocess.PIPE,
                                     stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, start_new_session=True)
         except OSError as exc:
+            if capped:
+                self.running.give()
             if self.log:
                 self.log.warn(f'{what} {command!r}: {exc.strerror}')
             return None
@@ -68,6 +106,8 @@ class Runner:
             except OSError:                      # it does not read its stdin
                 pass
             proc.wait()
+            if capped:
+                self.running.give()
             reader.join(timeout=1)               # what it left running may hold the pipe: not waited for
             if proc.returncode and self.log:
                 tail = bytes(errors).decode(errors='replace').strip().splitlines()[-1:]
@@ -89,20 +129,33 @@ class Filter:
     JSON on stdin. DONE(result, error) is called on the main loop with the JSON object it printed ({}
     for no output), or None and why it gave nothing usable (it failed, timed out, printed no object)."""
 
+    def __init__(self, running=None):
+        self.running = running or RUNNING
+
     def __call__(self, command, n, timeout_ms, done):
         env = {**os.environ, **notification_env(n), 'NOTIFYD_EVENT': 'filter'}
         data = (json.dumps(n.summary_dict(), ensure_ascii=False) + '\n').encode()
 
         def answer(result, error):
             GLib.idle_add(lambda: done(result, error) and False)
+        if not self.running.take():              # shown as sent, as when a filter fails
+            answer(None, f'not run: {self.running.limit} rule commands and filters are running already')
+            return
         try:
             proc = subprocess.Popen(['sh', '-c', command], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                     stderr=subprocess.PIPE, start_new_session=True)
         except OSError as exc:
+            self.running.give()
             answer(None, exc.strerror)
             return
 
         def work():
+            try:
+                filtered()
+            finally:
+                self.running.give()
+
+        def filtered():
             try:
                 out, err = proc.communicate(data, timeout=max(timeout_ms, 1) / 1000)
             except subprocess.TimeoutExpired:

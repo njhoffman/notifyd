@@ -9,7 +9,7 @@ import time
 import pytest
 
 from conftest import xvfb
-from notifyd.effects import Runner, SoundPlayer, XIdle, notification_env, sound_for
+from notifyd.effects import Runner, Running, SoundPlayer, XIdle, notification_env, sound_for
 from notifyd.log import EventLog
 from notifyd.model import Notification
 
@@ -208,12 +208,12 @@ def test_runner_leaves_a_command_running_and_logs_the_end_of_its_stderr(monkeypa
     assert 'exited 4' in stream.getvalue()
 
 
-def run_filter(command, timeout_ms=2000):
+def run_filter(command, timeout_ms=2000, running=None):
     from gi.repository import GLib
 
     from notifyd.effects import Filter
     answers = []
-    Filter()(command, sample(), timeout_ms, lambda result, error: answers.append((result, error)))
+    Filter(running)(command, sample(), timeout_ms, lambda result, error: answers.append((result, error)))
     end = time.monotonic() + 5
     context = GLib.MainContext.default()
     while not answers and time.monotonic() < end:
@@ -251,3 +251,31 @@ def test_sound_hints_are_never_player_options():
     assert player.command('--server=x/y') == ['paplay', './--server=x/y']
     assert player.command('--device=x') is None
     assert player.command('message-new-instant') == ['canberra-gtk-play', '-i', 'message-new-instant']
+
+
+def test_rule_commands_past_the_cap_are_skipped_with_one_warning_and_buttons_still_run():
+    stream, running = io.StringIO(), Running(limit=2)
+    run = Runner(EventLog(stream=stream, color='never'), running)
+    slow = [run('sleep 30', sample()) for _ in range(2)]
+    assert running.count == 2
+    assert run('true', sample()) is None and run('true', sample()) is None     # full: skipped
+    assert stream.getvalue().count('are running already') == 1                 # warned once for the run
+    button = run('true', sample(), 'button')                                   # the user's own: never capped
+    assert button is not None and button.wait(5) == 0
+    for proc in slow:
+        os.killpg(proc.pid, 9)
+    end = time.monotonic() + 5
+    while running.count and time.monotonic() < end:
+        time.sleep(0.02)
+    assert running.count == 0                                                  # each gave its place back
+    again = run('true', sample())
+    assert again is not None and again.wait(5) == 0
+
+
+def test_a_filter_past_the_cap_answers_as_a_failed_one():
+    running = Running(limit=0)
+    result, error = run_filter('echo "{}"', running=running)
+    assert result is None and error.startswith('not run: 0 rule commands and filters')
+    running = Running(limit=1)
+    assert run_filter('echo \'{"summary": "x"}\'', running=running) == ({'summary': 'x'}, None)
+    assert running.count == 0
