@@ -278,3 +278,14 @@ rules:
 """)
     n = resolve(config, Notification(app='script', summary='Backup: done', body='x'))
     assert (n.summary, n.body) == ('done', 'Backup, x')
+
+
+def test_group_is_a_template():
+    config = load_config(text="""
+rules:
+- match: {app: Chromium, body: '/^<a href="[^"]*">(?P<site>[^<]+)</'}
+  group: '{site}'
+""")
+    n = resolve(config, Notification(app='Chromium', body='<a href="https://x.org/">x.org</a> hi'))
+    assert n.group == 'x.org' and n.app == 'Chromium' and n.summary_dict()['group'] == 'x.org'
+    assert 'group' not in resolve(config, Notification(app='Chromium', body='hi')).summary_dict()

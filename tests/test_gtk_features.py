@@ -1190,3 +1190,20 @@ def test_how_times_are_written(display):
         center.tick()                                          # they go on while it is open
         assert times(center.window) == [plain, '1 min ago', '6 min ago']
     """)
+
+
+def test_the_center_groups_by_a_rules_group(display):
+    run_gtk(display, """
+        manager, renderer = setup('position: {follow: none}\\ncenter: {keyboard: false, mpris: false, group: true}\\n'
+                                  "rules: [{match: {app: web}, group: '{summary}'}]")
+        for app, summary in (('web', 'x.org'), ('web', 'y.org'), ('mail', 'Ann'), ('web', 'x.org')):
+            manager.close(manager.notify(app, summary=summary, body='b'))
+        center = renderer.center
+        center.show()
+        heads = [w for w in widgets(center.window) if 'center-group' in w.get_style_context().list_classes()]
+        assert [widgets(h, Gtk.Label)[0].get_text()[2:] for h in heads] == ['x.org', 'mail', 'y.org']
+        assert [widgets(h, Gtk.Label)[1].get_text() for h in heads] == ['2', '1', '1']
+        clear = [b for b in widgets(heads[0], Gtk.Button)][0]
+        clear.clicked()                                        # its x forgets that site only
+        assert [e['summary'] for e in manager.history] == ['y.org', 'Ann']
+    """)

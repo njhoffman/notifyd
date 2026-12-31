@@ -2694,3 +2694,11 @@ def test_what_was_missed_since_the_last_opening_is_unread(make_manager, tmp_path
     assert unread() == []
     m, *_ = make_manager(state_path=state)
     assert m.seen_at == 1060
+
+
+def test_a_popped_one_keeps_its_group(make_manager):
+    m, *_ = make_manager("rules: [{match: {app: web}, group: '{summary}'}]")
+    m.close(m.notify('web', summary='x.org'))
+    assert m.history[-1]['group'] == 'x.org'
+    nid = m.pop()
+    assert m.active[nid].group == 'x.org'

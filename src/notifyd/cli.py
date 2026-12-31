@@ -990,7 +990,8 @@ def rules_command(args):
     if off:
         print(f'off: {", ".join(off)}')
     print(f'timeout: {format_duration(n.timeout)}')
-    print(printable(f'app: {n.app}  summary: {n.summary}  urgency: {n.urgency_name}'))
+    print(printable(f'app: {n.app}  summary: {n.summary}  urgency: {n.urgency_name}'
+                    + (f'  group: {n.group}' if n.group else '')))
     shown = {k: n.settings[k] for k in ('preset', 'width', 'icon', 'image', 'hide', 'class', 'skip', 'markup', 'style')
              if n.settings.get(k) not in (None, [], {})}
     base = config.base()                         # and whatever else the rules or hints set

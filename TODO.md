@@ -81,7 +81,7 @@ Reviewed: 2026-12-31
 - [~] **A seek bar and a choice of player in the now-playing row.** (p3) [feature] (added 2026-12-31) `mpris.pick` shows one player, the first by name of those playing
       swaync #752, #744, #459. Next/previous player when several have a title, the last one that changed
       first; position from `Position` when the center opens, then the clock, `SetPosition` on a drag.
-- [~] **Group the center by something other than the app.** (p3) [feature] (added 2026-12-31) all of a browser's sites land in one group
+- [x] **Group the center by something other than the app.** (p3) [feature] (added 2026-12-31) (done 2026-12-31 16:32) all of a browser's sites land in one group
       swaync #392. `center.group-by: [app, category]`, or a rule key `group: '{site}'` (a template, as the
       rewrites are) that the By app view uses in place of the app.
 - [x] **A setting for how times are written.** (p3) [feature] (added 2026-12-31) (done 2026-12-31 16:30) `%H:%M` is fixed in popups and in the center

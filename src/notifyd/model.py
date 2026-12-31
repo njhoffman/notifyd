@@ -49,6 +49,7 @@ class Notification:
     mode: str = 'normal'                             # the daemon's mode when it arrived
     duplicates: int = 1                              # how many identical (or grouped) ones this stands for
     grouped: bool = False                            # replaced another of its group (group-by)
+    group: str = ''                                  # what the center groups it by instead of its app (a rule's group)
     flood: bool = False                              # came past its app's rate-limit: the card that counts them
     commands: dict = field(default_factory=dict)     # action key -> command, for buttons added by rules
     received: float = field(default_factory=time.time)
@@ -164,6 +165,7 @@ class Notification:
             'received': self.received,
             'mode': self.mode,
             'duplicates': self.duplicates,
+            **({'group': self.group} if self.group else {}),
             **({'expired_at': self.expired_at} if self.expired_at else {}),
             **({'sender': dict(self.sender)} if self.sender else {}),
             **({'app_icon': self.app_icon} if self.app_icon else {}),

@@ -26,7 +26,7 @@ def valid_entry(entry):
     def texts(values):
         return all(isinstance(value, str) for value in values)
     return (isinstance(entry, dict) and isinstance(entry.get('id'), int) and not isinstance(entry['id'], bool)
-            and all(isinstance(entry.get(key, ''), str) for key in ('app', 'summary', 'body', 'app_icon'))
+            and all(isinstance(entry.get(key, ''), str) for key in ('app', 'summary', 'body', 'app_icon', 'group'))
             and entry.get('urgency', 'normal') in URGENCIES
             and all(number(entry[key]) for key in ('received', 'closed_at', 'duplicates', 'timeout')
                     if entry.get(key) is not None)

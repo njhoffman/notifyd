@@ -566,15 +566,15 @@ class Center:
         scroll.get_vadjustment().set_value(value)
 
     def grouped_history(self, rows, entries, limit, style):
-        """center.group: history in one group per app, newest app first; a group shows its newest card
-        until its header is clicked, and its × forgets the whole group. Cards come from the first LIMIT of
-        ENTRIES; a group's count and its × cover all of it."""
+        """center.group: history in one group per app (or what a rule's `group` says), newest first; a group
+        shows its newest card until its header is clicked, and its × forgets the whole group. Cards come from
+        the first LIMIT of ENTRIES; a group's count and its × cover all of it."""
         groups = {}
         for entry in entries:                          # newest first already
-            groups.setdefault(entry.get('app') or '', []).append(entry)
+            groups.setdefault(entry.get('group') or entry.get('app') or '', []).append(entry)
         loaded = {}
         for entry in entries[:limit]:
-            loaded.setdefault(entry.get('app') or '', []).append(entry)
+            loaded.setdefault(entry.get('group') or entry.get('app') or '', []).append(entry)
         for app, members in loaded.items():
             rows.pack_start(self.group_header(app, groups[app]), False, False, 0)
             shown = members if app in self.expanded_groups else members[:1]

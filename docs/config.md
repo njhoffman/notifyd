@@ -112,7 +112,15 @@ fullscreen as it arrived) and `hint: {name: value}`. A value is an exact string,
 
 Rewrites: `summary`, `body`, `app` are templates with `{summary}`, `{body}`, `{app}`, `{category}`,
 `{urgency}` and the regex's named groups; `urgency` sets the urgency; `stack-tag` makes notifications
-replace each other. `notifyd rules --app MPD --summary x` shows what a notification would get
+replace each other; `group` is a template for what the center's By app view groups it by in place of the
+app, such as each site of a browser:
+
+```yaml
+  - match: { app: Chromium, body: '/^<a href="[^"]*">(?P<site>[^<]+)</' }
+    group: '{site}'
+```
+
+`notifyd rules --app MPD --summary x` shows what a notification would get
 (`--id ID`: one that came, open or in the history; also `--mode`, `--process`, `--category`, ...), with the
 running daemon's mode and `ctl rule` switches unless `-c` names a config.
 

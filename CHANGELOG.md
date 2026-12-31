@@ -14,6 +14,8 @@ All notable changes to this project are documented here. The format follows
   `center-unread`) until the next opening.
 - `time-format`: how times are written (strftime, such as `'%I:%M %p'`), and `center.time-format`, which can
   also be `relative` (`5 min ago`).
+- A rule's `group: '{template}'` says what the center's By app view groups a notification by, so the sites of a
+  browser can be groups of their own.
 
 ## [0.76.3] - 2026-12-31
 

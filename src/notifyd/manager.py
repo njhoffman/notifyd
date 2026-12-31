@@ -967,6 +967,7 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
         n.id = entry.get('id', 0)
         n.received = entry.get('received', n.received)
         n.duplicates = entry.get('duplicates', 1)
+        n.group = entry.get('group', '')
         try:
             resolve(self.config, n, {'run': None, 'sound': False}, self.rule_on, rewrite=False)
         except Exception as exc:   # an entry the rules cannot take is still drawn, plainly
@@ -995,6 +996,8 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
                           entry.get('body', ''), [], hints, timeout=0 if stays else -1,
                           extra={'run': None, 'filter': None, 'sound': False, 'rate-limit': None, 'skip': False},
                           sender=entry.get('sender'), again=True)
+        if new in self.active:
+            self.active[new].group = entry.get('group', '')
         if stays and self.history.remove(entry=entry):
             self._prune_thumbnails()
             self._save_state()                    # next_id: the history no longer tells it

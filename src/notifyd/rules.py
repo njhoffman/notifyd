@@ -54,7 +54,7 @@ COLOR_HINTS = {'fgcolor': ('foreground',), 'bgcolor': ('background',), 'frcolor'
 # urgencies; the header's app name and time stay quieter than the text by opacity
 FG_PARTS = {'title': {}, 'title-end': {}, 'body': {}, 'count': {}, 'appname': {'opacity': 0.75},
             'time': {'opacity': 0.75}}
-REWRITE_KEYS = {'summary', 'body', 'app', 'urgency', 'stack-tag'}
+REWRITE_KEYS = {'summary', 'body', 'app', 'urgency', 'stack-tag', 'group'}
 SETTING_KEYS = TOP_LEVEL - {'rules', 'log', 'max-visible', 'center', 'lock',
                             'indicate-waiting', 'schedule', 'snooze-default'}
 
@@ -200,6 +200,8 @@ def _apply_rewrite(n, rewrite, captures):
     for key, template in rewrite.items():
         if key == 'urgency':
             n.hints['urgency'] = URGENCY_NAMES.index(template)
+        elif key == 'group':
+            n.group = str(template).format_map(fields).strip()
         elif key == 'stack-tag':
             n.hints['x-dunst-stack-tag'] = str(template).format_map(fields)
         else:
