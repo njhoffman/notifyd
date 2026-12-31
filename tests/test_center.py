@@ -215,17 +215,21 @@ d = sys.argv[3]
 open(d + '/level', 'w').write('30')
 manager.config.settings['center'].update(volume=False, brightness=False, sliders=[
     {'label': 'Monitor', 'get': f'cat {d}/level', 'max': 50,
-     'set': f'echo $NOTIFYD_VALUE >> {d}/sets; sleep 0.6; echo $NOTIFYD_VALUE > {d}/level'},
+     'set': f'echo $NOTIFYD_VALUE >> {d}/sets; until [ -e {d}/go ]; do sleep 0.05; done; '
+            f'echo $NOTIFYD_VALUE > {d}/level'},
     {'label': 'Broken', 'get': 'exit 1', 'set': 'true'}])
 center.toggle('show')
 scales = lambda: widgets(center.window, Gtk.Scale)
 assert wait_for(lambda: len(scales()) == 1), 'the row appears when its command answers; a failing one has none'
 scale, = scales()
 assert scale.get_value() == 30 and scale.get_adjustment().get_upper() == 50
-for value in (35, 40, 45, 48):                                 # the set command is slow: only the last one waits
-    scale.set_value(value)
-    spin(70)
 slider = center.sliders[0]
+scale.set_value(35)
+assert wait_for(lambda: slider.setting)
+for value in (40, 45, 48):                                     # the set command is slow: only the last one waits
+    scale.set_value(value)
+    assert wait_for(lambda: slider.wanted == value)
+open(d + '/go', 'w').close()
 assert wait_for(lambda: not slider.setting)
 assert open(d + '/sets').read().split() == ['35', '48']
 assert scale.get_value() == 48
