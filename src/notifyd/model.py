@@ -54,6 +54,7 @@ class Notification:
     commands: dict = field(default_factory=dict)     # action key -> command, for buttons added by rules
     received: float = field(default_factory=time.time)
     sender: dict = field(default_factory=dict)       # {pid, process, parent, desktop_entry}: who sent it
+    bus_name: str = ''                               # its sender's connection, for its reply; in no JSON or file
     fullscreen: bool = False                         # a fullscreen window had the focus when it arrived
     filtered: bool = False                           # its filter command answered with changes
     again: bool = False                              # one from the history, shown again when asked to

@@ -27,6 +27,8 @@ All notable changes to this project are documented here. The format follows
 - A notification that a filter gives another's stack tag, group or text replaces it; both stayed on screen.
 - A notification that replaces one by id and has the stack tag of another closes that other; both stayed open, and
   later updates by the tag went to either.
+- The text of an inline reply goes to the program that sent the notification only, no longer to everything on the
+  session bus (unless that program has left it).
 
 ## [0.77.0] - 2026-12-31
 

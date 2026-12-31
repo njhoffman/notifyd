@@ -155,7 +155,7 @@ Reviewed: 2026-12-31
       Checked in `_replace_target`: `replaces_id` wins and the tag is not looked at again, so later updates by tag
       go to whichever is first. mako crashed on this combination (#653). Fix: `replaces_id` still wins, and
       another open one of the same app and tag is closed (reason 3).
-- [~] **An inline reply's text goes to every program on the session bus.** (p3) [bug] (added 2026-12-31) `NotificationReplied` is broadcast
+- [x] **An inline reply's text goes to every program on the session bus.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 16:53) `NotificationReplied` is broadcast
       `Server.emit_reply` emits with no destination. Send it to the bus name that sent the notification (keep
       the sender's unique name in `n.sender`), and broadcast only when that name is gone. `ActionInvoked` has
       to stay a broadcast: `notifyd-send --listen` waits in another process.

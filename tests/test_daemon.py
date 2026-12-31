@@ -1076,10 +1076,45 @@ def test_ctl_timed_pause_mode_close_by_fields_and_missed(bus, daemon):
     assert wait_until(lambda: run(bus, 'ctl', 'bar', '--format', '{missed}', '--idle', '-').stdout.strip() == '1', 5)
 
 
-def test_notification_replied_signal():
-    server = bare_server(None)
-    server.emit_reply(4, 'on my way')
-    assert server.sent == [('NotificationReplied', (4, 'on my way'))]
+def test_an_inline_reply_goes_to_the_sender_only(bus, daemon):
+    from gi.repository import GLib
+    daemon('', '--renderer', 'none')
+    heard = []
+
+    def client(name):
+        connection = Gio.DBusConnection.new_for_address_sync(
+            bus['DBUS_SESSION_BUS_ADDRESS'], Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT
+            | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION, None, None)
+        connection.signal_subscribe(None, 'org.freedesktop.Notifications', None, '/org/freedesktop/Notifications', None,
+                                    Gio.DBusSignalFlags.NONE,
+                                    lambda _c, _s, _p, _i, member, args: heard.append((name, member, *args.unpack())))
+        return connection
+
+    def send(connection):
+        return connection.call_sync('org.freedesktop.Notifications', '/org/freedesktop/Notifications',
+                                    'org.freedesktop.Notifications', 'Notify',
+                                    GLib.Variant('(susssasa{sv}i)', ('chat', 0, '', 'Hi', '', ['inline-reply', 'Reply'],
+                                                                     {}, 0)),
+                                    GLib.VariantType('(u)'), Gio.DBusCallFlags.NONE, 5000, None).unpack()[0]
+
+    def replied(nid, clients):
+        run(bus, 'ctl', 'reply', str(nid), 'on my way')
+        context = GLib.MainContext.default()
+
+        def closed():
+            while context.iteration(False):
+                pass
+            told = {name for name, member, *args in heard if member == 'NotificationClosed' and args[0] == nid}
+            return told >= clients
+        assert wait_until(closed)
+        return {name for name, member, *args in heard if member == 'NotificationReplied' and args == [nid, 'on my way']}
+    app, _other = client('app'), client('other')
+    assert replied(send(app), {'app', 'other'}) == {'app'}
+    nid = send(app)
+    listed = run(bus, 'ctl', 'list', '--json').stdout
+    assert app.get_unique_name() not in listed and '"pid"' in listed
+    app.close_sync(None)
+    assert replied(nid, {'other'}) == {'other'}                         # its sender left: whoever waits for it
 
 
 def test_ctl_rule_lists_and_turns_rules_on_and_off(bus, daemon):

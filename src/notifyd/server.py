@@ -233,9 +233,10 @@ class Server:
             self.log.listeners.remove(self.emit_event)
 
     # -- signals --------------------------------------------------------
-    def _signal(self, iface, name, value):
+    def _signal(self, iface, name, value, to=None):
+        """Emit it, for the client TO alone or for everyone."""
         try:
-            self.connection.emit_signal(None, OBJECT_PATH, iface, name, value)
+            self.connection.emit_signal(to, OBJECT_PATH, iface, name, value)
         except GLib.Error as exc:
             self.log.error(f'emitting {name}: {exc.message}') if name != 'Event' else None
 
@@ -295,8 +296,23 @@ class Server:
         return [*CAPABILITIES, 'sound'] if playable else list(CAPABILITIES)
 
     def emit_reply(self, nid, text):
-        # KDE's inline-reply: the app gets the text and closes or updates the notification itself
-        self._signal(IFACE, 'NotificationReplied', GLib.Variant('(us)', (nid, text)))
+        # KDE's inline-reply: the app gets the text and closes or updates the notification itself. What was typed is
+        # for that app: everyone hears it only when the one that sent the notification left the bus (a script that
+        # sends and leaves the waiting to another process)
+        n = self.manager.active.get(nid)
+        to = n.bus_name if n is not None and self.on_bus(n.bus_name) else None
+        self._signal(IFACE, 'NotificationReplied', GLib.Variant('(us)', (nid, text)), to)
+
+    def on_bus(self, name):
+        """Whether the client NAME is still connected; asked of the bus itself, like sender_info."""
+        if not name or self.connection is None:
+            return False
+        try:
+            return self.connection.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus',
+                                             'NameHasOwner', GLib.Variant('(s)', (name,)), GLib.VariantType('(b)'),
+                                             Gio.DBusCallFlags.NONE, 500, None).unpack()[0]
+        except GLib.Error:
+            return False
 
     def emit_action(self, nid, key):
         # spec 1.2: the token comes first, so the app can raise its window with it (an X11
@@ -340,7 +356,7 @@ class Server:
                 if hints.get(DEADD_CONTROL):
                     return GLib.Variant('(u)', (self.deadd_control(hints.get('type'), app, sender),))
                 nid = m.notify(app, replaces, icon, summary, body, actions, hints, timeout,
-                               sender=self.sender_info(sender))
+                               sender=self.sender_info(sender), bus_name=sender)
                 return GLib.Variant('(u)', (nid,))
             if method == 'CloseNotification':
                 m.sender_close(params.unpack()[0])

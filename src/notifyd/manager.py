@@ -141,7 +141,7 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
 
     # -- incoming -------------------------------------------------------
     def notify(self, app='', replaces_id=0, app_icon='', summary='', body='', actions=(), hints=None,
-               timeout=-1, extra=None, sender=None, again=False):
+               timeout=-1, extra=None, sender=None, again=False, bus_name=''):
         # edge newlines and spaces would draw blank lines (chat apps and scripts send them)
         summary, body = (summary or '').strip(), (body or '').strip()
         hints = dict(hints or {})
@@ -153,7 +153,7 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
         n = Notification(app=app, summary=summary, body=body, app_icon=app_icon,
                          actions=actions_from_list(actions), hints=hints,
                          requested_timeout=timeout, replaces_id=replaces_id, mode=self.mode, again=again)
-        n.sender = dict(sender or {})
+        n.sender, n.bus_name = dict(sender or {}), bus_name or ''
         n.sent = {'app': app, 'summary': summary, 'body': body, 'hints': dict(n.hints), 'extra': extra}
         if n.hints.get('desktop-entry'):
             n.sender['desktop_entry'] = str(n.hints['desktop-entry'])
