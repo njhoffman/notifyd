@@ -137,9 +137,9 @@ class ParkedMixin:
         def over():
             self.hide_timers.pop(key, None)
             if isinstance(key, str):
-                self.unhide_app(key)
+                self.unhide_app(key, asked=False)
             elif key in self.hidden:
-                self.unhide(key)
+                self.unhide(key, asked=False)
         self.hide_timers[key] = (WallTimer(self.scheduler, until, over), until)
 
     def _end_hide_timer(self, key):
@@ -210,13 +210,14 @@ class ParkedMixin:
         self.log.emit('hidden', message=f'app {app}' + (f' for {_span(seconds)}' if seconds else ''))
         return len(ids)
 
-    def unhide(self, nid=None):
+    def unhide(self, nid=None, asked=True):
         """Show hidden notification NID again (None: every one, and no app stays hidden), as a new arrival;
-        how many came back. By its id also one left open after its time (on-expire: hide)."""
+        how many came back. By its id also one left open after its time (on-expire: hide).
+        ASKED for by hand they show although paused; when a time or a mode ends they do not."""
         self.mode_skips = self.mode_skips - {nid} if nid is not None else set()
         if nid is not None and self._drop_expired(nid):
             self.log.emit('unhidden', self.active[nid])
-            self._hold_or_place(self.active[nid])
+            self._hold_or_place(self.active[nid], asked)
             return 1
         ids = [i for i in self.hidden if nid is None or i == nid]
         if nid is None and self.hidden_apps:
@@ -231,7 +232,7 @@ class ParkedMixin:
             self._cancel_timer(i)                 # its time starts again once it shows
             n = self.active[i]
             self.log.emit('unhidden', n)
-            self._hold_or_place(n)
+            self._hold_or_place(n, asked)
         if self.held_back:
             self._save_state()
         return len(ids)
@@ -240,7 +241,7 @@ class ParkedMixin:
         """The apps hidden for a while: casefolded name -> when they show again."""
         return {key: until for key, (_timer, until) in self.hide_timers.items() if isinstance(key, str)}
 
-    def unhide_app(self, app):
+    def unhide_app(self, app, asked=True):
         """APP's notifications show again, the hidden ones now; how many came back, None when neither the app
         nor one of its notifications was hidden."""
         name = app.casefold()
@@ -252,7 +253,7 @@ class ParkedMixin:
         self.hidden_apps = [a for a in self.hidden_apps if a not in was]
         self._end_hide_timer(name)
         for i in ids:
-            self.unhide(i)
+            self.unhide(i, asked)
         self._save_state()
         self.log.emit('unhidden', message=f'app {app}')
         return len(ids)

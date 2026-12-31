@@ -89,7 +89,7 @@ class TimedMixin:
         self.restyle()
         for nid in sorted(back):
             if nid in self.hidden and not self._app_hidden(self.active[nid]):
-                self.unhide(nid)
+                self.unhide(nid, asked=False)
 
     def _check_schedule(self):
         """Open the schedule windows that are open now and have not acted on this opening yet, then look

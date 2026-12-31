@@ -302,9 +302,12 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
             return 'fullscreen'
         return ''
 
-    def _hold_or_place(self, n):
-        """N, open but in no queue, as a new arrival: placed, or held back for what why_held() says."""
+    def _hold_or_place(self, n, asked=False):
+        """N, open but in no queue, as a new arrival: placed, or held back for what why_held() says. ASKED for by
+        hand it shows although paused or over a fullscreen window, as pop() does; the lock still holds it."""
         why = self.why_held(n)
+        if asked and why != 'locked':
+            why = ''
         if not why:
             if n.id in self.mode_skips:
                 self._park_hidden(n, f'mode {self.mode}')

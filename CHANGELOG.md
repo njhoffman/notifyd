@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.78.1] - 2026-12-31
+
+### Fixed
+
+- `ctl unhide`, `ctl pop --persistent` and the center's Unhide show a hidden notification although notifications are
+  paused, as `ctl pop` does; nothing appeared. The screen lock still holds it back.
+
 ## [0.78.0] - 2026-12-31
 
 ### Added

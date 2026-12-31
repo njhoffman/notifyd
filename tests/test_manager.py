@@ -2324,7 +2324,7 @@ def test_hide_then_hover_snooze_and_pause(make_manager):
     assert m.snoozed == {} and m.hidden == [nid]
     m.pause()
     m.unhide(nid)
-    assert m.held_back == [nid] and m.hidden == []
+    assert m.displayed == [nid] and m.held_back == m.hidden == []    # asked for: although paused
     m.pause(False)
     assert m.displayed == [nid]
     s.advance(5000)
@@ -2632,7 +2632,7 @@ def test_every_way_in_asks_whether_one_may_show(make_manager, locked, paused, fu
     s.advance(60_000)
     check(m, nid, 'woken')
     m.hide(nid)
-    m.unhide(nid)
+    m.unhide(nid, asked=False)                                       # its time is up; by hand it shows
     check(m, nid, 'unhidden')
     m.set_locked(True)
     m.set_locked(locked)
@@ -2832,3 +2832,31 @@ def test_a_popped_one_keeps_its_group(make_manager):
     assert m.history[-1]['group'] == 'x.org'
     nid = m.pop()
     assert m.active[nid].group == 'x.org'
+
+
+def test_unhiding_by_hand_shows_it_although_paused(make_manager):
+    m, scheduler, *_ = make_manager('max-visible: 0\nrules: [{match: {app: late}, on-expire: hide, timeout: 1s}]')
+    byid, app, undone, timed = (m.notify(name, summary=name, timeout=0) for name in ('id', 'app', 'undone', 'timed'))
+    late = m.notify('late', summary='late')
+    scheduler.advance(1500)
+    assert late in m.expired
+    m.pause(True)
+    for nid in (byid, app, timed, undone):
+        m.hide(nid)
+    m._hide_until(timed, time.time() + 60)
+    assert m.unhide(byid) == 1 and byid in m.displayed
+    assert m.unhide_app('app') == 1 and app in m.displayed
+    assert m.unhide(late) == 1 and late in m.displayed
+    m.active[undone].hidden_at = time.time() + 5                        # the last one hidden
+    assert m.pop_persistent() == undone and undone in m.displayed
+    m.unhide(timed, asked=False)                                        # as its --for ending does
+    assert m.held_back == [timed]
+
+
+def test_unhiding_by_hand_waits_for_the_lock(make_manager):
+    m, *_ = make_manager()
+    nid = m.notify('a', summary='x', timeout=0)
+    m.hide(nid)
+    m.locked = True
+    m.unhide(nid)
+    assert m.held_back == [nid] and m.displayed == []
