@@ -1033,6 +1033,30 @@ def test_replacing_by_id_closes_one_with_the_same_tag_in_its_filter(make_manager
     assert closed == [(slow, CLOSED)] and list(m.active) == [first]
 
 
+def test_one_shown_again_keeps_its_progress_and_look(make_manager, tmp_path):
+    from notifyd.history import History
+    m, *_ = make_manager('rules: [{match: {app: a}, buttons: [{label: Next, run: next}]}]')
+    m.history = History(10, tmp_path / 'history.jsonl')
+    look = {'value': 40, 'x-notifyd-width': 222, 'x-notifyd-position': 'center', 'x-notifyd-hide-parts': 'time',
+            'x-notifyd-wrap': 'auto', 'x-notifyd-click-hide': True, 'bgcolor': '#123456', 'hlcolor': ['#f00', '#0f0']}
+    nid = m.notify('a', summary='s', actions=['yes', 'Yes'],
+                   hints={**look, 'image-data': (1, 1, 3, False, 8, 3, b'abc'), 'x-other': 'x', 'frcolor': 'x' * 500})
+    before = m.active[nid]
+    m.close(nid)
+    m.history = History(10, tmp_path / 'history.jsonl')                 # as after a restart
+    entry = m.history[-1]
+    assert entry['hints'] == look
+    card = m.entry_notification(entry)
+    again = m.active[m.pop(nid)]
+    for n in (card, again):
+        assert n.progress == 40 and n.settings['width'] == 222 and n.settings['position']['anchor'] == 'center'
+        for key in ('style', 'hide', 'click', 'image'):
+            assert n.settings[key] == before.settings[key], key
+    assert [label for _key, label in again.actions] == ['Next']         # the rule's command, not the sender's
+    broken = {**entry, 'hints': {'value': {}, 'x-notifyd-width': [1], 'urgency': 2, 'bgcolor': None}}
+    assert m.entry_hints(broken) == {'urgency': 1}
+
+
 def test_a_filter_can_skip_and_bad_output_shows_it_unchanged(make_manager):
     filters = PendingFilters()
     m, _s, _r, events, _c, _a = make_manager(FILTERED, filter_runner=filters)

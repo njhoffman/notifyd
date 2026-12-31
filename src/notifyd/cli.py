@@ -959,12 +959,13 @@ def hint_value(text):
 def rules_command(args):
     from notifyd.config import format_duration
     from notifyd.log import printable
-    from notifyd.model import TAG_HINTS, URGENCY_NAMES, Notification
+    from notifyd.model import TAG_HINTS, URGENCY_NAMES, Notification, kept_hints
     from notifyd.rules import resolve
     config = load_or_exit(args.config)
     entry = history_entry(args.id) if args.id else {}
     sender = dict(entry.get('sender') or {})
-    hints = {'urgency': URGENCY_NAMES.index(args.urgency or entry.get('urgency') or 'normal')}
+    hints = {**kept_hints(entry.get('hints') or {}),
+             'urgency': URGENCY_NAMES.index(args.urgency or entry.get('urgency') or 'normal')}
     for hint, value in (('category', args.category or entry.get('category')),
                         ('desktop-entry', args.desktop_entry or sender.get('desktop_entry')),
                         (TAG_HINTS[0], args.stack_tag or entry.get('stack_tag'))):

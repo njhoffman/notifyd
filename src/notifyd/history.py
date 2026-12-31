@@ -32,7 +32,7 @@ def valid_entry(entry):
                     if entry.get(key) is not None)
             and isinstance(entry.get('closed') or '', str)
             and isinstance(entry.get('rules') or [], list) and texts(entry.get('rules') or [])
-            and isinstance(entry.get('sender') or {}, dict))
+            and all(isinstance(entry.get(key) or {}, dict) for key in ('sender', 'hints')))
 
 
 class History:

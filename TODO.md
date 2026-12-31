@@ -166,7 +166,7 @@ Reviewed: 2026-12-31
 
 ## History and restoring
 
-- [~] **A notification restored from the history loses its buttons, progress bar and layout hints.** (p3) [feature] (added 2026-12-30) `ctl pop` and the center bring back text, picture and tag only
+- [x] **A notification restored from the history loses its buttons, progress bar and layout hints.** (p3) [feature] (added 2026-12-30) (done 2026-12-31 16:55) `ctl pop` and the center bring back text, picture and tag only
       `Manager.entry_hints` (`manager.py`) knows urgency, category, stack tag, the ends and the picture; the
       `value` hint and the `x-notifyd-*` size, place and wrap hints are not in `summary_dict`, so a restored
       card can look different. Actions are dropped since the sender has already heard NotificationClosed.

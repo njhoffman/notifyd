@@ -24,6 +24,11 @@ POSITION_HINT = 'x-notifyd-position'
 HIDE_PARTS_HINT = 'x-notifyd-hide-parts'
 CLICK_HIDE_HINT = 'x-notifyd-click-hide'
 WRAP_HINT = 'x-notifyd-wrap'     # image.wrap for one notification: auto or the first line under the picture
+# dunst's colors for one notification (rules.COLOR_HINTS)
+COLOR_HINT_NAMES = ('fgcolor', 'bgcolor', 'frcolor', 'hlcolor')
+# the hints the history keeps by name, for the look of one shown again: its progress bar, size, parts and colors
+KEPT_HINTS = ('value', *SIZE_HINTS, POSITION_HINT, HIDE_PARTS_HINT, CLICK_HIDE_HINT, WRAP_HINT, *COLOR_HINT_NAMES)
+MAX_KEPT_HINT = 200   # characters of one, as text: a longer one is no size, place or color
 # a replace that sends no actions keeps the ones of the notification it replaces (a progress update
 # leaves the sender's buttons alone)
 KEEP_ACTIONS_HINT = 'x-notifyd-keep-actions'
@@ -33,6 +38,16 @@ REPLY_ACTION = 'inline-reply'
 COPY_CODE_ACTION = 'notifyd-copy-code'
 # the position keys that tell stacks apart
 STACK_KEYS = ('anchor', 'x', 'y', 'margin', 'gap', 'follow', 'monitor')
+
+
+def kept_hints(hints):
+    """Those of HINTS (a sender's, or a history entry's) in KEPT_HINTS that are plain values."""
+    def plain(value):
+        if isinstance(value, (list, tuple)):      # hlcolor's gradient
+            return all(isinstance(item, str) for item in value)
+        return isinstance(value, (str, int, float))
+    return {name: hints[name] for name in KEPT_HINTS
+            if name in hints and plain(hints[name]) and len(str(hints[name])) <= MAX_KEPT_HINT}
 
 
 @dataclass
@@ -150,6 +165,7 @@ class Notification:
 
     def summary_dict(self):
         """What logs, history and the watch stream show (no image data)."""
+        hints = kept_hints(self.hints)
         return {
             'id': self.id,
             'app': self.app,
@@ -171,6 +187,7 @@ class Notification:
             **({'sender': dict(self.sender)} if self.sender else {}),
             **({'app_icon': self.app_icon} if self.app_icon else {}),
             **({'image': self.image_path} if self.image_path else {}),
+            **({'hints': hints} if hints else {}),
         }
 
     @property

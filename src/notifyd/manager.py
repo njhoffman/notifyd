@@ -29,6 +29,7 @@ from notifyd.model import (
     UNDEFINED,
     Notification,
     actions_from_list,
+    kept_hints,
 )
 from notifyd.parked import ParkedMixin
 from notifyd.rules import (
@@ -996,9 +997,10 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
         return restored
 
     def entry_hints(self, entry):
-        """The hints a history entry brings back: urgency, category, stack tag, the title end, its picture
-        and desktop entry."""
-        hints = {'urgency': ('low', 'normal', 'critical').index(entry.get('urgency', 'normal'))}
+        """The hints a history entry brings back: urgency, category, stack tag, the title end, its picture,
+        desktop entry, progress and look (KEPT_HINTS)."""
+        hints = {**kept_hints(entry.get('hints') or {}),
+                 'urgency': ('low', 'normal', 'critical').index(entry.get('urgency', 'normal'))}
         if entry.get('category'):
             hints['category'] = entry['category']
         if entry.get('stack_tag'):

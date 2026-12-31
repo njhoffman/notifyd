@@ -1411,6 +1411,8 @@ class Center:
                 continue
             if key in ('received', 'closed_at'):
                 value = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(value))
+            elif key == 'hints' and isinstance(value, dict):
+                value = ', '.join(sorted(value))
             elif key == 'sender':
                 value = '  '.join(f'{k} {v}' for k, v in value.items())
             elif isinstance(value, list):

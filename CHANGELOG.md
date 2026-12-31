@@ -31,6 +31,8 @@ All notable changes to this project are documented here. The format follows
   later updates by the tag went to either.
 - The text of an inline reply goes to the program that sent the notification only, no longer to everything on the
   session bus (unless that program has left it).
+- A notification shown again (`ctl pop`, the center), and its card in the history, keeps its progress bar, size, place,
+  hidden parts and colors. Its sender's buttons stay gone: it was told that the notification closed.
 
 ## [0.77.0] - 2026-12-31
 
