@@ -35,6 +35,7 @@ class ParkedMixin:
         if shown:
             self._render('close', nid, nid)
         self.expired[nid] = WallTimer(self.scheduler, time.time() + EXPIRED_KEPT, lambda: self.close(nid, EXPIRED))
+        n.expired_at = time.time()
         self.missed += 1
         self.log.emit('hidden', n, reason='its time is up; open in the center')
         self._save_state()

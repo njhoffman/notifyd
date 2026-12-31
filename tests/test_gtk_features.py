@@ -1116,3 +1116,48 @@ def test_wrap_auto_moves_the_lines_that_start_below_the_picture(display):
         short = manager.notify('a', summary='t', body='one\\ntwo', hints={'image-path': picture(120)})
         assert split(short)[1] == []
     """)
+
+
+def test_the_center_marks_what_was_missed_until_the_next_opening(display):
+    run_gtk(display, """
+        manager, renderer = setup('position: {follow: none}\\ntimeout: 1s\\ncenter: {keyboard: false, mpris: false}')
+        center = renderer.center
+        def marked():
+            return [e['summary'] for box, e, _o in center.cards
+                    if 'unread' in box.get_child().get_style_context().list_classes()]
+        manager.notify('a', summary='missed')
+        manager.scheduler.advance(1000)
+        manager.close(manager.notify('a', summary='dismissed'), 2)
+        center.show()
+        assert marked() == ['missed'], marked()
+        center.show()                                          # already open: it stays marked
+        assert marked() == ['missed']
+        center.hide()
+        center.show()
+        assert marked() == [] and len(center.cards) == 2
+    """)
+
+
+def test_one_left_open_after_its_time_in_the_center(display):
+    run_gtk(display, """
+        manager, renderer = setup('position: {follow: none}\\ntimeout: 1s\\non-expire: hide\\n'
+                                  'center: {keyboard: false, mpris: false}')
+        invoked = []
+        manager.on_action = lambda nid, key: invoked.append((nid, key))
+        nid = manager.notify('a', summary='s', actions=['open', 'Open'])
+        other = manager.notify('a', summary='other')
+        manager.scheduler.advance(1000)
+        assert nid not in renderer.windows
+        center = renderer.center
+        center.show()
+        button, = [b for b in widgets(center.window, Gtk.Button) if b.get_label() == 'Open']
+        button.clicked()
+        assert invoked == [(nid, 'open')] and list(manager.expired) == [other]
+        center.refresh()
+        center.move_to(0)
+        center.hide_selected()                                 # h: it shows again
+        assert manager.displayed == [other]
+        manager.scheduler.advance(1000)
+        center.clear()
+        assert manager.active == {}
+    """)

@@ -16,6 +16,7 @@ Style keys, all optional:
     accent: the on-color of center buttons when button.on is not set,
     markup-error: color of the "markup error" mark,
     center-selected: outline of the card selected with the keyboard there,
+    center-unread: color of the edge on the cards missed since the center was last opened (transparent: none),
     classes: { name: { Pango span attributes } }   (used by markup, not CSS)
     css: extra raw CSS, appended; `&` in it stands for the style's scope class
 
@@ -222,6 +223,8 @@ def build_css(style, scope):
     # one class more specific, so its style wins over the center's
     css += card_rules(style, f'.center {s} .notification')
     css += block(f'.center {s}.center-card', {'border-radius': px(style.get('radius', 4) or 4), 'margin': '2px'})
+    css += block(f'.center {s}.center-card.unread', {
+        'border-left': f"3px solid {style.get('center-unread', '#00d7d7')}"})
     css += block(f'.center {s}.center-card.selected', {
         'box-shadow': f"0 0 0 2px {style.get('center-selected', 'rgba(255, 255, 255, 0.45)')}"})
     # the center: only its top part keeps the padding, so cards line up with the popups' text

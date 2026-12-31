@@ -71,7 +71,7 @@ Reviewed: 2026-12-31
       iteration and splitting its attribute list, true flow at more cost. Either has to keep the
       hover-to-expand body (`body_part`), `body.max-lines` and the `body_end` row working across two labels.
 
-- [~] **Mark what is new in the center since it was last opened.** (p3) [feature] (added 2026-12-31) missed ones are counted for the bar, but look like the rest in the center
+- [x] **Mark what is new in the center since it was last opened.** (p3) [feature] (added 2026-12-31) (done 2026-12-31 16:28) missed ones are counted for the bar, but look like the rest in the center
       xfce4-notifyd keeps `is_read` per entry; swaync #214 asks for it. `Manager.seen()` already runs at each
       opening: keep its time, give newer history cards a class (`.unread`, a style key) until it closes.
 - [~] **Sliders that run commands, for monitors without a backlight.** (p3) [feature] (added 2026-12-31) the center's brightness row needs `brightnessctl`, which finds nothing on a desktop

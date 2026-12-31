@@ -94,6 +94,8 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
         self.mode_after = None
         self.mode_timer = None
         self.missed = 0             # expired without being clicked or closed since the center was last opened
+        self.seen_at = time.time()  # when the center was last opened, and the time before that
+        self.unread_since = self.seen_at
         self.locked = False     # the screen is locked (lock.pause): hold back everything, critical too
         self.history_path = history_path
         self.history = History(config.settings['history']['size'], None, log)   # load_saved() reads the file
@@ -900,11 +902,20 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
         self._check_schedule()                    # a window open now, also one that opened while notifyd was down
 
     def seen(self):
-        """The center opened: what was missed has been seen."""
+        """The center opened: what was missed has been seen (is_unread() tells which those were)."""
+        self.unread_since, self.seen_at = self.seen_at, time.time()
         if self.missed:
             self.missed = 0
             self.log.emit('missed', level='debug', message='0')
-            self._save_state()
+        self._save_state()
+
+    def is_unread(self, entry):
+        """Whether ENTRY (of the history or listing()) was missed, so timed out unclicked or was open at a crash,
+        since the center was opened the time before this one."""
+        when = entry.get('expired_at')
+        if when is None and entry.get('closed') in ('expired', 'crash'):
+            when = entry.get('closed_at')
+        return isinstance(when, (int, float)) and when > self.unread_since
 
     def forget(self, nid=None, entry=None):
         """Remove ENTRY (or a list of them), else NID's entries, else all of the history; how many entries went."""

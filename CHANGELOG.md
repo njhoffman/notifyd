@@ -10,6 +10,8 @@ All notable changes to this project are documented here. The format follows
 
 - `on-expire: hide` (also in a rule): a notification whose popup timed out stays open in the center, so its
   buttons, reply field and links still work (the newest 50, for up to 24 hours).
+- The center marks what you missed since you last opened it: those cards have a colored edge (style key
+  `center-unread`) until the next opening.
 
 ## [0.76.3] - 2026-12-31
 

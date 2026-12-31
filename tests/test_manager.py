@@ -507,7 +507,7 @@ def test_held_back_notifications_and_pause_survive_a_restart(make_manager, tmp_p
     assert json.loads(state.read_text()) == {'mode': 'normal', 'paused': False, 'held': [], 'missed': 0,
                                              'paused_until': None, 'mode_until': None, 'mode_after': None,
                                              'rules': {}, 'schedule': {}, 'inhibited': False, 'next_id': again.next_id,
-                                             'snoozed': [], 'hidden_apps': [], 'hidden_until': {}}
+                                             'snoozed': [], 'hidden_apps': [], 'hidden_until': {}, 'seen_at': again.seen_at}
 
 
 def test_a_held_one_closed_while_paused_leaves_the_saved_queue(make_manager, tmp_path):
@@ -2659,3 +2659,37 @@ def test_put_away_hides_what_a_click_hides(make_manager):
     m.history[-1]['closed_at'] -= 60
     assert m.pop_persistent() == task and m.active[task].actions == [('stop', 'Stop')]
     assert not m.put_away(999)
+
+
+def test_what_was_missed_since_the_last_opening_is_unread(make_manager, tmp_path, monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr('time.time', lambda: now[0])
+    state = tmp_path / 'state.json'
+    m, s, *_ = make_manager('timeout: 5s\nrules: [{match: {app: stay}, on-expire: hide}]\n', state_path=state)
+
+    def unread():
+        return [e['summary'] for e in [*m.listing(), *m.history] if m.is_unread(e)]
+
+    def expire(app, summary):
+        now[0] += 10
+        m.notify(app, summary=summary)
+        s.advance(5000)
+    expire('a', 'before')
+    m.seen()
+    assert unread() == ['before'] and m.missed == 0
+    now[0] += 10
+    m.close(m.notify('a', summary='dismissed'), DISMISSED)
+    expire('a', 'gone')
+    expire('stay', 'open')
+    now[0] += 10
+    m.seen()
+    assert unread() == ['open', 'gone']
+    nid, = m.expired
+    now[0] += 10
+    m.seen()
+    assert unread() == []
+    now[0] += 10
+    m.close(nid, EXPIRED)                                              # its day is over: not missed again
+    assert unread() == []
+    m, *_ = make_manager(state_path=state)
+    assert m.seen_at == 1060

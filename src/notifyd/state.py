@@ -47,6 +47,9 @@ class StateMixin:
         self.schedule_opened = {str(k): v for k, v in opened.items() if isinstance(v, (int, float))} \
             if isinstance(opened, dict) else {}
         self.missed = state.get('missed') if isinstance(state.get('missed'), int) else 0
+        seen = state.get('seen_at')
+        if isinstance(seen, (int, float)) and not isinstance(seen, bool) and seen < self.seen_at:
+            self.seen_at = self.unread_since = seen
         self._remember_crashed()
         # ids go on from the kept history, so pop and forget never mix up an old one with a new one
         self.next_id = max((e.get('id', 0) for e in self.history), default=0) % 0xFFFFFFFF + 1
@@ -198,6 +201,7 @@ class StateMixin:
             held = [self._held_record(self.active[nid]) for nid in self.held_back if nid in self.active]
             write_private(self.state_path, json.dumps({
                 'mode': self.mode, 'paused': self.paused, 'held': held, 'missed': self.missed,
+                'seen_at': self.seen_at,
                 'paused_until': self.pause_until, 'mode_until': self.mode_until, 'mode_after': self.mode_after,
                 'hidden_apps': self.hidden_apps, 'hidden_until': self.hidden_until(),
                 'rules': self.rule_overrides, 'schedule': self.schedule_opened,

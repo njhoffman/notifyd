@@ -140,6 +140,7 @@ class Center:
         self.limit = None          # history cards shown; None: center.cards
         self.clock = None
         self.volume_widgets = None # (mute button, scale) to update in place
+        self.marked = False        # a card on the panel is marked as missed (.unread)
         self.cards = []            # [(event box, entry, opened)] top to bottom, for the keyboard
         self.auto_wraps = []       # cards with image.wrap: auto, measured once they are in the window
         self.selected = None       # card_key() of the selected card
@@ -207,7 +208,9 @@ class Center:
             self.window.connect('key-press-event', self.on_key)
         self.request_volume()                     # the row updates (or appears) when pactl answers
         self.request_brightness()                 # and when brightnessctl does
-        self.manager.seen()                       # what expired unclicked has been seen now
+        if opening:
+            self.dirty = self.dirty or self.marked    # the marks of the last opening go
+            self.manager.seen()                   # what expired unclicked has been seen now
         self.refresh_button_states()
         playing = self.now_playing()
         if self.dirty or self.built != (self.scope()[0], playing):
@@ -468,6 +471,7 @@ class Center:
 
         rows = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self.cards = []
+        self.marked = False
         self.auto_wraps = []       # cards with image.wrap: auto, measured once they are in the window
         self.reply_entries = {}
         self.reply_drafts = {nid: text for nid, text in self.reply_drafts.items() if nid in self.manager.active}
@@ -870,6 +874,9 @@ class Center:
         context.add_class(scope)
         context.add_class('center-card')
         context.add_class(n.urgency_name)
+        if self.manager.is_unread(entry):
+            context.add_class('unread')
+            self.marked = True
         box.pack_start(card, False, False, 0)
         if entry.get('snoozed_until'):
             until = clock_time(entry['snoozed_until'])

@@ -58,6 +58,7 @@ class Notification:
     again: bool = False                              # one from the history, shown again when asked to
     restored: bool = False                           # critical, shown again after a crash
     hidden_at: float = 0                             # when it was taken off the screen with hide(), else 0
+    expired_at: float = 0                            # when its popup timed out and it stayed open, else 0
     sent: dict = field(default_factory=dict)         # app, summary, body, hints and extra as they came,
                                                      # so a reload applies the rules to them again
     # filled in by the rules
@@ -163,6 +164,7 @@ class Notification:
             'received': self.received,
             'mode': self.mode,
             'duplicates': self.duplicates,
+            **({'expired_at': self.expired_at} if self.expired_at else {}),
             **({'sender': dict(self.sender)} if self.sender else {}),
             **({'app_icon': self.app_icon} if self.app_icon else {}),
             **({'image': self.image_path} if self.image_path else {}),
