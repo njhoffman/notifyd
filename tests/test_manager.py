@@ -1810,6 +1810,28 @@ def test_what_is_open_at_a_crash_is_in_the_history_and_critical_ones_show_again(
     assert m.displayed == [] and len(m.history) == 4 and m.history[-1]['closed'] == 'closed'
 
 
+def test_updates_of_an_open_one_are_saved_less_often(crashing):
+    m = crashing()
+
+    def saved():
+        return [r['entry']['summary'] for r in json.loads(crashing.file.read_text())]
+    nid = m.notify('task', summary='0%')
+    m.scheduler.advance(100)
+    for percent in range(1, 9):
+        m.notify('task', summary=f'{percent}%', replaces_id=nid)
+        m.scheduler.advance(1000)
+    assert saved() == ['0%']                                          # a live card does not write every second
+    m.scheduler.advance(2000)
+    assert saved() == ['8%']
+    m.notify('task', summary='9%', replaces_id=nid)
+    m.notify('chat', summary='new')                                   # one that opens does not wait for that
+    m.scheduler.advance(100)
+    assert saved() == ['9%', 'new']
+    m.notify('task', summary='failed', replaces_id=nid, hints=CRITICAL)
+    m.scheduler.advance(100)
+    assert saved() == ['failed', 'new']
+
+
 def test_a_critical_one_shows_again_after_one_crash_only(crashing):
     """It may be what crashes the daemon: the file says so before it is drawn."""
     m = crashing()

@@ -400,7 +400,11 @@ def test_styled_progress_bars(display):
         drawn = []
         bar.connect_after('draw', lambda *a: drawn.append(1))
         spin(1000)
-        assert len(drawn) >= 5, drawn                     # it redraws on its own while it moves
+        assert 5 <= len(drawn) <= 40, len(drawn)          # it redraws on its own while it moves, ~30 a second
+        renderer.windows[nid].hide()
+        assert bar.timer is None                          # not while it is off the screen
+        renderer.windows[nid].show()
+        assert bar.timer is not None
         manager.notify('grad', replaces_id=nid, summary='done', hints={'value': 100})
         bar, = widgets(renderer.windows[nid], StyledProgressBar)
         assert not bar.animating                          # full: it stops
@@ -625,6 +629,34 @@ def test_sizes_follow_hints_and_rules(display):
         assert x + size(wide).width == 1280 - 5, (x, size(wide).width)
         # a rule's width wins over the sender's maximum
         assert size(manager.notify('ruled', summary='z', hints={'x-notifyd-max-width': 600})).width == 420
+    """)
+
+
+def test_labels_have_a_smallest_width_only_where_there_is_room(display):
+    run_gtk(display, """
+        from notifyd.render.gtk import LABEL_CHARS
+        manager, renderer = setup('position: {follow: none}')
+        def look(nid):
+            window = renderer.windows[nid]
+            chars = {w.get_width_chars() for w in widgets(window, Gtk.Label) if w.get_line_wrap()}
+            return window.get_preferred_size()[1].width, chars
+        picture = {'image-path': sys.argv[1] + '/../docs/presets/deadd.png'}
+        assert look(manager.notify('a', summary='x', body='some words here', hints=picture)) == (350, {LABEL_CHARS})
+        # beside a picture in a narrow popup it would push the popup wider than it was asked to be
+        narrow = {**picture, 'x-notifyd-width': 150}
+        assert look(manager.notify('b', summary='x', body='some words here', hints=narrow)) == (150, {-1})
+    """)
+
+
+def test_a_slow_timeout_bar_ticks_slowly(display):
+    run_gtk(display, """
+        from gi.repository import GLib
+        manager, renderer = setup('position: {follow: none}\\ntimeout-bar: true')
+        asked, real = [], GLib.timeout_add
+        GLib.timeout_add = lambda ms, fn, *args: asked.append(ms) or real(ms, fn, *args)
+        for timeout in (8000, 350_000, 3_600_000):
+            manager.notify('a', summary=str(timeout), timeout=timeout)
+        assert asked == [100, 1000, 5000], asked
     """)
 
 

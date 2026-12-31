@@ -204,8 +204,10 @@ class Server:
         manager.on_reply = self.emit_reply
         log.listeners.append(self.emit_event)
         node = Gio.DBusNodeInfo.new_for_xml(INTROSPECTION)
+        # GLib 2.84+: with the older call every message a client sends (its pictures too) is never freed
+        register = getattr(connection, 'register_object_with_closures2', None) or connection.register_object
         for iface in node.interfaces:
-            self.registrations.append(connection.register_object(OBJECT_PATH, iface, self.on_call, None, None))
+            self.registrations.append(register(OBJECT_PATH, iface, self.on_call, None, None))
 
     def watch_inhibitor(self, sender):
         """End SENDER's inhibitors when it leaves the bus (ctl inhibit killed before it could say so)."""

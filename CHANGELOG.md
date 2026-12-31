@@ -6,6 +6,20 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.76.3] - 2026-12-31
+
+### Fixed
+
+- The daemon's memory no longer grows with every notification: each D-Bus message, with the picture sent in
+  it, was kept until the daemon stopped (needs GLib 2.84 or later).
+
+### Changed
+
+- Less CPU: a notification with a long text is drawn and updated with far less work, an animated progress bar
+  wakes the daemon only for the frames it draws, and a slow timeout bar only when it has moved.
+- An update of an open notification reaches `open.json` (what is shown again after a crash) within 10
+  seconds instead of at once; new, closed and critical ones are still saved right away.
+
 ## [0.76.2] - 2026-12-31
 
 ### Added

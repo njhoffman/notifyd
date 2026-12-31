@@ -150,5 +150,5 @@ numbers. Measured on private daemons, and not a problem here:
 | Synchronous MPRIS calls freeze the daemon and the player (swaync #777) | the center follows players with async calls |
 | Malformed or huge `image-data` crashes (mako #664, quickshell #1635) | checked before decoding (`images.py`) |
 | Ids start over after a restart, so clicks reach the wrong app (quickshell #1557) | the next id is kept in state.json |
-| Memory grows with each notification (swaync #793) | text: flat over 480; pictures: a leak, in `TODO.md` |
+| Memory grows with each notification (swaync #793) | text: flat over 480; pictures: a leak, fixed in 0.76.3 |
 | CPU use while nothing changes (swaync #541, mako #643) | none, idle or with a still popup |

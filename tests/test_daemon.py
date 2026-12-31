@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 
 import pytest
+from gi.repository import Gio
 
 from conftest import xvfb
 from notifyd import __version__
@@ -103,6 +104,38 @@ def gdbus(env, method, *args):
                            '--object-path', '/org/freedesktop/Notifications', '--method',
                            f'org.freedesktop.Notifications.{method}', *args],
                           env=env, capture_output=True, text=True, timeout=10)
+
+
+PICTURES = '''
+import sys
+from gi.repository import Gio, GLib
+connection = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+pixels = GLib.Variant.new_from_bytes(GLib.VariantType('ay'), GLib.Bytes.new(bytes(256 * 256 * 4)), True)
+picture = GLib.VariantBuilder(GLib.VariantType('(iiibiiay)'))
+for kind, value in (('i', 256), ('i', 256), ('i', 1024), ('b', True), ('i', 8), ('i', 4)):
+    picture.add_value(GLib.Variant(kind, value))
+picture.add_value(pixels)
+hints = {'image-data': picture.end()}
+for _ in range(int(sys.argv[1])):
+    connection.call_sync('org.freedesktop.Notifications', '/org/freedesktop/Notifications',
+                         'org.freedesktop.Notifications', 'Notify',
+                         GLib.Variant('(susssasa{sv}i)', ('a', 0, '', 'x', '', [], hints, 0)), None,
+                         Gio.DBusCallFlags.NONE, 5000, None)
+'''
+
+
+@pytest.mark.skipif(not hasattr(Gio.DBusConnection, 'register_object_with_closures2'), reason='needs GLib 2.84')
+def test_a_message_is_freed_once_it_is_answered(bus, daemon):
+    """Each picture is 256 KB: kept, 200 of them would add 50 MB."""
+    proc = daemon('rules: [{match: {}, skip: true}]\nhistory: {size: 0}\n', '--renderer', 'none')
+
+    def send(count):
+        subprocess.run([sys.executable, '-c', PICTURES, str(count)], env=bus, check=True, timeout=60)
+        rss, = (line for line in Path(f'/proc/{proc.pid}/status').read_text().splitlines() if line.startswith('VmRSS'))
+        return int(rss.split()[1]) // 1024
+    before = send(30)
+    after = send(200)
+    assert after - before < 20, f'{before} MB, then {after} MB'
 
 
 def test_daemons_under_test_leave_the_users_thumbnails_alone(bus, daemon, tmp_path):

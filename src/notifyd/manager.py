@@ -108,6 +108,7 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
         self.open_path = self.state_path.with_name('open.json') if self.state_path else None
         self.keep_open = bool(history_path)
         self.open_timer = None
+        self.open_soon = False      # the running open_timer is the short one
         self.state_timer = None     # a held-back arrival's state.json save, soon (_state_changed)
         self.crash_records = []     # what the file held at start: open when the last daemon crashed
         self.started = False        # until start() has dealt with those, the file stays as it is
@@ -231,7 +232,7 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
             self._hold_or_place(n)
             if n.id in self.held_back:
                 self._state_changed()             # held ones outlive a restart (or a crash), saved soon
-        self._open_changed()
+        self._open_changed(update=bool(target) and n.urgency < 2)
         return n.id
 
     def why_held(self, n):

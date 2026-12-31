@@ -9,6 +9,7 @@ from notifyd.files import write_private
 from notifyd.history import History, valid_entry
 
 OPEN_SAVE_MS = 100       # what is open is saved this long after a change, so a burst is one write
+OPEN_UPDATE_MS = 10_000  # and this long after an update of one already open: a live card updates every second
 
 
 class StateMixin:
@@ -100,10 +101,16 @@ class StateMixin:
             n.received = record['received']
         return nid
 
-    def _open_changed(self):
-        """Something opened, changed or closed: save what is open soon."""
-        if self.keep_open and self.open_path and self.started and self.open_timer is None:
-            self.open_timer = self.scheduler.call_later(OPEN_SAVE_MS, self._save_open)
+    def _open_changed(self, update=False):
+        """Something opened or closed: save what is open soon. An UPDATE of one already open can wait longer."""
+        if not (self.keep_open and self.open_path and self.started):
+            return
+        if self.open_timer is not None:
+            if update or self.open_soon:
+                return
+            self._cancel_timer_handle('open_timer')      # a slow one is running: this cannot wait for it
+        self.open_soon = not update
+        self.open_timer = self.scheduler.call_later(OPEN_UPDATE_MS if update else OPEN_SAVE_MS, self._save_open)
 
     def _save_open(self):
         """What is open, for the next start should this daemon crash: not what state.json keeps (snoozed, held

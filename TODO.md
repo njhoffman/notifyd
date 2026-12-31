@@ -30,26 +30,27 @@ Reviewed: 2026-12-31
       sender using a new temp path per notification grows it without bound. Fix: a small LRU (about
       256 entries), as `DESKTOP_ICONS_KEPT` does for `_desktop_icons`.
 
-- [~] **Every notification's D-Bus message stays in memory: 67 KB for each 128x128 picture.** (p1) [bug] (added 2026-12-31) PyGObject's `register_object` never frees the call; `register_object_with_closures2` does
+- [x] **Every notification's D-Bus message stays in memory: 67 KB for each 128x128 picture.** (p1) [bug] (added 2026-12-31) (done 2026-12-31 16:17) PyGObject's `register_object` never frees the call; `register_object_with_closures2` does
       Measured: RSS grows 10 MB per 150 pictures without end, also with no renderer, no history and a rule
       that skips them; text-only messages leak too little to see. A bare server with 1100 pictures: 30 to
       102 MB, and 30 to 31 MB with `register_object_with_closures2` (GLib 2.84 and later; here 2.88). Fix:
       use it in `Server.__init__` (`server.py`) when `Gio.DBusConnection` has it, else the old call. A
       test_daemon case: a few hundred pictures, RSS growth under a limit.
-- [~] **Each text label is measured about 6 times slower than it need be.** (p2) [perf] (added 2026-12-31) `set_max_width_chars(1)` makes GTK lay the text out one character wide on every measurement
+- [x] **Each text label is measured about 6 times slower than it need be.** (p2) [perf] (added 2026-12-31) (done 2026-12-31 16:17) `set_max_width_chars(1)` makes GTK lay the text out one character wide on every measurement
       `GtkRenderer.label` (`render/gtk.py`). The claude-tasks card (13 lines) takes 8.2 ms per measurement,
       1.4 ms with `set_width_chars(10)` added, at the same height; it is measured several times per update,
       45-55 ms of CPU in all, and the live daemon averages 4-5% of a core on it. The smallest width becomes
       about 80 px: check narrow columns beside large pictures, `max-width` (`size()` finds these labels by
       `get_max_width_chars() == 1`) and the center's cards.
-- [~] **An animated progress bar wakes the daemon at the screen's full refresh rate.** (p3) [perf] (added 2026-12-31) 84 wakeups/s and 1.6% of a core for one shimmer bar, for 30 redraws/s
+- [x] **An animated progress bar wakes the daemon at the screen's full refresh rate.** (p3) [perf] (added 2026-12-31) (done 2026-12-31 16:17) 84 wakeups/s and 1.6% of a core for one shimmer bar, for 30 redraws/s
       `StyledProgressBar` uses `add_tick_callback`, which keeps GTK's frame clock running; `FRAME_MS` only
       skips the redraw. Fix: `GLib.timeout_add(FRAME_MS, ...)`, started on map and stopped on unmap.
-- [~] **The timeout bar ticks 10 times a second however slowly it moves.** (p3) [perf] (added 2026-12-31) a one-hour bar moves a pixel every 10 s but redraws 10 times a second
+- [x] **The timeout bar ticks 10 times a second however slowly it moves.** (p3) [perf] (added 2026-12-31) (done 2026-12-31 16:17) a one-hour bar moves a pixel every 10 s but redraws 10 times a second
       `TIMEOUT_BAR_TICK` (`render/gtk.py`): 20 wakeups/s per popup, also while hovered (stopped). Fix: an
       interval of timeout / width in px, at least 100 ms, none while hovered, and no redraw unless the
       drawn pixel changes.
-- [~] **A card updated every second or two rewrites open.json each time.** (p3) [perf] (added 2026-12-31) tens of thousands of small writes a day from a live task card
+      Done (0.76.3): one tick per pixel, 100 ms to 5 s apart; a hovered bar still ticks, but draws nothing.
+- [x] **A card updated every second or two rewrites open.json each time.** (p3) [perf] (added 2026-12-31) (done 2026-12-31 16:17) tens of thousands of small writes a day from a live task card
       `_open_changed` (`manager.py`) waits `OPEN_SAVE_MS` (100 ms), good for bursts only. Fix: save soon when
       something opens or closes, and at most every 10 s or so for a replacement (critical ones at once).
 

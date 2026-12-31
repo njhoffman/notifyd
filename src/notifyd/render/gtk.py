@@ -63,7 +63,8 @@ from notifyd.render.css import (  # noqa: E402
 BUTTONS = {1: 'left', 2: 'middle', 3: 'right'}
 MAX_BUTTONS = 12         # actions drawn as buttons (`notifyd ctl action` has them all)
 REPLY_BUTTON_CHARS = 20
-TIMEOUT_BAR_TICK = 100   # ms between timeout-bar updates
+TIMEOUT_BAR_TICK, TIMEOUT_BAR_SLOWEST = 100, 5000   # ms between timeout-bar updates: one per pixel, within these
+LABEL_CHARS = 10         # a wrapped label's smallest width: GTK lays the text out that narrow to measure it
 TIMEOUT_BAR_DEFAULTS = {'color': '#00d7d7', 'background': 'transparent', 'height': 2}   # thin and cyan
 IMAGE_HINTS = ('image-data', 'image_data')
 IMAGE_PATH_HINTS = ('image-path', 'image_path')
@@ -146,8 +147,10 @@ class TimeoutBar(Gtk.DrawingArea):
 
     def set_fraction(self, fraction):
         fraction = min(max(fraction, 0.0), 1.0)
-        if fraction != self.fraction:
-            self.fraction = fraction
+        pixels = self.get_allocated_width() * self.get_scale_factor()
+        moved = round(fraction * pixels) != round(self.fraction * pixels)
+        self.fraction = fraction
+        if moved:
             self.queue_draw()
 
     def get_fraction(self):
@@ -169,9 +172,9 @@ class StyledProgressBar(Gtk.DrawingArea):
     """A progress bar with a gradient or striped fill, or a moving one (progress_look's LOOK), drawn with
     cairo. A gradient is laid out across the whole trough, so the fill shows as much of it as it covers.
     An animation takes its phase from the clock, so a card rebuilt by an update carries on smoothly; it
-    runs only when ANIMATE (a popup) and the bar is neither empty nor full."""
+    runs only when ANIMATE (a popup) and the bar is neither empty nor full, and while the bar is on screen."""
 
-    FRAME_MS = 33          # at most ~30 redraws a second while it moves
+    FRAME_MS = 33          # ~30 redraws a second while it moves (a tick callback wakes at the screen's rate)
     STRIPE_ALPHA = 0.18    # the lighter stripes of a striped fill
     FLOW_ALPHA = 0.12      # the faint stripes `flow` lays over a solid or gradient fill
     SHIMMER_ALPHA = 0.35
@@ -185,37 +188,35 @@ class StyledProgressBar(Gtk.DrawingArea):
         self.colors = [rgba(c) or rgba('#ffffff') for c in look['colors']]
         self.background = rgba(look['background'])
         self.clock = clock
-        self.last_frame = 0.0
         self.set_size_request(-1, round(look['height']))
         self.set_hexpand(True)
         context = self.get_style_context()
         context.add_class('styled-progress')
         context.add_class(f"fill-{look['fill']}")
-        self.tick = None
-        if animate and look['animation'] != 'none' and 0 < self.fraction < 1:   # empty or full: nothing moves
+        self.timer = None
+        self.animating = animate and look['animation'] != 'none' and 0 < self.fraction < 1   # empty, full: still
+        if self.animating:
             context.add_class(f"animation-{look['animation']}")
-            self.tick = self.add_tick_callback(self.on_tick)
+            self.connect('map', self.start)
+            self.connect('unmap', self.stop)
+            self.connect('destroy', self.stop)
         self.connect('draw', self.on_draw)
-        self.connect('destroy', self.on_destroy)
-
-    @property
-    def animating(self):
-        return self.tick is not None
 
     def get_fraction(self):
         return self.fraction
 
-    def on_tick(self, _widget, _frame_clock):
-        now = self.clock()
-        if now - self.last_frame >= self.FRAME_MS / 1000:
-            self.last_frame = now
-            self.queue_draw()
+    def start(self, _widget):
+        if self.timer is None:
+            self.timer = GLib.timeout_add(self.FRAME_MS, self.on_frame)
+
+    def on_frame(self):
+        self.queue_draw()
         return GLib.SOURCE_CONTINUE
 
-    def on_destroy(self, _widget):
-        if self.tick is not None:
-            self.remove_tick_callback(self.tick)
-            self.tick = None
+    def stop(self, _widget):
+        if self.timer is not None:
+            GLib.source_remove(self.timer)
+            self.timer = None
 
     def rounded(self, cr, width, height):
         radius = min(self.look['radius'], height / 2, width / 2)
@@ -675,7 +676,9 @@ class GtkRenderer:
             bar = TimeoutBar(look['color'], look['background'], look['height'])
             bar.set_margin_top(6)
             card.pack_end(bar, False, False, 0)
-            self.timeout_bars[n.id] = (bar, n.timeout, GLib.timeout_add(TIMEOUT_BAR_TICK, self.tick_timeout_bar, n.id))
+            pixels = max(int(settings.get('width') or 350) * self.scale(), 1)
+            every = min(max(n.timeout // pixels, TIMEOUT_BAR_TICK), TIMEOUT_BAR_SLOWEST)
+            self.timeout_bars[n.id] = (bar, n.timeout, GLib.timeout_add(every, self.tick_timeout_bar, n.id))
             self.tick_timeout_bar(n.id)
         window.add(events)
         if parts['wrap'] is not None and not parts['wrap']['done']:
@@ -690,18 +693,24 @@ class GtkRenderer:
         limit = int(settings.get('max-height') or 0)
         height = min(height, limit) if height and limit else height
         limit = height or limit
-        if most or limit:
-            window.get_child().show_all()          # hidden widgets have no size
+        window.get_child().show_all()              # hidden widgets have no size
         width = int(settings.get('width') or 350)
         window.set_size_request(-1, -1)            # an update: not at least as wide as before
         if most:
             # labels that wrap ask for next to no width: measured with all they would like to have
             labels = [w for w in all_widgets(window) if isinstance(w, Gtk.Label) and w.get_max_width_chars() == 1]
+            smallest = [label.get_width_chars() for label in labels]
             for label in labels:
                 label.set_max_width_chars(-1)
+                label.set_width_chars(-1)
             width = min(most, window.get_preferred_width()[1])
-            for label in labels:
+            for label, chars in zip(labels, smallest, strict=True):
                 label.set_max_width_chars(1)
+                label.set_width_chars(chars)
+        if window.get_child().get_preferred_width()[0] > width:     # too narrow for LABEL_CHARS beside a picture
+            for label in all_widgets(window):
+                if isinstance(label, Gtk.Label) and label.get_width_chars() == LABEL_CHARS:
+                    label.set_width_chars(-1)
         window.set_size_request(width, height or -1)
         window.set_default_size(width, height or -1)
         if limit:
@@ -1184,6 +1193,7 @@ class GtkRenderer:
             label.set_line_wrap(True)
             label.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
             label.set_max_width_chars(1)    # take the width the window gives, wrap within it
+            label.set_width_chars(LABEL_CHARS)
             label.set_hexpand(True)
         else:
             label.set_ellipsize(Pango.EllipsizeMode.END)
