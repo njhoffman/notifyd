@@ -304,14 +304,21 @@ dnd() {
   clear_all
   say 'ctl inhibit holds them back while a command runs (a recording, a game), then shows what waited'
   shell "notifyd ctl inhibit --reason 'a screen recording' -- sleep 3"
-  local seconds=3
-  [[ -n $fast ]] && seconds=1
-  "$notifyd" ctl inhibit --reason 'a screen recording' -- sleep "$seconds" &
-  local inhibitor=$!
+  # the "recording" lasts until a line comes through a pipe: however slow the machine, it is still on when the
+  # notification comes. This shell keeps the pipe open (the command does not), so it also ends with the demo
+  local stop=$work/recording inhibitor recording
+  mkfifo "$stop"
+  exec {recording}<>"$stop"
+  "$notifyd" ctl inhibit --reason 'a screen recording' -- sh -c 'read -r _ < "$1"' sh "$stop" {recording}>&- &
+  inhibitor=$!
   for _ in $(seq 100); do [[ -n $("$notifyd" ctl bar --format '{inhibit}') ]] && break; sleep 0.05; done
   "$send" -a demo 'Waited for the recording' 'shown when ctl inhibit ended'
   say "held back for: $("$notifyd" ctl bar --format '{inhibit}')"
+  pause 2
+  echo >&"$recording"
   wait "$inhibitor"
+  exec {recording}>&-
+  rm "$stop"
   pause 3
 }
 

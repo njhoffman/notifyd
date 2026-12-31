@@ -143,7 +143,7 @@ Reviewed: 2026-12-31
 
 ## Tests, docs and CI
 
-- [~] **The demo's do-not-disturb test fails now and then on a busy machine.** (p3) [test] (added 2026-12-31) `ctl inhibit` holds for one second there, and two commands have to finish within it
+- [x] **The demo's do-not-disturb test fails now and then on a busy machine.** (p3) [test] (added 2026-12-31) (done 2026-12-31 16:51) `ctl inhibit` holds for one second there, and two commands have to finish within it
       `tests/test_demo.py::test_the_tour_snoozes_holds_back_and_reads_the_history` failed once in a parallel
       run at load 22 and passed alone. `tools/demo.sh` `dnd` runs `ctl inhibit -- sleep 1` with `--fast`, then
       `notifyd-send` and `ctl bar`. Fix: inhibit on a command that ends when the demo says so (reading a fifo)
