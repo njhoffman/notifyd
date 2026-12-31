@@ -23,9 +23,10 @@ reference, `docs/design.md` the architecture, `docs/research.md` what other daem
 - `server.py`: D-Bus, the spec's interface and notifyd's own (`io.github.njhoffman.Notifyd`, for `ctl`).
 - `manager.py`: every notification's state: ids, replacing, queues, timers, closing, actions, history.
   Its mixins: `state.py` (state.json, open.json), `timed.py` (pause, modes, schedule, inhibit),
-  `parked.py` (snoozed and hidden ones).
+  `parked.py` (snoozed and hidden ones, and those left open after their time).
 - `rules.py`: matching, rewrites, `resolve()` (a notification's settings). `config.py`: `DEFAULTS`,
   validation, presets. `model.py`: `Notification` and the hint names.
+- `sliders.py`, `mpris.py`, `volume.py`, `brightness.py`: what the center's rows read and set.
 - `render/gtk.py`: the popups. `render/center.py`: the notification center. `render/css.py`: style to CSS.
 - `effects.py`: `run:` commands, filters, sounds, idle time. `markup.py`: Pango markup.
 - `cli.py`, `send.py`: the two commands. `helptext.py`, `manpage.py`, `completion.py`, `topics.py` make

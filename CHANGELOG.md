@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.77.0] - 2026-12-31
+
 ### Added
 
 - `on-expire: hide` (also in a rule): a notification whose popup timed out stays open in the center, so its

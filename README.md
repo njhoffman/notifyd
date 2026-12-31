@@ -11,8 +11,10 @@ combines the best parts of deadd-notification-center and dunst:
 - hiding: an app, or one notification with all its updates, for good or for a while (`notifyd ctl hide --app Slack
   --for 1h`, `H` in the center, or a click)
 - a size, a place on the screen and hidden parts for one notification, from a rule or its sender
-- a notification center with the history, now playing, volume, do not disturb and modes, run from
-  the keyboard, where a chat notification can be answered (inline reply)
+- a notification center with the history, now playing, volume, sliders of your own, do not disturb and modes,
+  run from the keyboard, where a chat notification can be answered (inline reply), also after its popup
+  timed out (`on-expire: hide`)
+- popups on one monitor, or on every one (`position.monitor: all`)
 - do not disturb for a while (`notifyd ctl pause --for 1h`), timed modes, closing by app or text,
   and a status-bar line with what is held back or was missed
 - a Copy button for one-time codes, and popups that screen readers announce
