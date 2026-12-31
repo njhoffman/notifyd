@@ -53,7 +53,7 @@ BINDINGS = [
     (('Return', 'KP_Enter'), 'enter', 'act on the card (shows a closed one again)', ('activate',)),
     (('d', 'Delete'), 'd / delete', 'close it, or forget it from history', ('remove',)),
     (('z',), 'z', 'snooze an open card (snooze-default, 10m), or end its snooze', ('snooze_selected',)),
-    (('h',), 'h', 'hide an open card (its updates too), or show a hidden one', ('hide_selected',)),
+    (('h',), 'h', 'hide an open card (its updates too), or show a hidden or timed-out one', ('hide_selected',)),
     (('H',), 'H', "hide the card's app (new ones too), or show it again", ('hide_app_selected',)),
     (('slash',), '/', 'search the cards (enter keeps the filter, esc clears it)', ('start_search',)),
     (('e',), 'e', 'whole body of the card, or three lines', ('toggle_expand',)),
@@ -1296,6 +1296,8 @@ class Center:
         """Close what is open and forget the history; while searching, only what matches."""
         if not self.search_text:
             self.manager.close_all()
+            for nid in list(self.manager.expired):
+                self.manager.close(nid, DISMISSED)
             self.manager.forget()
             return
         for entry in self.manager.listing():

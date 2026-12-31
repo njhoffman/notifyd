@@ -1,12 +1,56 @@
-"""Open notifications that are off the screen: snoozed until a time, or hidden (one, or an app's)."""
+"""Open notifications that are off the screen: snoozed until a time, hidden (one, or an app's), or left open
+in the center after their time (on-expire: hide)."""
 
 import time
 
 from notifyd.clock import MAX_TIMED, MIN_RESUME_MS, WallTimer, _span
+from notifyd.images import IMAGE_HINTS
+from notifyd.model import EXPIRED
+
+# on-expire: hide keeps this many open, for this long; then the oldest really close
+MAX_EXPIRED, EXPIRED_KEPT = 50, 24 * 3600   # s
+MAX_EXPIRED_BYTES = 64 * 1024 * 1024        # of the pictures their senders sent with them
+
+
+def _image_bytes(n):
+    """How much memory the pixels sent with N take."""
+    return sum(len(data[6]) for data in map(n.hints.get, IMAGE_HINTS)
+               if isinstance(data, (tuple, list)) and len(data) == 7 and hasattr(data[6], '__len__'))
 
 
 class ParkedMixin:
     """The part of Manager that snoozes and hides."""
+
+    def _keep_expired(self, n):
+        """N's time is up and its on-expire is hide: off the screen, but open (its actions and reply work in the
+        center) and counted as missed, until it is closed, replaced, or among the oldest past the limits."""
+        nid = n.id
+        self._cancel_timer(nid)
+        self.hovered.pop(nid, None)
+        self._end_hide_timer(nid)
+        shown = nid in self.displayed
+        for queue in (self.displayed, self.hidden):
+            if nid in queue:
+                queue.remove(nid)
+        if shown:
+            self._render('close', nid, nid)
+        self.expired[nid] = WallTimer(self.scheduler, time.time() + EXPIRED_KEPT, lambda: self.close(nid, EXPIRED))
+        self.missed += 1
+        self.log.emit('hidden', n, reason='its time is up; open in the center')
+        self._save_state()
+        while len(self.expired) > 1 and (
+                len(self.expired) > MAX_EXPIRED
+                or sum(_image_bytes(self.active[i]) for i in self.expired) > MAX_EXPIRED_BYTES):
+            self.close(next(iter(self.expired)), EXPIRED)
+        self._fill_waiting()
+        self._waiting_changed()
+
+    def _drop_expired(self, nid):
+        """NID is no longer one of those left open after their time; whether it was."""
+        timer = self.expired.pop(nid, None)
+        if timer is not None:
+            timer.cancel()
+        return timer is not None
 
     def snooze(self, nid, seconds=0):
         """Hide open notification NID for SECONDS (0: snooze-default) and show it again then, as itself:
@@ -27,6 +71,7 @@ class ParkedMixin:
         if shown:
             self._render('close', nid, nid)
         self._unpark(nid)
+        self._drop_expired(nid)
         self._park(n, time.time() + seconds)
         self.log.emit('snoozed', n, reason=f'for {_span(seconds)}')
         self._fill_waiting()
@@ -119,6 +164,9 @@ class ParkedMixin:
             if seconds:
                 self._hide_until(nid, time.time() + seconds)
             return True
+        if nid in self.expired and not seconds:   # off the screen already
+            return True
+        self._drop_expired(nid)
         timer = self._cancel_timer(nid)
         left = max(timer[1] - self.scheduler.now(), 0) if timer else 0
         left = max(left, self.hovered.pop(nid, 0))
@@ -152,7 +200,8 @@ class ParkedMixin:
         if seconds:
             self._hide_until(app.casefold(), time.time() + seconds)
         self._save_state()
-        ids = [nid for nid, n in self.active.items() if nid not in self.hidden and self._app_hidden(n)
+        ids = [nid for nid, n in self.active.items()
+               if nid not in self.hidden and nid not in self.expired and self._app_hidden(n)
                and app.casefold() in (n.app.casefold(), n.sent.get('app', n.app).casefold())]
         for nid in ids:
             self.hide(nid)
@@ -161,7 +210,11 @@ class ParkedMixin:
 
     def unhide(self, nid=None):
         """Show hidden notification NID again (None: every one, and no app stays hidden), as a new arrival;
-        how many came back."""
+        how many came back. By its id also one left open after its time (on-expire: hide)."""
+        if nid is not None and self._drop_expired(nid):
+            self.log.emit('unhidden', self.active[nid])
+            self._hold_or_place(self.active[nid])
+            return 1
         ids = [i for i in self.hidden if nid is None or i == nid]
         if nid is None and self.hidden_apps:
             for app in self.hidden_apps:

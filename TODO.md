@@ -175,7 +175,7 @@ Reviewed: 2026-12-31
       `ParkedMixin.unhide` calls `_hold_or_place`, whose `why_held` only lets critical ones and `n.again`
       through a pause. Asked for by hand, it should show as `pop` does (not over the lock).
 
-- [~] **Keep a notification open in the center after its popup times out.** (p2) [feature] (added 2026-12-31) once it expires its buttons, reply field and links are dead
+- [x] **Keep a notification open in the center after its popup times out.** (p2) [feature] (added 2026-12-31) (done 2026-12-31 16:27) once it expires its buttons, reply field and links are dead
       The sender hears `NotificationClosed` at once, so nothing can be done with a missed message later;
       dunst #1065 and mako #616 ask for this, and swaync keeps them live. `on-expire: hide` (also in a rule;
       `close` by default) would take the popup off through `ParkedMixin` with no signal until it is dismissed.

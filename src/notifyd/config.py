@@ -44,6 +44,7 @@ DEFAULTS = {
     'lock': {'pause': False, 'processes': ['i3lock', 'xsecurelock', 'slock', 'betterlockscreen']},
     'indicate-waiting': True,    # +N on the last popup while N wait for room
     'timeout-bar': False,        # true: a thin bar along the popup drains as its timer runs
+    'on-expire': 'close',        # or hide: once its time is up it leaves the screen but stays open in the center
     'ignore-close': False,       # true (in a rule): the app closing its own notification is ignored
     'fullscreen': 'show',        # or delay: wait while the focused window is fullscreen (not critical ones)
     'hide': [],                  # parts not shown: app-icon, app-name, time, title, body, image, actions, progress
@@ -415,7 +416,8 @@ BOOL_KEYS = (('stack-duplicates',), ('indicate-waiting',), ('skip',), ('copy-cod
              ('center', 'brightness'), ('center', 'modes'), ('center', 'keyboard'), ('center', 'remote-art'),
              ('center', 'group'))
 # settings with a fixed set of values (anything else silently did nothing)
-CHOICE_KEYS = {('center', 'side'): ('left', 'right'), ('log', 'level'): ('debug', 'info', 'warn', 'error'),
+CHOICE_KEYS = {('on-expire',): ('close', 'hide'),
+               ('center', 'side'): ('left', 'right'), ('log', 'level'): ('debug', 'info', 'warn', 'error'),
                ('log', 'format'): ('pretty', 'json'), ('log', 'color'): ('auto', 'always', 'never')}
 CLICK_VALUES = ('dismiss', 'dismiss-all', 'default-action', 'hide', 'hide-app', 'none')
 

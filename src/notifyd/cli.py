@@ -1124,8 +1124,9 @@ def build_parser():
     listing = add_command(
         commands, 'list', 'Show the open notifications: on screen, waiting, held back',
         details="""On screen (newest first), waiting for room, held back by pause, waiting for a fullscreen
-        window to go, snoozed, and new ones still in their filter. With --json each has a state: shown,
-        waiting, held, fullscreen, snoozed (with snoozed_until) or filtering.""",
+        window to go, snoozed, hidden, left open after their time (on-expire: hide), and new ones still in
+        their filter. With --json each has a state: shown, waiting, held, fullscreen, snoozed (with
+        snoozed_until), hidden, expired or filtering.""",
         examples=[('notifyd ctl list', 'The open notifications'),
                   ('notifyd ctl list --hidden --ids', 'The ids of the hidden ones')])
     arg(listing, '--hidden', action='store_true', help='Only the hidden ones')

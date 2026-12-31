@@ -121,6 +121,7 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
         self.arrivals = {}          # app -> (when its recent new cards came, when they stop counting), for rate-limit
         self.snoozed = {}           # id -> (WallTimer, wall-clock time it shows again): hidden, still open
         self.hidden = []            # ids hidden (ctl hide, a click), still open: updates leave them hidden
+        self.expired = {}           # id -> WallTimer: off the screen after their time, still open (on-expire: hide)
         self.hidden_apps = []       # apps whose notifications come in hidden (ctl hide --app), kept over a restart
         self.hide_timers = {}       # id, or an app's casefolded name -> (WallTimer, until): hidden for a while
         self.snooze_restore = None  # while load restores snoozed ones: when the one being restored wakes
@@ -327,7 +328,7 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
     def _replace_target(self, n):
         """The id N replaces: its replaces_id, the same app and stack tag, its group-by group or an identical
         one (stack-duplicates), open or still in its filter; else 0. The last two and rate-limit pass over a
-        snoozed or hidden one (a new message must not vanish into it) and over a critical one when N is not."""
+        snoozed, hidden or expired one (a new message must not vanish into it) and over a critical one when N is not."""
         if n.replaces_id and (n.replaces_id in self.active or n.replaces_id in self.filtering):
             return n.replaces_id
         others = self._open_and_filtering()
@@ -339,7 +340,7 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
         group = n.settings.get('group-by') or []
         if not (group or n.settings.get('stack-duplicates') or n.settings.get('rate-limit')):
             return 0                              # nothing else to look for: no pass over every open one
-        parked, critical = {*self.snoozed, *self.hidden}, n.urgency >= 2
+        parked, critical = {*self.snoozed, *self.hidden, *self.expired}, n.urgency >= 2
         others = [(nid, other) for nid, other in others
                   if nid not in parked and (critical or other.urgency < 2)]
         if group:
@@ -413,6 +414,9 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
                 self._hold_or_place(n)
             else:
                 self._start_timer(n)
+        elif n.id in self.expired:                # news of one whose time was up: it shows as a new one would
+            self._drop_expired(n.id)
+            self._hold_or_place(n)
         elif n.id in self.held_back:
             if not self.why_held(n):
                 self.held_back.remove(n.id)
@@ -512,7 +516,10 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
             self.timers.pop(nid, None)
             self._start_timer(n, IDLE_RECHECK_MS)
             return
-        self.close(nid, EXPIRED)
+        if n.settings.get('on-expire') == 'hide' and self._kept(n) and not n.again:
+            self._keep_expired(n)
+        else:
+            self.close(nid, EXPIRED)
 
     def _cancel_timer(self, nid):
         timer = self.timers.pop(nid, None)
@@ -566,6 +573,7 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
         held = nid in self.held_back or nid in self.snoozed
         self._unpark(nid)
         self._end_hide_timer(nid)
+        counted = self._drop_expired(nid)          # its popup timed out before: missed since then
         for queue in (self.displayed, self.waiting, self.held_back, self.deferred, self.hidden):
             if nid in queue:
                 queue.remove(nid)
@@ -576,7 +584,7 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
             self.log.emit(REASON_NAMES.get(reason, 'closed'), n)
             self.on_closed(nid, reason)
             self._hook(n, 'close', NOTIFYD_CLOSE_REASON=REASON_NAMES.get(reason, 'closed'))
-            if reason == EXPIRED:                  # it timed out unclicked: missed until the center opens
+            if reason == EXPIRED and not counted:  # it timed out unclicked: missed until the center opens
                 self.missed += 1
                 self._save_state()
         if held:
@@ -829,8 +837,9 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
                 self.close(nid, UNDEFINED)
             elif self.active.pop(nid, None) is not None:
                 self.on_closed(nid, UNDEFINED)
-        count = self.close_all(CLOSED) + len(self.hidden)
+        count = self.close_all(CLOSED) + len(self.hidden) + len(self.expired)
         self._close_each(list(self.hidden), CLOSED)
+        self._close_each(list(self.expired), EXPIRED)
         self._save_open()                         # nothing is open any more: the next start finds no crash
         return count
 
@@ -1119,7 +1128,7 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
         out = []
         for state, ids in (('shown', self.displayed), ('waiting', self.waiting), ('held', self.held_back),
                            ('fullscreen', self.deferred), ('snoozed', list(self.snoozed)),
-                           ('hidden', list(self.hidden))):
+                           ('hidden', list(self.hidden)), ('expired', list(reversed(self.expired)))):
             for nid in ids:
                 n = self.active[nid]
                 out.append({**n.summary_dict(), 'state': state, 'action_labels': dict(n.actions),
@@ -1143,6 +1152,7 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
             'held_back': len(self.held_back),
             'snoozed': len(self.snoozed),
             'hidden': len(self.hidden),
+            'expired': len(self.expired),
             'hidden_apps': list(self.hidden_apps),
             'hidden_until': self.hidden_until(),
             'deferred': len(self.deferred),

@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `on-expire: hide` (also in a rule): a notification whose popup timed out stays open in the center, so its
+  buttons, reply field and links still work (the newest 50, for up to 24 hours).
+
 ## [0.76.3] - 2026-12-31
 
 ### Fixed

@@ -119,7 +119,8 @@ class StateMixin:
         if not self.keep_open or not self.open_path or not self.started:
             return
         elsewhere = {*self.snoozed, *(self.held_back if self.paused else ())}
-        self._write_open([{'entry': self._entry(n), 'record': self._held_record(n), 'restored': n.restored}
+        self._write_open([{'entry': self._entry(n), 'record': self._held_record(n), 'restored': n.restored,
+                           **({'expired': True} if nid in self.expired else {})}
                           for nid, n in self.active.items() if nid not in elsewhere and self._kept(n)])
 
     def _write_open(self, records):
@@ -148,6 +149,9 @@ class StateMixin:
         for record in records if isinstance(records, list) else []:
             entry = record.get('entry') if isinstance(record, dict) else None
             if not valid_entry(entry):
+                continue
+            if record.get('expired'):             # its popup had timed out: counted as missed then
+                self.history.append({**entry, 'closed': 'expired', 'closed_at': time.time()})
                 continue
             if entry.get('urgency') == 'critical' and not record.get('restored') \
                     and isinstance(record.get('record'), dict):

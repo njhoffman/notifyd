@@ -516,7 +516,7 @@ Show the open notifications: on screen, waiting, held back.
 notifyd ctl list [switches]
 .fi
 .PP
-On screen (newest first), waiting for room, held back by pause, waiting for a fullscreen window to go, snoozed, and new ones still in their filter. With \-\-json each has a state: shown, waiting, held, fullscreen, snoozed (with snoozed_until) or filtering.
+On screen (newest first), waiting for room, held back by pause, waiting for a fullscreen window to go, snoozed, hidden, left open after their time (on\-expire: hide), and new ones still in their filter. With \-\-json each has a state: shown, waiting, held, fullscreen, snoozed (with snoozed_until), hidden, expired or filtering.
 .TP
 \fB\-\-hidden\fR
 Only the hidden ones

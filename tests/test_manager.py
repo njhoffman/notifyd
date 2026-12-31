@@ -1810,6 +1810,15 @@ def test_what_is_open_at_a_crash_is_in_the_history_and_critical_ones_show_again(
     assert m.displayed == [] and len(m.history) == 4 and m.history[-1]['closed'] == 'closed'
 
 
+def test_one_kept_open_after_its_time_is_not_missed_twice_by_a_crash(crashing):
+    m = crashing('on-expire: hide\ntimeout: 1s\n')
+    m.notify('a', summary='seen late', hints=CRITICAL, timeout=1000)
+    m.scheduler.advance(1200)
+    assert m.missed == 1
+    m = crashing()
+    assert m.missed == 1 and m.displayed == [] and [e['closed'] for e in m.history] == ['expired']
+
+
 def test_updates_of_an_open_one_are_saved_less_often(crashing):
     m = crashing()
 
@@ -2097,6 +2106,79 @@ def test_a_hidden_one_expires_and_its_place_is_free(make_manager):
     assert m.displayed == [second]
     s.advance(1)
     assert m.displayed == []
+
+
+STAY = 'timeout: 5s\non-expire: hide\n'
+
+
+def test_one_kept_open_after_its_time(make_manager):
+    m, s, renderer, events, closed, actions = make_manager(STAY + 'max-visible: 1')
+    nid = m.notify('chat', summary='Ann', actions=['open', 'Open'])
+    after = m.notify('chat', summary='Bob')
+    s.advance(5000)
+    assert ('close', nid) in renderer.calls and m.displayed == [after]     # its place is free
+    assert closed == [] and m.missed == 1 and m.status()['expired'] == 1 and len(m.history) == 0
+    assert [(e['id'], e['state']) for e in m.listing()] == [(after, 'shown'), (nid, 'expired')]
+    assert m.close_all() == 1 and nid in m.active                          # what is on screen only
+    assert m.invoke(nid, 'open') and actions == [(nid, 'open')]            # its button still works
+    assert closed[-1] == (nid, DISMISSED) and m.expired == {} and m.missed == 1
+    assert 'expired' not in kinds(events)
+
+
+def test_one_kept_open_really_closes_after_a_day_or_past_the_limit(make_manager, monkeypatch):
+    m, s, _r, _e, closed, _a = make_manager(STAY)
+    nid = m.notify('a', summary='1')
+    s.advance(5000 + 24 * 3600 * 1000 - 1000)
+    assert closed == []
+    s.advance(1000)
+    assert closed == [(nid, EXPIRED)] and m.missed == 1 and m.history[-1]['closed'] == 'expired'   # counted once
+    monkeypatch.setattr('notifyd.parked.MAX_EXPIRED', 2)
+    ids = [m.notify('a', summary=str(i)) for i in range(4)]
+    s.advance(5000)
+    assert list(m.expired) == ids[2:] and [i for i, _r in closed[1:]] == ids[:2]
+    monkeypatch.setattr('notifyd.parked.MAX_EXPIRED_BYTES', 100)           # large pictures: fewer
+    big = m.notify('a', summary='big', hints={'image-data': (5, 5, 20, True, 8, 4, bytes(100))})
+    s.advance(5000)
+    assert list(m.expired) == [*ids[3:], big]
+    m.shutdown()
+    assert m.active == {} and closed[-1] == (big, EXPIRED)
+
+
+def test_one_kept_open_shows_again(make_manager):
+    m, s, *_ = make_manager(STAY)
+    nid = m.notify('a', summary='10%', hints={'x-dunst-stack-tag': 't'})
+    same = m.notify('b', summary='same')
+    s.advance(5000)
+    assert m.notify('a', summary='20%', hints={'x-dunst-stack-tag': 't'}) == nid and m.displayed == [nid]   # news
+    assert m.notify('b', summary='same') != same                           # a repeat is a new message
+    s.advance(5000)
+    assert m.unhide() == 0 and m.displayed == []                           # not with every hidden one
+    assert m.unhide(nid) == 1 and m.displayed == [nid]
+    s.advance(5000)
+    assert m.hide(nid) and nid in m.expired and m.hide_app('a') == 0
+    m.snooze(nid, 60)
+    assert nid in m.snoozed and nid not in m.expired
+    assert m.close(same) and same not in m.expired
+
+
+def test_which_ones_are_not_kept_open(make_manager):
+    m, s, _r, _e, closed, _a = make_manager(STAY + 'rules:\n- match: {app: secret}\n  history: {keep: false}\n'
+                                            '- match: {app: plain}\n  on-expire: close\n')
+    ids = [m.notify('a', summary='t', hints={'transient': True}), m.notify('secret', summary='s'),
+           m.notify('plain', summary='p')]
+    s.advance(5000)
+    assert sorted(i for i, _r in closed) == ids and m.expired == {}
+    again = m.pop()
+    s.advance(5000)
+    assert again not in m.active and m.expired == {}
+
+
+def test_a_hidden_one_kept_open_after_its_time(make_manager):
+    m, s, *_ = make_manager(STAY)
+    nid = m.notify('a', summary='x')
+    m.hide(nid)
+    s.advance(5000)
+    assert m.hidden == [] and list(m.expired) == [nid]
 
 
 def test_hide_then_hover_snooze_and_pause(make_manager):
