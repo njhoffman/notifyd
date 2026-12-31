@@ -877,3 +877,61 @@ def test_center_keyboard(pactl):
         assert result.stdout.strip() == 'ok'
         changes = [line for line in log_lines(pactl) if line.startswith('set-')]
         assert changes == ['set-sink-volume @DEFAULT_SINK@ 70%'], changes   # debounced: the last step
+
+
+PLAYERS_SCRIPT = CENTER_PRELUDE + r"""
+from notifyd import mpris
+manager.config.settings['center'].update(volume=False, brightness=False, keyboard=False)
+assert wait_for(lambda: len(center.players.props) == 2)
+center.toggle('show')
+def scale():
+    found = widgets(center.window, Gtk.Scale)
+    return found[0] if found else None
+assert center.now_playing()['player'] == 'song'                        # playing beats paused
+assert wait_for(lambda: scale() is not None and 60 <= scale().get_value() < 70), 'a third of 180 s'
+before = scale().get_value()
+assert wait_for(lambda: scale().get_value() > before, 2500), 'it moves on while it plays'
+for value in (100, 110, 120):
+    scale().set_value(value)
+    spin(20)
+spin(400)
+center.on_position('org.mpris.MediaPlayer2.song', 30_000_000)          # Seeked: a jump made elsewhere
+assert 30 <= scale().get_value() < 32
+switch, = [b for b in widgets(center.window, Gtk.Button) if b.get_label() == '⇄']
+switch.clicked()
+assert wait_for(lambda: scale() is None), 'the other player tells no length'
+assert center.now_playing()['player'] == 'tab'
+center.player('Next')
+center.next_player()
+assert center.now_playing()['player'] == 'song'
+center.hide()
+assert wait_for(lambda: center.seek_ticker is None, 2500), 'no timer while it is closed'
+print('ok')
+"""
+
+
+def test_center_seek_bar_and_choice_of_player(center_display, pactl):
+    import signal
+    if not shutil.which('dbus-daemon'):
+        pytest.skip('needs dbus-daemon')
+    bus = subprocess.Popen(['dbus-daemon', '--session', '--nofork', '--print-address=1', '--nosyslog'],
+                           stdout=subprocess.PIPE, text=True)
+    env = {**os.environ, 'DISPLAY': center_display, 'GIO_USE_VFS': 'local', 'XDG_CACHE_HOME': str(pactl / 'cache'),
+           'DBUS_SESSION_BUS_ADDRESS': bus.stdout.readline().strip()}
+    started = [bus]
+    try:
+        for args in (('Playing', 'Song', 'song', '180'), ('Paused', 'Tab', 'tab')):
+            started.append(subprocess.Popen([sys.executable, str(ROOT / 'tests' / 'fake_mpris.py'), *args], env=env,
+                                            stdout=subprocess.PIPE, text=True))
+            assert started[-1].stdout.readline().strip() == 'ready'
+        result = subprocess.run([sys.executable, '-c', PLAYERS_SCRIPT, str(ROOT / 'src'), str(ROOT / 'tests'),
+                                 str(pactl)], env=env, capture_output=True, text=True, timeout=30, check=False)
+        assert result.returncode == 0, result.stderr
+        for proc in started[1:]:
+            proc.send_signal(signal.SIGTERM)
+        assert started[1].stdout.read().split('\n')[:-1] == ['SetPosition /t/1 120000000']   # once, where it ended
+        assert started[2].stdout.read().split('\n')[:-1] == ['Next']
+    finally:
+        for proc in reversed(started):
+            proc.terminate()
+            proc.wait(5)

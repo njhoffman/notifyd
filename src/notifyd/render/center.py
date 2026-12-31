@@ -42,6 +42,7 @@ SCROLL_PRIORITY = GLib.PRIORITY_HIGH_IDLE + 15
 CARDS = 20          # history cards shown at first, and how many more each "show more" adds
 GRAB_TRIES, GRAB_RETRY = 10, 50   # i3 can still hold the keyboard right after its binding ran
 VOLUME_STEP = 5
+SEEK_DELAY = 200    # ms after the seek bar stops moving before the player is told
 TICK = 10           # seconds between updates of the clock, the volume and the brightness while it is open
 
 # key name -> Center method name (and argument)
@@ -69,6 +70,7 @@ BINDINGS = [
     (('space',), 'space', 'play / pause', ('player', 'PlayPause')),
     (('n',), 'n', 'next track', ('player', 'Next')),
     (('N',), 'N', 'previous track', ('player', 'Previous')),
+    (('P',), 'P', 'another player, when several have something to play', ('next_player',)),
     (('plus', 'equal', 'KP_Add'), '+', 'volume up', ('step_volume', VOLUME_STEP)),
     (('minus', 'KP_Subtract'), '-', 'volume down', ('step_volume', -VOLUME_STEP)),
     (('question',), '? / ctrl+/', 'this help', ('toggle_help',)),
@@ -156,6 +158,10 @@ class Center:
         renderer.log.listeners.append(self.on_event)
         self.bus = None
         self.players = None
+        self.player_choice = None  # the player picked with P, while it has something to play
+        self.position = None       # (player, us, monotonic time it was there) of what the row shows
+        self.seek_scale = None     # its bar: (scale, value-changed handler, what plays)
+        self.seek_ticker = None    # the timer that moves the bar while it plays and the center is open
         self.expanded = set()      # (opened, id) of cards whose whole body shows (`e`)
         self.button_widgets = []   # (button, spec) of center.buttons
         self.expanded_groups = set()   # apps whose history group shows every card (center.group)
@@ -178,7 +184,7 @@ class Center:
         try:
             self.bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
             # players kept from their signals: the now-playing row follows them without a blocking call
-            self.players = mpris.Players(self.bus, on_change=self.on_player)
+            self.players = mpris.Players(self.bus, on_change=self.on_player, on_seek=self.on_position)
         except GLib.Error:
             self.bus = None
 
@@ -231,6 +237,8 @@ class Center:
         self.window.show_all()
         if self.ticker is None:
             self.ticker = GLib.timeout_add_seconds(TICK, self.tick)
+        self.request_position()
+        self.follow_position()
         self.grab_keyboard()
         self.renderer.log.emit('info', message='center shown')
 
@@ -311,6 +319,50 @@ class Center:
 
     def on_player(self, *_args):
         self.on_event({'event': 'shown'})
+        if self.visible:
+            self.request_position()
+
+    def request_position(self):
+        """Ask the player on the row how far it is: it does not say when that changes, except for jumps."""
+        playing = self.now_playing()
+        if playing and playing['length']:
+            name = playing['name']
+            mpris.get_position(self.bus, name, lambda position: self.on_position(name, position))
+
+    def on_position(self, name, position):
+        if self.seek_scale is not None and name == self.seek_scale[2]['name']:
+            self.position = (name, position, time.monotonic())
+            self.move_seek_bar()
+
+    def current_position(self, playing):
+        """How far PLAYING is by now, in us."""
+        if self.position is None or self.position[0] != playing['name']:
+            return 0
+        _name, position, at = self.position
+        if playing['status'] == 'Playing':
+            position += (time.monotonic() - at) * 1_000_000 * playing['rate']
+        return min(max(position, 0), playing['length'])
+
+    def move_seek_bar(self):
+        if self.seek_scale is None or self.dragging:
+            return
+        scale, changed, playing = self.seek_scale
+        scale.handler_block_by_func(changed)
+        scale.set_value(self.current_position(playing) / 1_000_000)
+        scale.handler_unblock_by_func(changed)
+
+    def follow_position(self):
+        """Move the bar each second while the center is open and something plays."""
+        if self.seek_ticker is None and self.visible and self.seek_scale is not None \
+                and self.seek_scale[2]['status'] == 'Playing':
+            self.seek_ticker = GLib.timeout_add_seconds(1, self.seek_tick)
+
+    def seek_tick(self):
+        if not self.visible or self.seek_scale is None or self.seek_scale[2]['status'] != 'Playing':
+            self.seek_ticker = None
+            return False
+        self.move_seek_bar()
+        return True
 
     def refresh(self):
         self.pending = False
@@ -320,6 +372,7 @@ class Center:
         if self.visible:
             self.rebuild()
             self.window.show_all()
+            self.follow_position()
         return False
 
     # -- content --------------------------------------------------------------
@@ -338,7 +391,20 @@ class Center:
     def now_playing(self):
         if self.players is None or not self.settings().get('mpris', True):
             return None
-        return self.players.now_playing(self.settings().get('mpris-ignore') or ())
+        found = self.players.candidates(self.settings().get('mpris-ignore') or ())
+        if not found:
+            return None
+        chosen = next((state for state in found if state['name'] == self.player_choice), found[0])
+        return {**chosen, 'players': len(found)}
+
+    def next_player(self):
+        """`P`: the row (and its keys) for the next of the players that have something to play."""
+        found = self.players.candidates(self.settings().get('mpris-ignore') or ()) if self.players else []
+        names = sorted(state['name'] for state in found)
+        playing = self.now_playing()
+        if len(names) > 1 and self.settings().get('mpris', True):
+            self.player_choice = names[(names.index(playing['name']) + 1) % len(names)]
+            self.on_player()
 
     def volume_wanted(self):
         return self.settings().get('volume', True) and volume.available()
@@ -474,6 +540,7 @@ class Center:
         status.pack_end(by_app, False, False, 0)
         top.pack_start(status, False, False, 0)
 
+        self.seek_scale = None
         if playing:
             top.pack_start(self.player_row(playing), False, False, 0)
         level = self.volume_level if self.volume_wanted() else None
@@ -860,9 +927,43 @@ class Center:
         return False
 
     def player_row(self, playing):
+        """What plays, with its buttons, and a bar of how far it is when the player tells the length."""
+        row = self.player_buttons_row(playing)
+        outer = row
+        if playing.get('length'):
+            outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+            outer.pack_start(row, False, False, 0)
+            outer.pack_start(self.seek_bar(playing), False, False, 0)
+        outer.get_style_context().add_class('center-card')
+        outer.get_style_context().add_class('center-player')
+        return outer
+
+    def seek_bar(self, playing):
+        """How far PLAYING is; dragging it seeks where the player allows that."""
+        length, timer = playing['length'] / 1_000_000, None
+
+        def seek(value):
+            nonlocal timer
+            timer = None
+            self.position = (playing['name'], value * 1_000_000, time.monotonic())
+            mpris.seek(self.bus, playing['name'], playing['track'], value * 1_000_000)
+            return False
+
+        def changed(scale):
+            nonlocal timer
+            if timer is not None:                  # a drag: once it pauses
+                GLib.source_remove(timer)
+            timer = GLib.timeout_add(SEEK_DELAY, seek, scale.get_value())
+        total = mpris.track_time(playing['length'])
+        scale = self.slider(0, length, self.current_position(playing) / 1_000_000, changed,
+                            text=lambda value: f'{mpris.track_time(value * 1_000_000)} / {total}')
+        scale.set_sensitive(bool(playing['can_seek'] and playing['track']))
+        scale.get_style_context().add_class('center-seek')
+        self.seek_scale = (scale, changed, playing)
+        return scale
+
+    def player_buttons_row(self, playing):
         row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-        row.get_style_context().add_class('center-card')
-        row.get_style_context().add_class('center-player')
         slot = Gtk.Box()                          # the art, now or once it is downloaded
         row.pack_start(slot, False, False, 0)
         self.fill_art(slot, playing['art'])
@@ -888,6 +989,12 @@ class Center:
             button.set_relief(Gtk.ReliefStyle.NONE)
             button.connect('clicked', lambda _b, m=method: mpris.command(self.bus, playing['name'], m))
             buttons.pack_start(button, False, False, 0)
+        if playing.get('players', 1) > 1:
+            other = Gtk.Button(label='⇄')
+            other.set_relief(Gtk.ReliefStyle.NONE)
+            other.set_tooltip_text(f'another of the {playing["players"]} players (P)')
+            other.connect('clicked', lambda _b: self.next_player())
+            buttons.pack_start(other, False, False, 0)
         buttons.set_valign(Gtk.Align.CENTER)
         row.pack_end(buttons, False, False, 0)
         return row

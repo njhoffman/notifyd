@@ -78,7 +78,7 @@ Reviewed: 2026-12-31
       swaync has a generic `slider` widget (and #697 for ddcutil). `center.sliders: [{label, get, set, min,
       max}]`, with `get` printing a number and `set` given `NOTIFYD_VALUE`, covers `ddcutil setvcp 10`.
       ddcutil is slow: send only the last value of a drag, one command at a time.
-- [~] **A seek bar and a choice of player in the now-playing row.** (p3) [feature] (added 2026-12-31) `mpris.pick` shows one player, the first by name of those playing
+- [x] **A seek bar and a choice of player in the now-playing row.** (p3) [feature] (added 2026-12-31) (done 2026-12-31 16:34) `mpris.pick` shows one player, the first by name of those playing
       swaync #752, #744, #459. Next/previous player when several have a title, the last one that changed
       first; position from `Position` when the center opens, then the clock, `SetPosition` on a drag.
 - [x] **Group the center by something other than the app.** (p3) [feature] (added 2026-12-31) (done 2026-12-31 16:32) all of a browser's sites land in one group

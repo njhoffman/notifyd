@@ -123,3 +123,19 @@ def test_how_long_ago():
     from notifyd.clock import ago
     assert [ago(s) for s in (-5, 59, 60, 3599, 3600, 86399, 86400, 200_000)] == [
         'now', 'now', '1 min ago', '59 min ago', '1 h ago', '23 h ago', '1 d ago', '2 d ago']
+
+
+def test_track_times_lengths_and_the_order_of_players():
+    from notifyd.mpris import _state, candidates, track_time
+    assert [track_time(s * 1_000_000) for s in (-1, 7, 187, 3723)] == ['0:00', '0:07', '3:07', '1:02:03']
+
+    def state(name, status='Playing', length=5_000_000, track='/t/1', **props):
+        return _state(f'org.mpris.MediaPlayer2.{name}', {'PlaybackStatus': status, 'Metadata': {
+            'xesam:title': name, 'mpris:length': length, 'mpris:trackid': track}, **props})
+    good = state('a', CanSeek=True, Rate=1.5)
+    assert (good['length'], good['track'], good['can_seek'], good['rate']) == (5_000_000, '/t/1', True, 1.5)
+    odd = state('a', length='long', track='not a path', CanSeek='yes', Rate=float('nan'))
+    assert (odd['length'], odd['track'], odd['can_seek'], odd['rate']) == (0, '', False, 1.0)
+    assert state('a', length=-5)['length'] == state('a', length=2**62)['length'] == 0
+    states = [state('b', 'Paused'), state('c'), state('a'), state('d', 'Stopped')]
+    assert [s['player'] for s in candidates(states)] == ['c', 'a', 'b']

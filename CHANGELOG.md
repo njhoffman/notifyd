@@ -18,6 +18,8 @@ All notable changes to this project are documented here. The format follows
   browser can be groups of their own.
 - `center.sliders`: sliders that run your own commands, such as `ddcutil` for the brightness of an external
   monitor.
+- The now-playing row has a bar of how far the track is (drag it to seek), and `⇄` or `P` switches between players
+  when several have something to play; the one that changed last comes first.
 
 ## [0.76.3] - 2026-12-31
 

@@ -8,24 +8,34 @@ XML = '''<node>
   <interface name="org.mpris.MediaPlayer2.Player">
     <method name="Previous"/><method name="PlayPause"/><method name="Next"/>
     <property name="PlaybackStatus" type="s" access="read"/>
+    <method name="SetPosition"><arg type="o" direction="in"/><arg type="x" direction="in"/></method>
+    <signal name="Seeked"><arg type="x"/></signal>
     <property name="Metadata" type="a{sv}" access="read"/>
+    <property name="Position" type="x" access="read"/>
+    <property name="CanSeek" type="b" access="read"/>
   </interface>
 </node>'''
 
 STATUS = sys.argv[1] if len(sys.argv) > 1 else 'Playing'
 TITLE = sys.argv[2] if len(sys.argv) > 2 else 'Song'
 NAME = sys.argv[3] if len(sys.argv) > 3 else 'fake'
+LENGTH = int(sys.argv[4]) if len(sys.argv) > 4 else 0      # s; it is a third of the way in
 
 
-def on_call(_conn, _sender, _path, _iface, method, _params, invocation):
-    print(method, flush=True)
+def on_call(_conn, _sender, _path, _iface, method, params, invocation):
+    print(method, *params.unpack(), flush=True)
     invocation.return_value(None)
 
 
 def get_property(_conn, _sender, _path, _iface, prop):
     if prop == 'PlaybackStatus':
         return GLib.Variant('s', STATUS)
-    return GLib.Variant('a{sv}', {'xesam:title': GLib.Variant('s', TITLE),
+    if prop == 'Position':
+        return GLib.Variant('x', LENGTH * 1_000_000 // 3)
+    if prop == 'CanSeek':
+        return GLib.Variant('b', True)
+    timed = {'mpris:length': GLib.Variant('x', LENGTH * 1_000_000), 'mpris:trackid': GLib.Variant('o', '/t/1')}
+    return GLib.Variant('a{sv}', {**(timed if LENGTH else {}), 'xesam:title': GLib.Variant('s', TITLE),
                                   'xesam:artist': GLib.Variant('as', ['Artist']),
                                   'xesam:album': GLib.Variant('s', 'Album')})
 
