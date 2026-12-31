@@ -84,7 +84,7 @@ Reviewed: 2026-12-31
 - [~] **Group the center by something other than the app.** (p3) [feature] (added 2026-12-31) all of a browser's sites land in one group
       swaync #392. `center.group-by: [app, category]`, or a rule key `group: '{site}'` (a template, as the
       rewrites are) that the By app view uses in place of the app.
-- [~] **A setting for how times are written.** (p3) [feature] (added 2026-12-31) `%H:%M` is fixed in popups and in the center
+- [x] **A setting for how times are written.** (p3) [feature] (added 2026-12-31) (done 2026-12-31 16:30) `%H:%M` is fixed in popups and in the center
       `render/gtk.py` build_card and `render/center.py`. A `time-format` key (strftime), and `relative` for
       "5 min ago" in the center (xfce4-notifyd `date-time-format`, swaync #760, dunst `show_age_threshold`).
 - [~] **Show a notification on every monitor.** (p3) [feature] (added 2026-12-31) the most asked-for thing in dunst (#45) and mako (#200)

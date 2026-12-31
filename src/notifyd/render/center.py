@@ -22,7 +22,8 @@ import time
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango
 
 from notifyd import art, brightness, mpris, volume
-from notifyd.config import ConfigError, load_preset
+from notifyd.clock import ago
+from notifyd.config import RELATIVE, ConfigError, load_preset
 from notifyd.markup import plain_text
 from notifyd.model import DISMISSED
 from notifyd.render.css import build_css, resolve_style, style_class
@@ -78,10 +79,10 @@ _MODS = Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK | Gdk.Modifi
     | Gdk.ModifierType.SUPER_MASK
 
 
-def clock_time(when):
-    """Wall-clock time WHEN as 14:30, with the day unless it is today."""
+def clock_time(when, form='%H:%M'):
+    """Wall-clock time WHEN as FORM writes it, with the day unless it is today."""
     when = time.localtime(when)
-    return time.strftime('%H:%M' if when[:3] == time.localtime()[:3] else '%a %d %b %H:%M', when)
+    return time.strftime(form if when[:3] == time.localtime()[:3] else f'%a %d %b {form}', when)
 
 
 def toggle_key_matches(accelerator, keyval, state):
@@ -143,6 +144,7 @@ class Center:
         self.marked = False        # a card on the panel is marked as missed (.unread)
         self.cards = []            # [(event box, entry, opened)] top to bottom, for the keyboard
         self.auto_wraps = []       # cards with image.wrap: auto, measured once they are in the window
+        self.ages = []             # [(label, when)] that say how long ago (center.time-format: relative)
         self.selected = None       # card_key() of the selected card
         self.selected_index = None # its place among the open or the closed cards, for its neighbor once gone
         self.more = None           # the next limit when "show more" is there
@@ -244,7 +246,7 @@ class Center:
         if not self.visible:
             self.ticker = None
             return False
-        self.clock.set_text(time.strftime('%H:%M'))
+        self.update_times()
         if not self.dragging and self.volume_timer is None and self.brightness_timer is None:
             self.request_volume()
             self.request_brightness()
@@ -372,7 +374,7 @@ class Center:
 
     def update_live(self):
         """What changes without an event, in place: the clock, the volume and the brightness."""
-        self.clock.set_text(time.strftime('%H:%M'))
+        self.update_times()
         if self.brightness_scale is not None and self.brightness_level is not None:
             scale = self.brightness_scale
             scale.handler_block_by_func(self.on_brightness)
@@ -389,6 +391,14 @@ class Center:
                     set_value()
                     widget.handler_unblock_by_func(handler)
                 self.set_mute_icon(mute)
+
+    def time_format(self):
+        return self.manager.config.settings.get('time-format') or '%H:%M'
+
+    def update_times(self):
+        self.clock.set_text(time.strftime(self.time_format()))
+        for label, when in self.ages:
+            label.set_text(ago(time.time() - when))
 
     def rebuild(self, playing=False):
         """Build the panel again; the cards' new styles go in with one CSS load."""
@@ -423,7 +433,8 @@ class Center:
         panel.pack_start(top, False, False, 0)
 
         header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        self.clock = self.renderer.label(time.strftime('%H:%M'), 'center-time', wrap=False)
+        self.clock = self.renderer.label('', 'center-time', wrap=False)
+        self.clock.set_text(time.strftime(self.time_format()))
         header.pack_start(self.clock, True, True, 0)
         pause = with_icon(Gtk.ToggleButton(label='Do not disturb'), 'notifications-disabled-symbolic',
                           'hold back all but critical notifications (p)')
@@ -472,6 +483,7 @@ class Center:
         rows = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self.cards = []
         self.marked = False
+        self.ages = []
         self.auto_wraps = []       # cards with image.wrap: auto, measured once they are in the window
         self.reply_entries = {}
         self.reply_drafts = {nid: text for nid, text in self.reply_drafts.items() if nid in self.manager.active}
@@ -695,7 +707,7 @@ class Center:
         text = f'{app} is hidden'
         until = self.manager.hidden_until().get(app.casefold())
         if until:
-            text += f' until {clock_time(until)}'
+            text += f' until {clock_time(until, self.time_format())}'
         text = GLib.markup_escape_text(text)
         row.pack_start(self.renderer.label(text, 'appname', wrap=False), True, True, 0)
         button = Gtk.Button(label='Unhide')
@@ -863,8 +875,14 @@ class Center:
         action = (lambda: self.manager.close(nid, DISMISSED)) if opened else (lambda: self.forget(entry))
         close.connect('button-release-event', lambda _w, e: e.button == 1 and (action() or True))
         lines = 0 if card_key(entry, opened) in self.expanded else self.CARD_LINES
+        form = self.settings().get('time-format')
+        times = ago(time.time() - n.received) if form == RELATIVE else \
+            time.strftime(form, time.localtime(n.received)) if form else None
         card, parts = self.renderer.build_card(n, card_style, body_lines=lines, header_end=close, actions=opened,
-                                               reply=self.send_reply if opened else None, animate=False)
+                                               reply=self.send_reply if opened else None, animate=False,
+                                               time_text=times)
+        if form == RELATIVE and parts.get('time') is not None:
+            self.ages.append((parts['time'], n.received))
         if parts.get('reply') is not None:
             self.keep_reply(nid, parts['reply'])
         if parts.get('wrap') is not None and not parts['wrap']['done']:
@@ -879,7 +897,7 @@ class Center:
             self.marked = True
         box.pack_start(card, False, False, 0)
         if entry.get('snoozed_until'):
-            until = clock_time(entry['snoozed_until'])
+            until = GLib.markup_escape_text(clock_time(entry['snoozed_until'], self.time_format()))
             box.pack_start(self.renderer.label(f'snoozed until {until}', 'center-snoozed', wrap=False),
                            False, False, 0)
         if entry.get('state') == 'hidden':

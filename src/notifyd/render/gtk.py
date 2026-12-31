@@ -751,10 +751,12 @@ class GtkRenderer:
         bar.set_margin_top(4)
         return bar
 
-    def build_card(self, n, style, body_lines=None, header_end=None, actions=True, reply=None, animate=True):
+    def build_card(self, n, style, body_lines=None, header_end=None, actions=True, reply=None, animate=True,
+                   time_text=None):
         """N's card, the same in a popup and in the center: header (icon, app, count, time, markup
         flag, HEADER_END such as the center's close button), picture, title, body capped at
-        BODY_LINES (default: its max-lines; 0 for all of it), progress and action buttons.
+        BODY_LINES (default: its max-lines; 0 for all of it), progress and action buttons. TIME_TEXT: what it
+        says in place of when it came as time-format writes it.
         Returns (card, {'header': box, 'body': (label, lines, full, capped) or None, 'buttons': box or None, ...})."""
         settings = n.settings
         hide = set(settings.get('hide') or [])
@@ -807,9 +809,12 @@ class GtkRenderer:
             header.pack_start(self.label(GLib.markup_escape_text(n.app), 'appname', wrap=False), True, True, 0)
         if n.duplicates > 1:
             header.pack_start(self.label(f'×{n.duplicates}', 'count', wrap=False), False, False, 0)
+        when = None
         if 'time' not in hide:
-            header.pack_end(self.label(time.strftime('%H:%M', time.localtime(n.received)), 'time', wrap=False),
-                            False, False, 0)
+            if time_text is None:
+                time_text = time.strftime(settings.get('time-format') or '%H:%M', time.localtime(n.received))
+            when = self.label(GLib.markup_escape_text(time_text), 'time', wrap=False)
+            header.pack_end(when, False, False, 0)
         title_end = (n.title_end or None) if 'title' not in hide else None
         body_end = (n.body_end or None) if 'body' not in hide else None
         flag = self.markup_flag(n.summary, n.body, mode, classes, title_end, body_end)
@@ -902,7 +907,8 @@ class GtkRenderer:
                 row.pack_start(button, True, True, 0)
             self.cap_buttons(row, settings)
             card.pack_start(row, False, False, 0)
-        parts = {'header': header, 'body': body_part, 'reply': reply_entry, 'buttons': row, 'wrap': wrapping}
+        parts = {'header': header, 'body': body_part, 'reply': reply_entry, 'buttons': row, 'wrap': wrapping,
+                 'time': when}
         if wrapping is not None and wrap != 'auto':     # line WRAP on, under the picture (the title is line 1)
             self.wrap_under(parts, wrap - 1 - int(titled))
         return card, parts

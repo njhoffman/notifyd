@@ -1161,3 +1161,32 @@ def test_one_left_open_after_its_time_in_the_center(display):
         center.clear()
         assert manager.active == {}
     """)
+
+
+def test_how_times_are_written(display):
+    run_gtk(display, """
+        import time
+        manager, renderer = setup('position: {follow: none}\\ntime-format: "%Y at %H"\\n'
+                                  'rules: [{match: {app: ruled}, time-format: "<%d>"}]\\n'
+                                  'center: {keyboard: false, mpris: false}')
+        def times(root):
+            return [w.get_text() for w in widgets(root, Gtk.Label)
+                    if {'time', 'center-time'} & set(w.get_style_context().list_classes())]
+        now = time.localtime()
+        nid = manager.notify('a', summary='s')
+        plain, day = time.strftime('%Y at %H', now), time.strftime('<%d>', now)
+        assert times(renderer.windows[nid]) == [plain]
+        assert times(renderer.windows[manager.notify('ruled', summary='s')]) == [day]
+        center = renderer.center
+        center.show()
+        assert times(center.window) == [plain, day, plain], times(center.window)
+        center.hide()
+        manager.config.settings['center']['time-format'] = 'relative'
+        manager.active[nid].received -= 300
+        center.dirty = True
+        center.show()
+        assert times(center.window) == [plain, 'now', '5 min ago'], times(center.window)
+        center.ages = [(label, when - 60) for label, when in center.ages]
+        center.tick()                                          # they go on while it is open
+        assert times(center.window) == [plain, '1 min ago', '6 min ago']
+    """)

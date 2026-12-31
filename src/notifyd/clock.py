@@ -15,6 +15,18 @@ def _span(seconds):
     return ''.join(f'{v}{u}' for v, u in ((hours, 'h'), (minutes, 'm'), (secs, 's')) if v) or '0s'
 
 
+def ago(seconds):
+    """SECONDS since something as the center shows it: now, 5 min ago, 3 h ago, 2 d ago."""
+    minutes = int(max(seconds, 0) // 60)
+    if minutes < 1:
+        return 'now'
+    if minutes < 60:
+        return f'{minutes} min ago'
+    if minutes < 24 * 60:
+        return f'{minutes // 60} h ago'
+    return f'{minutes // (24 * 60)} d ago'
+
+
 class GLibScheduler:
     def __init__(self):
         from gi.repository import GLib

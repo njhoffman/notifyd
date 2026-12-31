@@ -1022,7 +1022,8 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
     # settings a reload carries over to open notifications: their look and place (position: which stack),
     # not their clock or actions
     RELOAD_LOOK = ('preset', 'style', 'hide', 'markup', 'image', 'icon', 'title', 'body', 'width',
-                   'height', 'max-width', 'max-height', 'timeout-bar', 'fade', 'class', 'position', 'click')
+                   'height', 'max-width', 'max-height', 'timeout-bar', 'fade', 'class', 'position', 'click',
+                   'time-format')
 
     def reload(self, config):
         self.config = config

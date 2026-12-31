@@ -507,7 +507,8 @@ def test_held_back_notifications_and_pause_survive_a_restart(make_manager, tmp_p
     assert json.loads(state.read_text()) == {'mode': 'normal', 'paused': False, 'held': [], 'missed': 0,
                                              'paused_until': None, 'mode_until': None, 'mode_after': None,
                                              'rules': {}, 'schedule': {}, 'inhibited': False, 'next_id': again.next_id,
-                                             'snoozed': [], 'hidden_apps': [], 'hidden_until': {}, 'seen_at': again.seen_at}
+                                             'snoozed': [], 'hidden_apps': [], 'hidden_until': {},
+                                             'seen_at': again.seen_at}
 
 
 def test_a_held_one_closed_while_paused_leaves_the_saved_queue(make_manager, tmp_path):

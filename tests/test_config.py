@@ -248,7 +248,7 @@ def test_good_shapes_still_load():
     'style: red', 'title: 2', 'body: 3', 'style: {title: 5}', 'style: {classes: {accent: red}}',
     'style: {progress: 4}', 'icon: {name: 5}', 'image: {path: [a]}', 'center: {toggle-key: 5}',
     'center: {brightness: "no"}', 'group-by: 5', 'group-by: [[app]]', 'timeout: .inf', 'timeout: .nan',
-    'on-expire: stay',
+    'on-expire: stay', 'time-format: 5', 'time-format: relative', 'center: {time-format: ""}',
     'timeout: 2000h', 'timeout: ' + '9' * 400 + 'h', 'snooze-default: never', 'snooze-default: 800h',
     'rules: [{match: {app: a}, image: 40}]', 'rules: [{match: {app: a}, position: top-left}]',
     'rules: [{match: {app: a}, style: {classes: {accent: red}}}]',

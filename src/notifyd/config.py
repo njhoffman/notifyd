@@ -40,6 +40,7 @@ DEFAULTS = {
     'image': {'size': 75, 'path': None, 'margin-right': 0, 'wrap': False},
     'title': {'max-lines': 0},   # 0: as many as it needs
     'body': {'max-lines': 6},
+    'time-format': '%H:%M',      # strftime: the time on popups and in the center (%I:%M %p)
     'markup': 'full',            # full (Pango), strip (text only), plain (shown as typed)
     'lock': {'pause': False, 'processes': ['i3lock', 'xsecurelock', 'slock', 'betterlockscreen']},
     'indicate-waiting': True,    # +N on the last popup while N wait for room
@@ -66,7 +67,7 @@ DEFAULTS = {
     'click': {'left': 'dismiss', 'middle': 'dismiss-all', 'right': 'default-action'},
     'snooze-default': 600000,    # ms: ctl snooze ID and the center's z without a duration (10m)
     'center': {'width': 400, 'side': 'right', 'hide-on-leave': True, 'mpris': True, 'volume': True, 'brightness': True,
-               'modes': True,
+               'modes': True, 'time-format': None,      # of its cards: strftime or relative (5 min ago)
                'cards': 20, 'keyboard': True, 'remote-art': True, 'mpris-ignore': [], 'buttons': [], 'group': False,
                'toggle-key': '<Super><Control>grave'},   # the WM's toggle binding, which the grab swallows
     'fade': {'in': 0, 'out': 150},   # ms; picom fades windows in, but not translucent ones out
@@ -84,6 +85,7 @@ MAX_DURATION = 49 * 86400_000    # ms: GLib's timers count to about 49.7 days
 DURATION_KEYS = ('timeout', 'timeout-critical', 'idle-threshold', 'filter-timeout', 'copy-code-clear',
                  'snooze-default')
 GROUP_FIELDS = ('app', 'summary', 'category', 'urgency')
+RELATIVE = 'relative'     # center.time-format: 5 min ago
 FOLLOW = ('mouse', 'focus', 'none')
 ANCHORS = (*(f'{v}-{h}' for v in ('top', 'bottom') for h in ('left', 'center', 'right')),
            'center-left', 'center', 'center-right')
@@ -406,6 +408,12 @@ def normalize(settings, where='config'):
         raise ConfigError(f'{where}: fullscreen: expected show or delay, got {settings["fullscreen"]!r}')
     if 'markup' in settings and settings['markup'] not in ('full', 'strip', 'plain'):
         raise ConfigError(f'{where}: markup: expected full, strip or plain, got {settings["markup"]!r}')
+    for path in (('time-format',), ('center', 'time-format')):
+        present, value = _get_path(settings, path)
+        if present and not (value is None and len(path) == 2) and (
+                not isinstance(value, str) or not value.strip() or (value == RELATIVE and len(path) == 1)):
+            raise ConfigError(f'{where}: {".".join(path)}: expected a strftime format such as "%I:%M %p"'
+                              f'{" or relative" if len(path) == 2 else ""}, got {value!r}')
     _check_shapes(settings, where)
     return warnings
 

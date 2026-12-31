@@ -12,6 +12,8 @@ All notable changes to this project are documented here. The format follows
   buttons, reply field and links still work (the newest 50, for up to 24 hours).
 - The center marks what you missed since you last opened it: those cards have a colored edge (style key
   `center-unread`) until the next opening.
+- `time-format`: how times are written (strftime, such as `'%I:%M %p'`), and `center.time-format`, which can
+  also be `relative` (`5 min ago`).
 
 ## [0.76.3] - 2026-12-31
 

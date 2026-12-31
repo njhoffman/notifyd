@@ -117,3 +117,9 @@ def test_image_wrap_setting_and_hint():
         load_config(text='image: {wrap: under}')
     assert hint_settings({'x-notifyd-wrap': '3'}) == {'image': {'wrap': 3}}
     assert hint_settings({'x-notifyd-wrap': 'nonsense'}) == {}         # a value that makes no sense: not sent
+
+
+def test_how_long_ago():
+    from notifyd.clock import ago
+    assert [ago(s) for s in (-5, 59, 60, 3599, 3600, 86399, 86400, 200_000)] == [
+        'now', 'now', '1 min ago', '59 min ago', '1 h ago', '23 h ago', '1 d ago', '2 d ago']
