@@ -492,6 +492,7 @@ class Config:
     settings: dict
     path: Path | None = None
     warnings: list = field(default_factory=list)
+    files: list = field(default_factory=list)       # PATH and every file it includes, missing ones too
 
     @property
     def rules(self):
@@ -502,39 +503,93 @@ class Config:
         return {k: v for k, v in self.settings.items() if k not in ('rules', 'schedule')}
 
 
-def load_config(path=None, text=None):
-    """The config from PATH (default ~/.config/notifyd/config.yaml), or from TEXT. A missing file is
-    the defaults; a broken one raises ConfigError."""
-    if text is None:
-        path = Path(path) if path else default_path()
-        try:
-            text = path.read_text()
-        except FileNotFoundError:
-            text = ''
-        except OSError as exc:
-            raise ConfigError(f'{path}: {exc.strerror}') from exc
-        except UnicodeDecodeError as exc:
-            raise ConfigError(f'{path}: not UTF-8 text (byte {exc.start})') from exc
+def _read(path):
+    try:
+        return path.read_text()
+    except OSError as exc:
+        raise ConfigError(f'{path}: {exc.strerror}') from exc
+    except UnicodeDecodeError as exc:
+        raise ConfigError(f'{path}: not UTF-8 text (byte {exc.start})') from exc
+
+
+def _parse(text, name):
     try:
         user = yaml.safe_load(text) or {}
     except (yaml.YAMLError, ValueError, RecursionError) as exc:   # ValueError: a date such as 2026-13-45
-        raise ConfigError(f'{path or "config"}: {exc}') from exc
+        raise ConfigError(f'{name}: {exc}') from exc
     if not isinstance(user, dict):
-        raise ConfigError(f'{path or "config"}: expected a mapping at the top level')
+        raise ConfigError(f'{name}: expected a mapping at the top level')
+    return user
+
+
+def _gather(path, text, files, above=()):
+    """[(path, its mapping, warnings)] of the config at PATH and the files it includes, those first. FILES gets each
+    path as it is met, missing ones too; ABOVE: the files that led here. One met before counts where it was."""
+    user = _parse(text, path or 'config')
+    includes = user.pop('include', None) or []
+    includes = [includes] if isinstance(includes, str) else includes
+    if not isinstance(includes, list) or not all(isinstance(name, str) and name.strip() for name in includes):
+        raise ConfigError(f'{path or "config"}: include: expected a file or a list of files')
+    above = (*above, *([path.resolve()] if path else ()))
+    parts, warnings = [], []
+    for name in includes:
+        child = (path.parent if path else config_home()) / Path(name).expanduser()
+        if child.resolve() in above:
+            raise ConfigError(f'{path}: include: {name}: it includes this file')
+        if child.resolve() in {file.resolve() for file in files}:
+            continue
+        files.append(child)
+        if not child.exists():
+            warnings.append(f'include: {child}: no such file')
+            continue
+        parts += _gather(child, _read(child), files, above)
+    return [*parts, (path, user, warnings)]
+
+
+def _check(user, first_rule=0):
+    """The rules of USER, one file's mapping, compiled (numbered from FIRST_RULE), and the warnings for all of it;
+    ConfigError when something in it is wrong."""
     warnings = [f'unknown key {key!r} (ignored)' for key in user if key not in TOP_LEVEL]
-    user = drop_empty_sections({k: v for k, v in user.items() if k in TOP_LEVEL})
-    settings = deep_merge(DEFAULTS, user)
+    settings = deep_merge(DEFAULTS, drop_empty_sections({k: v for k, v in user.items() if k in TOP_LEVEL}))
     warnings += normalize(settings)
     rules = settings.get('rules') or []
     if not isinstance(rules, list):
         raise ConfigError('rules: expected a list')
     from notifyd.rules import compile_rules  # rules imports this module
-    settings['rules'], rule_warnings = compile_rules(rules)
+    rules, rule_warnings = compile_rules(rules, first_rule)
     from notifyd.schedule import parse_schedule  # schedule imports this module
-    settings['schedule'] = parse_schedule(settings.get('schedule'))
-    warnings += rule_warnings
+    parse_schedule(settings.get('schedule'))
     load_preset(settings['preset'])   # fail early on an unknown preset
-    return Config(settings=settings, path=path, warnings=warnings)
+    return rules, warnings + rule_warnings
+
+
+def load_config(path=None, text=None, files=None):
+    """The config from PATH (default ~/.config/notifyd/config.yaml), or from TEXT, on top of the files it includes.
+    A missing file is the defaults; a broken one raises ConfigError. FILES, a list, gets the path of each file
+    that counts, also when one is broken."""
+    files = [] if files is None else files
+    if text is None:
+        path = Path(path) if path else default_path()
+        files.append(path)
+        text = _read(path) if path.exists() else ''
+    merged, rules, warnings = {}, [], []
+    parts = _gather(path, text, files)
+    named = len(files) > 1                        # several files: say which one
+    for part, user, found in parts:
+        try:
+            more, problems = _check(user, len(rules))
+        except ConfigError as exc:
+            raise ConfigError(f'{part or "config"}: {exc}' if named else str(exc)) from exc
+        rules += more
+        warnings += [f'{part or "config"}: {problem}' if named else problem for problem in (*found, *problems)]
+        merged = lay_over(merged, drop_empty_sections({k: v for k, v in user.items()
+                                                       if k in TOP_LEVEL and k != 'rules'}))
+    settings = deep_merge(DEFAULTS, merged)
+    normalize(settings)
+    settings['rules'] = rules
+    from notifyd.schedule import parse_schedule
+    settings['schedule'] = parse_schedule(settings.get('schedule'))
+    return Config(settings=settings, path=path, warnings=warnings, files=files)
 
 
 # -- presets -----------------------------------------------------------------

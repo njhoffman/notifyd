@@ -96,6 +96,8 @@ class Daemon:
         self.config_broken = False   # the last reload failed: the next good one says so
         self.config_existed = True   # the config file was there at the last load, not the defaults
         self.acquired = set()
+        self.watched = {}            # path of the config or a file it includes -> its monitors
+        self.on_config_change = None # their handler, once watch_config() has run
 
     def configure_log(self, config):
         settings = {**config.settings['log'], **self.overrides}
@@ -104,13 +106,16 @@ class Daemon:
 
     # -- control (called over D-Bus) ---------------------------------------
     def reload(self):
+        files = []
         try:
-            config = load_config(self.config_path)
+            config = load_config(self.config_path, files=files)
         except ConfigError as exc:
+            self.watch_files({*self.watched, *files})      # the broken one may be new
             self.log.error(f'reload failed, keeping the old config: {exc}')
             self.config_notice('config error, kept the last good one', str(exc), timeout=0)
             self.config_broken = True
             return f'error: {exc}'
+        self.watch_files(files)
         if self.config_broken:
             self.config_broken = False
             self.config_notice('config reloaded', str(self.config_path), timeout=3000)
@@ -227,8 +232,8 @@ class Daemon:
         if name_owner(connection, unique) is None:   # gone before the subscription was in place
             done()
 
-    def watch_config(self):
-        """Reload when the config file or one of the user's preset files changes, so styles can be
+    def watch_config(self, files):
+        """Reload when one of the config's FILES or one of the user's preset files changes, so styles can be
         tuned with the center and popups open (they follow at once)."""
         events = (Gio.FileMonitorEvent.CHANGES_DONE_HINT, Gio.FileMonitorEvent.CREATED,
                   Gio.FileMonitorEvent.MOVED_IN, Gio.FileMonitorEvent.RENAMED, Gio.FileMonitorEvent.DELETED)
@@ -247,23 +252,33 @@ class Daemon:
 
         def changed(source, file, other, event):
             names = [f.get_basename() for f in (file, other) if f is not None]
-            if event in events and (source in configs or any(n.endswith('.yaml') for n in names)):
+            ours = any(source in monitors for monitors in self.watched.values())
+            if event in events and (ours or any(n.endswith('.yaml') for n in names)):
                 if pending:
                     GLib.source_remove(pending.pop())
                 pending.append(GLib.timeout_add(RELOAD_SETTLE_MS, settled))
-        configs = []
-        watched = [path] + ([path.resolve()] if path.is_symlink() else [])   # a linked config: its target too
-        for each in watched:
-            monitor = Gio.File.new_for_path(str(each)).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
-            monitor.connect('changed', changed)
-            configs.append(monitor)
-        monitors = list(configs)
+        self.on_config_change = changed
+        self.watch_files(files)
         presets = preset_dirs()[0]
         # also when it does not exist: GLib looks for it now and then
         monitor = Gio.File.new_for_path(str(presets)).monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, None)
         monitor.connect('changed', changed)
-        monitors.append(monitor)
-        return monitors
+        return monitor
+
+    def watch_files(self, files):
+        """Watch FILES, the config and what it includes, and no others."""
+        if self.on_config_change is None:
+            return
+        files = {Path(file).expanduser() for file in files}
+        for gone in set(self.watched) - files:
+            for monitor in self.watched.pop(gone):
+                monitor.cancel()
+        for path in files - set(self.watched):
+            self.watched[path] = []
+            for each in [path] + ([path.resolve()] if path.is_symlink() else []):   # a linked one: its target too
+                monitor = Gio.File.new_for_path(str(each)).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
+                monitor.connect('changed', self.on_config_change)
+                self.watched[path].append(monitor)
 
     def run(self, connection=None):
         set_process_name()
@@ -306,7 +321,7 @@ class Daemon:
         signal_add(GLib.PRIORITY_DEFAULT, signal.SIGHUP, lambda: self.reload() and True)
         # deadd's i3 binding: kill -USR1 toggles the notification center
         signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR1, lambda: self.center('toggle') or True)
-        self._monitor = self.watch_config()
+        self._monitor = self.watch_config(config.files)
         GLib.timeout_add_seconds(LOCK_POLL, self.check_lock)
         try:
             self.loop.run()

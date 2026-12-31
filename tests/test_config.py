@@ -311,3 +311,38 @@ def test_days_and_weeks():
     assert parse_duration('7d') == 7 * 86400_000 and parse_duration('2w') == 14 * 86400_000
     with pytest.raises(ConfigError, match='at most 49 days'):
         parse_duration('8w')
+
+
+def test_include_merges_files_and_joins_rules(tmp_path):
+    (tmp_path / 'sub').mkdir()
+    (tmp_path / 'sub' / 'common.yaml').write_text(
+        'include: more.yaml\ntimeout: 3s\nmax-width: 500\nposition: {gap: 4, x: 5}\nrules: [{match: {app: a}}]\n')
+    (tmp_path / 'sub' / 'more.yaml').write_text('timeout: 1s\nmax-visible: 2\nrules: [{width: 1}, {width: 2}]\n')
+    main = tmp_path / 'config.yaml'
+    main.write_text('include: [sub/common.yaml, sub/more.yaml, gone.yaml]\nwidth: 300\n'
+                    'position: {anchor: center}\nrules: [{width: 3}]\n')
+    config = load_config(main)
+    settings = config.settings
+    assert (settings['timeout'], settings['max-visible'], settings['width']) == (3000, 2, 300)
+    assert settings['max-width'] is None and settings['position']['gap'] == 4 and settings['position']['x'] is None
+    assert [rule.name for rule in config.rules] == ['rule1', 'rule2', 'a', 'rule4']
+    assert config.warnings == [f'{main}: include: {tmp_path}/gone.yaml: no such file']
+    assert config.files == [main, *(tmp_path / name for name in ('sub/common.yaml', 'sub/more.yaml', 'gone.yaml'))]
+
+
+def test_include_names_the_file_of_a_problem_and_refuses_loops(tmp_path):
+    main, other = tmp_path / 'config.yaml', tmp_path / 'other.yaml'
+    main.write_text('include: other.yaml\n')
+    other.write_text('typo: 1\n')
+    assert load_config(main).warnings == [f"{other}: unknown key 'typo' (ignored)"]
+    for text, message in (('width: wide', 'width: expected'), ('rules: [{nope: 1}]', r'rules\[0\]: unknown'),
+                          ('- a', 'expected a mapping'), ('a: [', 'while parsing'), ('preset: nope', 'unknown preset'),
+                          ('include: config.yaml', 'it includes this file'), ('include: other.yaml', 'includes this')):
+        other.write_text(text)
+        files = []
+        with pytest.raises(ConfigError, match=message) as error:
+            load_config(main, files=files)
+        assert str(other) in str(error.value) and other in files, text
+    main.write_text('include: {a: b}\n')
+    with pytest.raises(ConfigError, match='expected a file or a list of files'):
+        load_config(main)

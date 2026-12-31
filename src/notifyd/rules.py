@@ -157,7 +157,7 @@ def _mode_names(match):
     return [str(m) for m in names if not re.fullmatch(r'/.*/i*', str(m), re.S)]
 
 
-def compile_rule(raw, index):
+def compile_rule(raw, index, first=0):
     where = f'rules[{index}]'
     if not isinstance(raw, dict):
         raise ConfigError(f'{where}: expected a mapping')
@@ -195,7 +195,7 @@ def compile_rule(raw, index):
     warnings = normalize(raw, where)
     if not name:
         apps = match.get('app')
-        name = (apps if isinstance(apps, str) else ','.join(map(str, apps))) if apps else f'rule{index + 1}'
+        name = (apps if isinstance(apps, str) else ','.join(map(str, apps))) if apps else f'rule{first + index + 1}'
     modes = (*_mode_names(match), *_mode_names(match.get('not') or {}))
     return Rule(name=name, matchers=matchers, modify=raw, rewrite=rewrite, modes=modes, enabled=enabled), warnings
 
@@ -206,13 +206,14 @@ def known_modes(rules, current='normal'):
     return list(dict.fromkeys(names))
 
 
-def compile_rules(raw_rules):
+def compile_rules(raw_rules, first=0):
+    """The Rules of a config's list, and warnings. FIRST: how many come before them, in the files it includes."""
     rules, warnings = [], []
     for index, raw in enumerate(raw_rules):
         if isinstance(raw, Rule):
             rules.append(raw)
             continue
-        rule, rule_warnings = compile_rule(raw, index)
+        rule, rule_warnings = compile_rule(raw, index, first)
         rules.append(rule)
         warnings += rule_warnings
     return rules, warnings

@@ -978,6 +978,25 @@ def test_editing_the_config_or_a_preset_reloads(bus, daemon, tmp_path):
     assert wait_until(lambda: reloads() > before), 'a config edit reloads'
 
 
+def test_editing_an_included_file_reloads(bus, daemon, tmp_path):
+    daemon('include: [part.yaml]\n', '--renderer', 'none')
+    part = tmp_path / 'part.yaml'
+
+    def reloads(event='reload'):
+        return sum(e['event'] == event for e in events(tmp_path))
+    before = reloads()
+    part.write_text('timeout: 3s\n')
+    assert wait_until(lambda: reloads() > before), 'a missing file that appears'
+    errors = reloads('error')
+    part.write_text('include: [next.yaml]\n')
+    before = reloads()
+    (tmp_path / 'next.yaml').write_text('width: wide\n')
+    assert wait_until(lambda: reloads('error') > errors), 'a broken file one include further'
+    before = reloads()
+    (tmp_path / 'next.yaml').write_text('width: 200\n')
+    assert wait_until(lambda: reloads() > before), 'and its repair'
+
+
 def test_a_presets_directory_made_later_is_watched(bus, daemon, tmp_path):
     presets = Path(bus['XDG_CONFIG_HOME']) / 'notifyd' / 'presets'
     daemon('', '--renderer', 'none')

@@ -10,6 +10,18 @@ that stays until it is fixed, and the old config is kept. `notifyd check` valida
 `notifyd import deadd -o config` writes it from `~/.config/deadd/deadd.yml` and `deadd.css`;
 `notifyd import dunst` converts a dunstrc (rule sections included) on top of the dunst preset.
 
+`include` reads other files first, for a config several machines share with a part of its own on each:
+
+```yaml
+include: [common.yaml, ~/.config/notifyd-local.yaml]   # or one file; relative to this one
+width: 400                                             # on top of what they set
+```
+
+A later file goes on top of an earlier one, and this one on top of them all, key by key; `rules` are joined in
+that order (this file's last, so they win), other lists are replaced. An included file may include others; one met
+twice counts once, and a file that includes itself is an error. A missing one is a warning. `notifyd check`
+names the file of each problem, and the daemon reloads when any of them changes (or a missing one appears).
+
 ## Keys
 
 | Key | Default | Meaning |

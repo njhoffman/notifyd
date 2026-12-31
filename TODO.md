@@ -130,7 +130,7 @@ Reviewed: 2026-12-31
 - [x] **`match` cannot say "not".** (p3) [feature] (added 2026-12-31) (done 2026-12-31 16:48) all apps but one needs a regex such as `/^(?!discord$)/`
       dunst added negative matches (#1384, #1536). `match: {not: {app: discord}}`, with the same fields and
       lists, refused when empty; until then show the regex form in `docs/config.md`.
-- [~] **Include other config files.** (p3) [feature] (added 2026-12-31) one shared config with a part per machine (laptop and desktop)
+- [x] **Include other config files.** (p3) [feature] (added 2026-12-31) (done 2026-12-31 16:49) one shared config with a part per machine (laptop and desktop)
       mako and fnott 1.9 have `include`; dunst #796, swaync #607. `include: [rules.yaml, ~/x.yaml]`: relative to
       the file, read first, the including file on top, `rules` lists joined; loops refused, a missing file a
       warning; `check` names the file of each error, and the reload watch follows them all.

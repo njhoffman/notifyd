@@ -919,7 +919,8 @@ def check(args):
         print(f'warning: {warning}')
     windows = len(config.settings.get('schedule') or [])
     print(f'{config.path}: ok, preset {config.settings["preset"]}, {len(config.rules)} rule(s)'
-          + (f', {windows} schedule window(s)' if windows else ''))
+          + (f', {windows} schedule window(s)' if windows else '')
+          + (f', {len(config.files) - 1} included file(s)' if len(config.files) > 1 else ''))
     return 1 if warnings else 0
 
 
