@@ -88,6 +88,10 @@ def man_text():
     return MAN.read_text().replace('\\-', '-')
 
 
+def test_version_file_matches():
+    assert (MAN.parents[3] / 'VERSION').read_text().strip() == __version__, 'bump VERSION and __version__ together'
+
+
 def test_man_page_version_matches():
     assert f'"notifyd {__version__}"' in MAN.read_text().splitlines()[0]
 

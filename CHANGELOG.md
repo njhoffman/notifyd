@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.76.2] - 2026-12-31
+
+### Added
+
+- `VERSION`, the version as a plain file (a test keeps it equal to the package's), and `CLAUDE.md`, the
+  guide to the code for Claude Code.
+- `docs/research.md` section 7: a second survey of other notification daemons, and what was measured
+  and ruled out for notifyd.
+
 ## [0.76.1] - 2026-12-30
 
 ### Fixed

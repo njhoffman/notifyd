@@ -1462,7 +1462,7 @@ def build_parser():
 
     manpage = add_command(
         sub, 'manpage', 'Print the man page of notifyd or notifyd-send',
-        details="""The pages in share/man/man1 are these (just manpages writes them, just install links them
+        details="""The pages in share/man/man1 are these (just docs writes them, just install links them
         into ~/.local/share/man/man1).""",
         arguments=[('notifyd', 'notifyd(1), the default'), ('notifyd-send', 'notifyd-send(1)')],
         examples=[('notifyd manpage | man -l -', 'Read it'),

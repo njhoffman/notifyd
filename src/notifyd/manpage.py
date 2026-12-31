@@ -2,7 +2,7 @@
 
 notifyd(1) is notifyd.1.in (the prose: description, configuration, files, ...) with its SYNOPSIS, COMMANDS and
 EXAMPLES made from the parser; notifyd-send(1) is made from notifyd-send's parser alone. share/man/man1 holds
-both (`just manpages` writes them); a test fails when they differ from what this prints.
+both (`just docs` writes them); a test fails when they differ from what this prints.
 """
 
 import argparse

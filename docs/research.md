@@ -135,3 +135,20 @@ What is worth taking from each:
 deadd sends no NotificationClosed at all by default (`dbus.send-noti-closed: false`), which is why
 `notify-send -w` and notify-send.py's `--action` wait forever under it unless the notification is
 dismissed with an action, and why backdrop has to close old ids itself.
+
+## 7. Second survey (2026-12-31)
+
+Read: the commit log since 2025-10, the options and selected code (not all of it) of dunst, mako,
+SwayNotificationCenter, wired-notify, fnott, xfce4-notifyd, mate-notification-daemon, runst and
+libnotify, and the open and recent issues of the first four, deadd, runst, quickshell and astal
+(their titles; 16 of them in more detail). What is worth taking is in `TODO.md`, with the issue
+numbers. Measured on private daemons, and not a problem here:
+
+| Seen elsewhere | notifyd |
+|---|---|
+| Popups end up under other windows (wired #176, dunst raises its own) | with i3 they stay above floating and fullscreen windows; only another override-redirect window opened later covers them |
+| Synchronous MPRIS calls freeze the daemon and the player (swaync #777) | the center follows players with async calls |
+| Malformed or huge `image-data` crashes (mako #664, quickshell #1635) | checked before decoding (`images.py`) |
+| Ids start over after a restart, so clicks reach the wrong app (quickshell #1557) | the next id is kept in state.json |
+| Memory grows with each notification (swaync #793) | text: flat over 480; pictures: a leak, in `TODO.md` |
+| CPU use while nothing changes (swaync #541, mako #643) | none, idle or with a still popup |
