@@ -99,10 +99,10 @@ Reviewed: 2026-12-31
       which notifyd draws in the header, so a rule hiding app-icon leaves no icon at all. Send
       image-path too when `--image` is not given, as notify-send does; note it in the help.
 
-- [ ] **Unnamed actions count from 0; notify-send counts from 1 since 0.8.9.** (p2) [bug] (added 2026-12-31) `-A Yes -A No` prints 0 or 1 here, 1 or 2 there
+- [x] **Unnamed actions count from 0; notify-send counts from 1 since 0.8.9.** (p2) [bug] (added 2026-12-31) (done 2026-12-31 16:45) `-A Yes -A No` prints 0 or 1 here, 1 or 2 there
       libnotify 97c8122 made it match its own documentation. `parse_actions` (`send.py`) uses the index: start
       at 1, note it in the changelog as a change and check the scripts in ~/.shell that read the number.
-- [ ] **notify-send flags notifyd-send lacks.** (p3) [feature] (added 2026-12-31) `-n, --app-icon`, `--id-fd`, `--selected-action-fd`, `--activation-token-fd`
+- [~] **notify-send flags notifyd-send lacks.** (p3) [feature] (added 2026-12-31) `-n, --app-icon`, `--id-fd`, `--selected-action-fd`, `--activation-token-fd`
       In libnotify 0.8.9's `tools/notify-send.c`. The fd flags write the id, the action and the token apart
       from each other, so a script need not parse stdout; take only descriptors above 0, as it does.
 
@@ -118,32 +118,32 @@ Reviewed: 2026-12-31
 
 ## Rules and config
 
-- [ ] **What a filter prints does not count for replacing or stacking.** (p2) [bug] (added 2026-12-31) two notifications a filter gives the same stack tag, or the same text, both stay on screen
+- [~] **What a filter prints does not count for replacing or stacking.** (p2) [bug] (added 2026-12-31) two notifications a filter gives the same stack tag, or the same text, both stay on screen
       Checked: `notify()` picks the target before the filter runs and `_filtered` keeps it. dunst has the same
       with scripts (#1047). Fix: with no target yet, ask `_replace_target` again in `_filtered` (without
       counting it for `rate-limit` twice) and take over that id's place; the sender already has its own id,
       so close the older one instead of reusing its id. Say so in `docs/config.md`.
-- [ ] **A mode only affects notifications that arrive later.** (p3) [feature] (added 2026-12-31) `ctl mode focus` leaves popups on screen that focus skips
+- [~] **A mode only affects notifications that arrive later.** (p3) [feature] (added 2026-12-31) `ctl mode focus` leaves popups on screen that focus skips
       Checked with a rule `match: {mode: focus}, skip: true`; mako #497. `set_rule` already gives open ones
       their new look. On a switch, resolve them again and hide those now skipped (still open, back when the
       mode ends); their timers stay.
-- [ ] **`match` cannot say "not".** (p3) [feature] (added 2026-12-31) all apps but one needs a regex such as `/^(?!discord$)/`
+- [~] **`match` cannot say "not".** (p3) [feature] (added 2026-12-31) all apps but one needs a regex such as `/^(?!discord$)/`
       dunst added negative matches (#1384, #1536). `match: {not: {app: discord}}`, with the same fields and
       lists, refused when empty; until then show the regex form in `docs/config.md`.
-- [ ] **Include other config files.** (p3) [feature] (added 2026-12-31) one shared config with a part per machine (laptop and desktop)
+- [~] **Include other config files.** (p3) [feature] (added 2026-12-31) one shared config with a part per machine (laptop and desktop)
       mako and fnott 1.9 have `include`; dunst #796, swaync #607. `include: [rules.yaml, ~/x.yaml]`: relative to
       the file, read first, the including file on top, `rules` lists joined; loops refused, a missing file a
       warning; `check` names the file of each error, and the reload watch follows them all.
-- [ ] **A timeout that depends on how much there is to read.** (p3) [feature] (added 2026-12-31) 8 s is long for "Volume 60%" and short for a paragraph
+- [~] **A timeout that depends on how much there is to read.** (p3) [feature] (added 2026-12-31) 8 s is long for "Volume 60%" and short for a paragraph
       runst estimates the reading time (`auto_clear`). `timeout: auto` (also in a rule): about 3 s plus 60 ms per
       character of plain text, between 4 and 30 s.
-- [ ] **A list in the `hlcolor` hint is ignored.** (p3) [feature] (added 2026-12-31) dunst draws a gradient from a string array
+- [~] **A list in the `hlcolor` hint is ignored.** (p3) [feature] (added 2026-12-31) dunst draws a gradient from a string array
       `hint_style` (`rules.py`) passes it to `css_color`, which takes only text. With two or more valid colors
       set `progress.colors` and `fill: gradient`; cap the count.
 
 ## Tests, docs and CI
 
-- [ ] **The demo's do-not-disturb test fails now and then on a busy machine.** (p3) [test] (added 2026-12-31) `ctl inhibit` holds for one second there, and two commands have to finish within it
+- [~] **The demo's do-not-disturb test fails now and then on a busy machine.** (p3) [test] (added 2026-12-31) `ctl inhibit` holds for one second there, and two commands have to finish within it
       `tests/test_demo.py::test_the_tour_snoozes_holds_back_and_reads_the_history` failed once in a parallel
       run at load 22 and passed alone. `tools/demo.sh` `dnd` runs `ctl inhibit -- sleep 1` with `--fast`, then
       `notifyd-send` and `ctl bar`. Fix: inhibit on a command that ends when the demo says so (reading a fifo)
@@ -151,22 +151,22 @@ Reviewed: 2026-12-31
 
 ## D-Bus and the spec
 
-- [ ] **Two open notifications can end up with the same stack tag.** (p3) [bug] (added 2026-12-31) replacing #1 with the tag that #2 has leaves both
+- [~] **Two open notifications can end up with the same stack tag.** (p3) [bug] (added 2026-12-31) replacing #1 with the tag that #2 has leaves both
       Checked in `_replace_target`: `replaces_id` wins and the tag is not looked at again, so later updates by tag
       go to whichever is first. mako crashed on this combination (#653). Fix: `replaces_id` still wins, and
       another open one of the same app and tag is closed (reason 3).
-- [ ] **An inline reply's text goes to every program on the session bus.** (p3) [bug] (added 2026-12-31) `NotificationReplied` is broadcast
+- [~] **An inline reply's text goes to every program on the session bus.** (p3) [bug] (added 2026-12-31) `NotificationReplied` is broadcast
       `Server.emit_reply` emits with no destination. Send it to the bus name that sent the notification (keep
       the sender's unique name in `n.sender`), and broadcast only when that name is gone. `ActionInvoked` has
       to stay a broadcast: `notifyd-send --listen` waits in another process.
-- [ ] **Activation tokens carry no time, and the spec version is 1.2.** (p3) [feature] (added 2026-12-31) an app may not be allowed to raise its window after a click
+- [~] **Activation tokens carry no time, and the spec version is 1.2.** (p3) [feature] (added 2026-12-31) an app may not be allowed to raise its window after a click
       `emit_action` (`server.py`) ends the token in `_TIME0`. Pass the click's event time from the renderer
       (`_TIME<ms>`; keys and `ctl` have none), or let `GdkAppLaunchContext` make it, as xfce4-notifyd does
       (37de512). It, swaync and mate report spec 1.3: read what 1.3 adds before saying so too.
 
 ## History and restoring
 
-- [ ] **A notification restored from the history loses its buttons, progress bar and layout hints.** (p3) [feature] (added 2026-12-30) `ctl pop` and the center bring back text, picture and tag only
+- [~] **A notification restored from the history loses its buttons, progress bar and layout hints.** (p3) [feature] (added 2026-12-30) `ctl pop` and the center bring back text, picture and tag only
       `Manager.entry_hints` (`manager.py`) knows urgency, category, stack tag, the ends and the picture; the
       `value` hint and the `x-notifyd-*` size, place and wrap hints are not in `summary_dict`, so a restored
       card can look different. Actions are dropped since the sender has already heard NotificationClosed.

@@ -163,7 +163,8 @@ def test_parse_hint_rejects(text):
 
 def test_parse_actions_accepts_both_syntaxes():
     assert parse_actions(['change=Change layout', 'keep:Keep', 'Plain']) == \
-        ['change', 'Change layout', 'keep', 'Keep', '2', 'Plain']
+        ['change', 'Change layout', 'keep', 'Keep', '3', 'Plain']
+    assert parse_actions(['Yes', 'No']) == ['1', 'Yes', '2', 'No']            # as notify-send 0.8.9
 
 
 def test_build_hints_from_flags(tmp_path):

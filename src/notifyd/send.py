@@ -123,9 +123,10 @@ def parse_hint(text):
 
 
 def parse_actions(values):
-    """notify-send's [NAME=]Text and notify-send.py's NAME:Text -> flat [key, label, ...]."""
+    """notify-send's [NAME=]Text and notify-send.py's NAME:Text -> flat [key, label, ...]. One without a name has
+    its place in the list, from 1, as notify-send has since 0.8.9 (before: from 0)."""
     flat = []
-    for index, value in enumerate(values or []):
+    for index, value in enumerate(values or [], 1):
         for separator in ('=', ':'):
             if separator in value:
                 key, label = value.split(separator, 1)
@@ -398,8 +399,8 @@ def build_parser(prog='notifyd send', standalone=False):
              'the ones that start below it; notifyd only')
 
     arg(parser, '-A', '--action', action='append', default=[], metavar='[NAME=]TEXT',
-        help='A button (also NAME:TEXT); waits and prints the NAME chosen; repeatable, and --action takes '
-             'several')
+        help='A button (also NAME:TEXT); waits and prints the NAME chosen, or without one its place in the list, '
+             'from 1; repeatable, and --action takes several')
     arg(parser, '--dont-quit-on-action', '--dontQuitOnAction', dest='dont_quit', action='store_true',
         help='After an action, keep waiting (and printing) until it closes')
     arg(parser, '-w', '--wait', action='store_true', help='Wait until it is closed')

@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- `notifyd-send -A TEXT` without a name prints the button's place from 1, as notify-send does since 0.8.9 (it was
+  from 0): a script that reads the number has to follow.
+
 ## [0.77.0] - 2026-12-31
 
 ### Added
