@@ -25,6 +25,8 @@ All notable changes to this project are documented here. The format follows
 ### Fixed
 
 - A notification that a filter gives another's stack tag, group or text replaces it; both stayed on screen.
+- A notification that replaces one by id and has the stack tag of another closes that other; both stayed open, and
+  later updates by the tag went to either.
 
 ## [0.77.0] - 2026-12-31
 

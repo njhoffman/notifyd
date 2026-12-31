@@ -151,7 +151,7 @@ Reviewed: 2026-12-31
 
 ## D-Bus and the spec
 
-- [~] **Two open notifications can end up with the same stack tag.** (p3) [bug] (added 2026-12-31) replacing #1 with the tag that #2 has leaves both
+- [x] **Two open notifications can end up with the same stack tag.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 16:53) replacing #1 with the tag that #2 has leaves both
       Checked in `_replace_target`: `replaces_id` wins and the tag is not looked at again, so later updates by tag
       go to whichever is first. mako crashed on this combination (#653). Fix: `replaces_id` still wins, and
       another open one of the same app and tag is closed (reason 3).

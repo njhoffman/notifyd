@@ -220,6 +220,19 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
         self.log.emit('closed', old, reason=f'replaced by #{n.id}')
         self.on_closed(nid, CLOSED)
 
+    def _close_same_tag(self, n):
+        """Close the others with N's app and stack tag; how many. N replaced one by its id (replaces_id), and later
+        updates by the tag must find N alone."""
+        tag = n.stack_tag
+        same = [nid for nid, other in self._open_and_filtering()
+                if nid != n.id and other.app == n.app and other.stack_tag == tag] if tag else []
+        for nid in same:
+            if nid in self.active:
+                self._supersede(nid, n)
+            else:
+                self.close(nid, CLOSED)           # still in its filter
+        return len(same)
+
     def _admit(self, n, target, instead=0):
         """Let N (ready, filtered when it has a filter) in: shown, replacing TARGET (whose id it has), held back or
         skipped. INSTEAD: an open one it takes the place of, on the screen or off it, under its own id."""
@@ -231,6 +244,7 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
             if n.urgency >= 2 and self.active[instead].urgency < 2:   # it turned critical: it shows
                 until, hidden = None, False
             self._supersede(instead, n)
+        freed = bool(instead) + self._close_same_tag(n)
         self._offer_code(n)
         for part, text in (('summary', n.summary), ('body', n.body), (TITLE_END_HINT, n.title_end),
                            (BODY_END_HINT, n.body_end)):
@@ -268,8 +282,9 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
             self.place = 0
             if n.id in self.held_back:
                 self._state_changed()             # held ones outlive a restart (or a crash), saved soon
-        if instead:
-            self._fill_waiting()                  # it may be held back: then its place is free
+        if freed:
+            self._fill_waiting()                  # N may have gone elsewhere, or be held back
+            self._waiting_changed()
         self._open_changed(update=bool(target) and n.urgency < 2)
         return n.id
 

@@ -74,8 +74,8 @@ def test_replaces_id_and_stack_tag_pointing_at_different_ones(make_manager):
     tagged = m.notify('a', summary='vol', hints={'x-dunst-stack-tag': 'vol'})
     plain = m.notify('a', summary='plain')
     assert m.notify('a', replaces_id=plain, summary='both', hints={'x-dunst-stack-tag': 'vol'}) == plain
-    assert m.active[plain].summary == 'both' and m.active[tagged].summary == 'vol'
-    assert sorted(m.displayed) == sorted([tagged, plain])
+    assert m.active[plain].summary == 'both' and tagged not in m.active     # the id wins, one keeps the tag
+    assert m.displayed == [plain]
 
 
 def test_stack_tag_replaces_within_the_same_app(make_manager):
@@ -1007,6 +1007,30 @@ def test_what_a_filter_prints_counts_for_replacing(make_manager):
     assert loud in m.displayed and m.snoozed == {}                      # unless it turned critical
     assert send('h', hints={'x-dunst-stack-tag': 't'}, skip=True) not in m.active and loud not in m.active
     assert 'replaced by' in str([e.get('reason') for e in events])
+
+
+def test_replacing_by_id_closes_another_with_the_same_tag(make_manager):
+    m, _s, _r, _e, closed, _a = make_manager('max-visible: 2')
+    tag = {'x-dunst-stack-tag': 't'}
+    first = m.notify('a', summary='1')
+    second = m.notify('a', summary='2', hints=tag)
+    waits = m.notify('b', summary='waits', hints=tag)                   # the same tag, another app
+    assert m.notify('a', replaces_id=first, summary='3', hints=tag) == first
+    assert closed == [(second, CLOSED)] and m.displayed == [waits, first]
+    assert m.notify('a', summary='4', hints=tag) == first and len(m.active) == 2
+    skipped = m.notify('a', replaces_id=first, summary='5', hints=tag, extra={'skip': True})
+    assert skipped == first and list(m.active) == [waits]
+
+
+def test_replacing_by_id_closes_one_with_the_same_tag_in_its_filter(make_manager):
+    pending = []
+    m, _s, _r, _e, closed, _a = make_manager('rules: [{match: {summary: slow}, filter: x}]',
+                                             filter_runner=lambda _c, _n, _t, done: pending.append(done))
+    first = m.notify('a', summary='1')
+    slow = m.notify('a', summary='slow', hints={'x-dunst-stack-tag': 't'})
+    m.notify('a', replaces_id=first, summary='2', hints={'x-dunst-stack-tag': 't'})
+    pending[0]({}, None)
+    assert closed == [(slow, CLOSED)] and list(m.active) == [first]
 
 
 def test_a_filter_can_skip_and_bad_output_shows_it_unchanged(make_manager):
