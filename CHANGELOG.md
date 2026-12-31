@@ -10,6 +10,7 @@ All notable changes to this project are documented here. The format follows
 
 - `notifyd-send` takes notify-send 0.8.9's `-n, --app-icon`, `--id-fd`, `--selected-action-fd` and
   `--activation-token-fd`.
+- `match: {not: {app: discord}}`: a rule for everything but what these fields match.
 
 ### Changed
 

@@ -2,7 +2,7 @@ import pytest
 
 from notifyd.config import ConfigError, load_config
 from notifyd.model import Notification
-from notifyd.rules import hint_style, resolve
+from notifyd.rules import hint_style, known_modes, resolve
 
 
 def resolved(config_text, **fields):
@@ -289,3 +289,29 @@ rules:
     n = resolve(config, Notification(app='Chromium', body='<a href="https://x.org/">x.org</a> hi'))
     assert n.group == 'x.org' and n.app == 'Chromium' and n.summary_dict()['group'] == 'x.org'
     assert 'group' not in resolve(config, Notification(app='Chromium', body='hi')).summary_dict()
+
+
+def test_match_not_leaves_out_what_matches_all_its_fields():
+    config = load_config(text='''rules:
+  - {name: others, match: {not: {app: [discord, /^slack/i]}}, width: 1}
+  - {name: both, match: {category: im, not: {app: discord, urgency: low}}, width: 2}
+  - {name: hint, match: {not: {hint: {x-a: 'yes'}}}, width: 3}
+  - {name: focus, match: {not: {mode: [focus, /x/]}}, width: 4}
+''')
+
+    def rules(**fields):
+        n = Notification(**{'app': 'a', 'summary': 's', 'body': '', **fields})
+        resolve(config, n)
+        return n.rules
+    assert rules() == ['others', 'hint', 'focus']
+    assert rules(app='Slack beta', hints={'x-a': 'yes'}, mode='focus') == []
+    assert 'both' in rules(app='discord', hints={'category': 'im'})              # one field differs
+    assert 'both' not in rules(app='discord', hints={'category': 'im', 'urgency': 0})
+    assert known_modes(config.rules) == ['normal', 'focus']
+
+
+@pytest.mark.parametrize('match', ['{not: {}}', '{not: }', '{not: discord}', '{not: {hint: {}}}', '{not: {typo: x}}',
+                                   '{not: {not: {app: x}}}', '{not: {hint: x}}'])
+def test_match_not_is_checked(match):
+    with pytest.raises(ConfigError, match=r'match\.not'):
+        load_config(text=f'rules: [{{match: {match}, skip: true}}]')

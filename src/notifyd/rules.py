@@ -112,11 +112,49 @@ class Rule:
         """Captured groups when the rule matches N, else None."""
         captures = {}
         for getter, matcher in self.matchers:
-            found = matcher(_normalize_actual(getter(n)))
+            actual = getter(n)
+            found = matcher(actual if actual is n else _normalize_actual(actual))
             if found is None:
                 return None
             captures.update(found)
         return captures
+
+
+def _matchers(match, where):
+    """[(getter, matcher)] of the fields in MATCH, a rule's `match` or its `not`."""
+    matchers = []
+    for key, expected in match.items():
+        if key == 'hint':
+            if not isinstance(expected, dict):
+                raise ConfigError(f'{where}.hint: expected a mapping of hint names to values')
+            for hint, value in expected.items():
+                matchers.append(((lambda h: lambda n: n.hints.get(h))(hint),
+                                 _value_matcher(value, f'{where}.hint.{hint}')))
+        elif key == 'not' and not where.endswith('.not'):
+            if not isinstance(expected, dict) or not expected or expected == {'hint': {}}:
+                raise ConfigError(f'{where}.not: expected a mapping of fields to values, such as {{app: discord}}')
+            matchers.append((lambda n: n, _none_of(_matchers(expected, f'{where}.not'))))
+        elif key in MATCH_FIELDS:
+            matchers.append((MATCH_FIELDS[key], _value_matcher(expected, f'{where}.{key}')))
+        else:
+            known = sorted([*MATCH_FIELDS, 'hint', *([] if where.endswith('.not') else ['not'])])
+            raise ConfigError(f'{where}: unknown field {key!r} (known: {", ".join(known)})')
+    return matchers
+
+
+def _none_of(matchers):
+    """A function notification -> captures (none) unless all of MATCHERS match it: then None."""
+    def differs(n):
+        same = all(matcher(_normalize_actual(getter(n))) is not None for getter, matcher in matchers)
+        return None if same else {}
+    return differs
+
+
+def _mode_names(match):
+    """The modes MATCH names, but for regexes."""
+    mode = match.get('mode')
+    names = mode if isinstance(mode, list) else [mode] if mode is not None else []
+    return [str(m) for m in names if not re.fullmatch(r'/.*/i*', str(m), re.S)]
 
 
 def compile_rule(raw, index):
@@ -131,19 +169,7 @@ def compile_rule(raw, index):
     match = raw.pop('match', None) or {}
     if not isinstance(match, dict):
         raise ConfigError(f'{where}: match: expected a mapping')
-    matchers = []
-    for key, expected in match.items():
-        if key == 'hint':
-            if not isinstance(expected, dict):
-                raise ConfigError(f'{where}: match.hint: expected a mapping of hint names to values')
-            for hint, value in expected.items():
-                matchers.append(((lambda h: lambda n: n.hints.get(h))(hint),
-                                 _value_matcher(value, f'{where}: match.hint.{hint}')))
-        elif key in MATCH_FIELDS:
-            matchers.append((MATCH_FIELDS[key], _value_matcher(expected, f'{where}: match.{key}')))
-        else:
-            raise ConfigError(f'{where}: match: unknown field {key!r} '
-                              f'(known: {", ".join(sorted([*MATCH_FIELDS, "hint"]))})')
+    matchers = _matchers(match, f'{where}: match')
     # text rewrites the field; `body` as a mapping ({max-lines: 2}) is the body setting, not a rewrite
     rewrite = {k: raw.pop(k) for k in list(raw) if k in REWRITE_KEYS and not isinstance(raw[k], dict)}
     if 'urgency' in rewrite and rewrite['urgency'] not in URGENCY_NAMES:
@@ -170,9 +196,7 @@ def compile_rule(raw, index):
     if not name:
         apps = match.get('app')
         name = (apps if isinstance(apps, str) else ','.join(map(str, apps))) if apps else f'rule{index + 1}'
-    mode = match.get('mode')
-    modes = tuple(str(m) for m in (mode if isinstance(mode, list) else [mode] if mode is not None else [])
-                  if not re.fullmatch(r'/.*/i*', str(m), re.S))
+    modes = (*_mode_names(match), *_mode_names(match.get('not') or {}))
     return Rule(name=name, matchers=matchers, modify=raw, rewrite=rewrite, modes=modes, enabled=enabled), warnings
 
 

@@ -122,6 +122,8 @@ default), `process` and `parent` (the sending process and its parent, as `ctl wa
 after `via`; process names are cut to 15 characters), `fullscreen` (`true` when the focused window was
 fullscreen as it arrived) and `hint: {name: value}`. A value is an exact string,
 `/regex/` (`/regex/i` ignores case; searched, not anchored), or a list of those (any matches).
+`not: {...}` takes the same fields and leaves out what matches all of them: `match: {not: {app: [discord,
+slack]}}` is every app but those two, `match: {mode: focus, not: {urgency: critical}}` all but the critical ones.
 
 A switch of the mode counts for open notifications too: they get their look from its rules, and those it
 skips are hidden: still open (in the center), their time running on, and back on screen when the mode ends.

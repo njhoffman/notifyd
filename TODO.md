@@ -127,7 +127,7 @@ Reviewed: 2026-12-31
       Checked with a rule `match: {mode: focus}, skip: true`; mako #497. `set_rule` already gives open ones
       their new look. On a switch, resolve them again and hide those now skipped (still open, back when the
       mode ends); their timers stay.
-- [~] **`match` cannot say "not".** (p3) [feature] (added 2026-12-31) all apps but one needs a regex such as `/^(?!discord$)/`
+- [x] **`match` cannot say "not".** (p3) [feature] (added 2026-12-31) (done 2026-12-31 16:48) all apps but one needs a regex such as `/^(?!discord$)/`
       dunst added negative matches (#1384, #1536). `match: {not: {app: discord}}`, with the same fields and
       lists, refused when empty; until then show the regex form in `docs/config.md`.
 - [~] **Include other config files.** (p3) [feature] (added 2026-12-31) one shared config with a part per machine (laptop and desktop)
