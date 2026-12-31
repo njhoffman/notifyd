@@ -337,6 +337,16 @@ def test_progress_look_defaults_and_checks_values():
     assert animation_phase(0.8, period=1.6) == 0.5 and animation_phase(3.2 + 0.4, period=1.6) == pytest.approx(0.25)
 
 
+def test_a_list_in_hlcolor_is_a_gradient():
+    from notifyd.rules import MAX_COLORS, hint_style
+    assert hint_style({'hlcolor': ['#f00', 'x; }', 5, '#00ff0080']})['progress'] == \
+        {'color': '#f00', 'colors': ['#f00', 'rgba(0, 255, 0, 0.502)'], 'fill': 'gradient'}
+    assert hint_style({'hlcolor': ['#f00', 'no-color']})['progress'] == {'color': '#f00', 'colors': ['#f00']}
+    assert hint_style({'hlcolor': []}) == hint_style({'hlcolor': [[], {}]}) == {}
+    assert len(hint_style({'hlcolor': ['red'] * 500})['progress']['colors']) == MAX_COLORS
+    assert parse_hint("variant:hlcolor:['#9ece6a', '#f7768e']")[1].unpack() == ['#9ece6a', '#f7768e']
+
+
 def test_hlcolor_recolors_a_gradient_and_the_css_takes_the_radius():
     from notifyd.render.css import build_css, progress_look
     from notifyd.rules import hint_style

@@ -137,7 +137,7 @@ Reviewed: 2026-12-31
 - [x] **A timeout that depends on how much there is to read.** (p3) [feature] (added 2026-12-31) (done 2026-12-31 16:50) 8 s is long for "Volume 60%" and short for a paragraph
       runst estimates the reading time (`auto_clear`). `timeout: auto` (also in a rule): about 3 s plus 60 ms per
       character of plain text, between 4 and 30 s.
-- [~] **A list in the `hlcolor` hint is ignored.** (p3) [feature] (added 2026-12-31) dunst draws a gradient from a string array
+- [x] **A list in the `hlcolor` hint is ignored.** (p3) [feature] (added 2026-12-31) (done 2026-12-31 16:51) dunst draws a gradient from a string array
       `hint_style` (`rules.py`) passes it to `css_color`, which takes only text. With two or more valid colors
       set `progress.colors` and `fill: gradient`; cap the count.
 

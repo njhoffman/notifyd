@@ -30,6 +30,7 @@ from notifyd.config import (
 )
 from notifyd.model import CLICK_HIDE_HINT, HIDE_PARTS_HINT, POSITION_HINT, SIZE_HINTS, URGENCY_NAMES, WRAP_HINT
 
+MAX_COLORS = 16      # of a sender's gradient
 MAX_SIZE = 10_000   # px: the largest size a sender can ask for
 
 MATCH_FIELDS = {
@@ -265,7 +266,11 @@ def hint_style(hints, rules_set_foreground=False):
     rule's foreground wins over it, parts and all)."""
     style = {}
     for hint, path in COLOR_HINTS.items():
-        value = css_color(hints.get(hint))
+        value, colors = hints.get(hint), []
+        if hint == 'hlcolor' and isinstance(value, (list, tuple)):    # dunst: a gradient over them
+            colors = [color for color in map(css_color, value[:MAX_COLORS]) if color]
+            value = colors[0] if colors else None
+        value = css_color(value)
         if value is None or (hint == 'fgcolor' and rules_set_foreground):
             continue
         if len(path) == 1:
@@ -273,7 +278,9 @@ def hint_style(hints, rules_set_foreground=False):
         else:
             style.setdefault(path[0], {})[path[1]] = value
         if hint == 'hlcolor':
-            style['progress']['colors'] = [value]     # it recolors a gradient too (fill and motion stay)
+            style['progress']['colors'] = colors or [value]     # it recolors a gradient too (fill and motion stay)
+            if len(colors) > 1:
+                style['progress']['fill'] = 'gradient'
         if hint == 'fgcolor':
             for part, extra in FG_PARTS.items():
                 style[part] = {'color': value, **extra}

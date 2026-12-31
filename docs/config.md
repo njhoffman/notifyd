@@ -261,7 +261,8 @@ gradient fill gets faint ones) or `pulse` (the fill breathes). They combine free
 | `animation` | runs on popups while the value is between 0 and 100; center cards, empty and full bars stay still. Its phase comes from the clock, so an update every second does not restart it |
 
 A sender's `--highlight` (dunst's `hlcolor`) recolors the bar and keeps its fill and animation (a
-striped bar stays striped, in that color; a gradient becomes that one color); a rule's own `colors` or
+striped bar stays striped, in that color; a gradient becomes that one color). A list of colors in the hint, as
+dunst takes, is a gradient over them: `-h "variant:hlcolor:['#9ece6a', '#f7768e']"`. A rule's own `colors` or
 `color` still wins over it. A plain bar (solid, no animation) is GTK's own and `css` reaches it as
 `progressbar trough` / `progressbar progress`; any other is drawn by notifyd (class `.styled-progress`,
 plus `.fill-NAME` and `.animation-NAME` while it moves) and follows only these keys. An unknown `fill`
