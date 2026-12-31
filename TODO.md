@@ -87,7 +87,7 @@ Reviewed: 2026-12-31
 - [x] **A setting for how times are written.** (p3) [feature] (added 2026-12-31) (done 2026-12-31 16:30) `%H:%M` is fixed in popups and in the center
       `render/gtk.py` build_card and `render/center.py`. A `time-format` key (strftime), and `relative` for
       "5 min ago" in the center (xfce4-notifyd `date-time-format`, swaync #760, dunst `show_age_threshold`).
-- [~] **Show a notification on every monitor.** (p3) [feature] (added 2026-12-31) the most asked-for thing in dunst (#45) and mako (#200)
+- [x] **Show a notification on every monitor.** (p3) [feature] (added 2026-12-31) (done 2026-12-31 16:37) the most asked-for thing in dunst (#45) and mako (#200)
       `position.monitor: all`: one window per monitor for a notification. `windows` holds one per id today,
       so this is a larger change; an alternative is copies on demand for critical ones only.
 

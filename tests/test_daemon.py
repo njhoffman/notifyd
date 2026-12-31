@@ -584,7 +584,7 @@ shown, waiting = list(manager.displayed), list(manager.waiting)
 assert shown and waiting and len(shown) + len(waiting) == len(tall), (shown, waiting)
 assert waiting == tall[len(shown):]                              # in arrival order
 bottom = max(w.get_position()[1] + w.get_preferred_size()[1].height for w in renderer.windows.values())
-area = next(iter(renderer.areas.values()))
+area, = next(iter(renderer.areas.values()))
 assert bottom <= area.y + area.height, bottom
 assert renderer.measured is None                                # the measuring window went to show() or away
 manager.close(shown[-1])

@@ -20,6 +20,7 @@ All notable changes to this project are documented here. The format follows
   monitor.
 - The now-playing row has a bar of how far the track is (drag it to seek), and `⇄` or `P` switches between players
   when several have something to play; the one that changed last comes first.
+- `position.monitor: all` (also in a rule, say for critical ones): a popup on every monitor.
 
 ## [0.76.3] - 2026-12-31
 

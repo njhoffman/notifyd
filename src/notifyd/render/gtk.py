@@ -64,6 +64,7 @@ BUTTONS = {1: 'left', 2: 'middle', 3: 'right'}
 MAX_BUTTONS = 12         # actions drawn as buttons (`notifyd ctl action` has them all)
 REPLY_BUTTON_CHARS = 20
 TIMEOUT_BAR_TICK, TIMEOUT_BAR_SLOWEST = 100, 5000   # ms between timeout-bar updates: one per pixel, within these
+ALL_MONITORS = 'all'     # position.monitor: a popup on each
 LABEL_CHARS = 10         # a wrapped label's smallest width: GTK lays the text out that narrow to measure it
 TIMEOUT_BAR_DEFAULTS = {'color': '#00d7d7', 'background': 'transparent', 'height': 2}   # thin and cyan
 IMAGE_HINTS = ('image-data', 'image_data')
@@ -369,6 +370,16 @@ class SpacedLabel(Gtk.Label):
         return Gtk.Label.do_draw(self, cr)
 
 
+def nid_of(key):
+    """The notification a window belongs to: its KEY is the id, or (id, n) for the one on its nth other monitor
+    (position.monitor: all)."""
+    return key[0] if isinstance(key, tuple) else key
+
+
+def on_all_monitors(position):
+    return str(position.get('monitor')).strip().lower() == ALL_MONITORS
+
+
 class GtkRenderer:
     def __init__(self, manager, log):
         ok, _argv = Gtk.init_check(sys.argv)
@@ -399,8 +410,10 @@ class GtkRenderer:
         self.batching = 0    # inside batch_styles(): new scopes wait for one load at its end
         self.styles_pending = False
         self.window_scopes = {}   # notification id -> the scope class its window uses
+        # by id; what is per window (these, bodies, timeout_bars, expanded...) has (id, n) for the copies on other
+        # monitors (nid_of())
         self.windows = {}    # id -> Gtk.Window
-        self.areas = {}      # stack -> the work area it is on; chosen when its first one opens
+        self.areas = {}      # stack -> the work areas it is on (one, but for all monitors); chosen when it opens
         # displayd (xrandr) changing the layout: lay out again on the new geometry
         self.screen.connect('monitors-changed', self.on_monitors_changed)
         self.center = Center(self)
@@ -507,12 +520,12 @@ class GtkRenderer:
         margin = position.get('margin', [30, 5])
         margin_v = margin if isinstance(margin, (int, float)) else margin[0]
         gap = int(position.get('gap', 10))
-        area = self.areas.get(n.stack) or self.monitor_geometry(position)
+        height = min(area.height for area in self.areas.get(n.stack) or self.stack_areas(position))
         edge, at_y = margin_v, position.get('y')
         if at_y is not None:
             margin_v, edge = abs(at_y), 0
         used = margin_v + sum(self.window_height(w) + gap for w in shown)
-        if used + self.window_height(window) + edge <= area.height:
+        if used + self.window_height(window) + edge <= height:
             return True
         self.discard_measured()                # it waits; it is built again when there is room
         return False
@@ -532,7 +545,9 @@ class GtkRenderer:
             window.destroy()
             self.measured = None
 
-    def new_window(self, n):
+    def new_window(self, n, key=None):
+        """N's popup, not shown yet; KEY: (id, n) for a copy on another monitor."""
+        key = n.id if key is None else key
         window = Gtk.Window(type=Gtk.WindowType.POPUP)
         window.set_title('notifyd')
         with warnings.catch_warnings():
@@ -547,8 +562,8 @@ class GtkRenderer:
         # leaving straight from a button (its own input window, a sibling of the event box) sends the
         # event box nothing: only the toplevel sees that leave
         window.add_events(Gdk.EventMask.LEAVE_NOTIFY_MASK)
-        window.connect('leave-notify-event', self.on_leave, n.id)
-        self.fill(window, n)
+        window.connect('leave-notify-event', self.on_leave, key)
+        self.fill(window, n, key)
         window.get_child().show_all()          # measurable before the window itself is shown
         return window
 
@@ -558,51 +573,77 @@ class GtkRenderer:
         else:
             self.discard_measured()
             window = self.new_window(n)
-        self.windows[n.id] = window
-        self.fade_out[n.id] = (n.settings.get('fade') or {}).get('out') or 0   # a rule's fade.out counts
+        self.open_window(n, n.id, window)
+        self.follow_monitors(n)
+        self.layout()
+
+    def open_window(self, n, key, window):
+        self.windows[key] = window
+        self.fade_out[key] = (n.settings.get('fade') or {}).get('out') or 0   # a rule's fade.out counts
         fade_in = (n.settings.get('fade') or {}).get('in') or 0
         if fade_in:
             window.set_opacity(0)
         window.show_all()
-        self.layout()
         if fade_in:
             self.fade(window, 0.0, 1.0, fade_in)
 
+    def copies(self, nid):
+        """The keys of NID's windows on monitors but its first."""
+        return [key for key in self.windows if isinstance(key, tuple) and key[0] == nid]
+
+    def follow_monitors(self, n):
+        """position.monitor: all: N has a window on each monitor there is now."""
+        position = n.settings.get('position') or self.manager.config.settings['position']
+        count = len(self.stack_areas(position)) if on_all_monitors(position) else 1
+        wanted = [(n.id, number) for number in range(1, count)]
+        for key in self.copies(n.id):
+            if key not in wanted:
+                self.close_window(key)
+        for key in wanted:
+            if key not in self.windows:
+                self.open_window(n, key, self.new_window(n, key))
+
     def update(self, n):
-        window = self.windows.get(n.id)
-        if window is None:
+        if n.id not in self.windows:
             self.show(n)
             return
-        expanded = n.id in self.expanded          # fill() forgets it
-        child = window.get_child()
-        if child:
-            window.remove(child)
-            child.destroy()
-        self.fill(window, n)
-        self.fade_out[n.id] = (n.settings.get('fade') or {}).get('out') or 0
-        window.show_all()
-        window.resize(1, 1)   # shrink to the new content
+        expanded = [key for key in (n.id, *self.copies(n.id)) if key in self.expanded]   # fill() forgets it
+        for key in (n.id, *self.copies(n.id)):
+            window = self.windows[key]
+            child = window.get_child()
+            if child:
+                window.remove(child)
+                child.destroy()
+            self.fill(window, n, key)
+            self.fade_out[key] = (n.settings.get('fade') or {}).get('out') or 0
+            window.show_all()
+            window.resize(1, 1)   # shrink to the new content
+        self.follow_monitors(n)
         self.layout()
-        if expanded and n.id in self.manager.hovered:   # under the pointer: the new body shows in full too
-            self.expand(n.id, True)
+        for key in expanded if n.id in self.manager.hovered else ():
+            self.expand(key, True)                # under the pointer: the new body shows in full too
 
     def close(self, nid):
-        window = self.windows.pop(nid, None)
-        fade_out = self.fade_out.pop(nid, 0)
-        self.window_scopes.pop(nid, None)
-        self.waiting_labels.pop(nid, None)
-        self.stop_timeout_bar(nid)
-        self.bodies.pop(nid, None)
-        self.expanded.discard(nid)
-        self.entered.pop(nid, None)
+        for key in (*self.copies(nid), nid):
+            self.close_window(key)
         self.prune_styles()
+        self.layout()
+
+    def close_window(self, key):
+        window = self.windows.pop(key, None)
+        fade_out = self.fade_out.pop(key, 0)
+        self.window_scopes.pop(key, None)
+        self.waiting_labels.pop(key, None)
+        self.stop_timeout_bar(key)
+        self.bodies.pop(key, None)
+        self.expanded.discard(key)
+        self.entered.pop(key, None)
         if window is not None:
             if fade_out and window.get_visible():
                 self.fade(window, window.get_opacity(), 0.0, fade_out, then=window.destroy)
             else:
                 self.stop_fade(window)         # a fade-in must not touch it once it is destroyed
                 window.destroy()
-        self.layout()
 
     def fade(self, window, start, end, ms, then=None):
         """Opacity from START to END over MS (about 60 steps a second), then THEN(). A new fade of the
@@ -630,30 +671,34 @@ class GtkRenderer:
     def on_monitors_changed(self, _screen):
         self.areas.clear()
         self.log.info('monitors changed; placing notifications again')
+        for nid in list(self.manager.displayed):
+            if nid in self.windows and nid in self.manager.active:
+                self.follow_monitors(self.manager.active[nid])
         self.layout()
         if self.center.visible:                   # the open center too, on the monitor it belongs on now
             self.center.place()
 
-    def fill(self, window, n):
-        self.bodies.pop(n.id, None)
-        self.expanded.discard(n.id)
+    def fill(self, window, n, key):
+        self.bodies.pop(key, None)
+        self.expanded.discard(key)
         settings = n.settings
         scope, style = self.style_for(n)
         context = window.get_style_context()
         for name in [c for c in context.list_classes() if c.startswith('nd-')]:
             context.remove_class(name)
         context.add_class(scope)
-        self.window_scopes[n.id] = scope
-        self.announce(window, n)
+        self.window_scopes[key] = scope
+        if key == n.id:                            # a screen reader says it once
+            self.announce(window, n)
 
         events = Gtk.EventBox()
         events.set_visible_window(False)
         events.add_events(Gdk.EventMask.ENTER_NOTIFY_MASK | Gdk.EventMask.LEAVE_NOTIFY_MASK
                           | Gdk.EventMask.BUTTON_RELEASE_MASK | Gdk.EventMask.POINTER_MOTION_MASK)
         events.connect('motion-notify-event', self.on_motion)
-        events.connect('motion-notify-event', self.on_popup_motion, n.id)
-        events.connect('enter-notify-event', self.on_enter, n.id)
-        events.connect('leave-notify-event', self.on_leave, n.id)
+        events.connect('motion-notify-event', self.on_popup_motion, key)
+        events.connect('enter-notify-event', self.on_enter, key)
+        events.connect('leave-notify-event', self.on_leave, key)
         events.connect('button-release-event', self.on_click, n.id)
         card, parts = self.build_card(n, style)
         events.add(card)
@@ -663,14 +708,14 @@ class GtkRenderer:
         if parts['header'].get_parent() is None:
             card.pack_start(parts['header'], False, False, 0)
             card.reorder_child(parts['header'], 0)
-        self.waiting_labels[n.id] = waiting
+        self.waiting_labels[key] = waiting
         if parts['body'] is not None and parts['body'][1]:
-            self.bodies[n.id] = parts['body']             # hovering shows the rest (expand)
+            self.bodies[key] = parts['body']             # hovering shows the rest (expand)
         for button in parts['buttons'].get_children() if parts['buttons'] is not None else ():
             # GTK tells only the button of a pointer that comes straight onto it; the popup is held then too
             button.add_events(Gdk.EventMask.POINTER_MOTION_MASK)
-            button.connect('enter-notify-event', self.on_enter, n.id)
-        self.stop_timeout_bar(n.id)
+            button.connect('enter-notify-event', self.on_enter, key)
+        self.stop_timeout_bar(key)
         if settings.get('timeout-bar') and n.timeout > 0:
             look = {**TIMEOUT_BAR_DEFAULTS, **(style.get('timeout-bar') or {})}
             bar = TimeoutBar(look['color'], look['background'], look['height'])
@@ -678,15 +723,15 @@ class GtkRenderer:
             card.pack_end(bar, False, False, 0)
             pixels = max(int(settings.get('width') or 350) * self.scale(), 1)
             every = min(max(n.timeout // pixels, TIMEOUT_BAR_TICK), TIMEOUT_BAR_SLOWEST)
-            self.timeout_bars[n.id] = (bar, n.timeout, GLib.timeout_add(every, self.tick_timeout_bar, n.id))
-            self.tick_timeout_bar(n.id)
+            self.timeout_bars[key] = (bar, n.timeout, GLib.timeout_add(every, self.tick_timeout_bar, key))
+            self.tick_timeout_bar(key)
         window.add(events)
         if parts['wrap'] is not None and not parts['wrap']['done']:
             window.get_child().show_all()          # measured as shown
             self.wrap_auto(parts, int(n.settings.get('width') or 350))
-        self.size(window, n, parts)
+        self.size(window, n, parts, key)
 
-    def size(self, window, n, parts):
+    def size(self, window, n, parts, key):
         """WINDOW's size from N's width or max-width and height or max-height."""
         settings = n.settings
         most, height = (int(settings.get(key) or 0) for key in ('max-width', 'height'))
@@ -714,11 +759,11 @@ class GtkRenderer:
         window.set_size_request(width, height or -1)
         window.set_default_size(width, height or -1)
         if limit:
-            self.limit_height(window, n, parts, width, limit)
+            self.limit_height(window, key, parts, width, limit)
 
-    def limit_height(self, window, n, parts, width, limit):
-        """Cut N's body, a line at a time, until WINDOW is at most LIMIT px tall; hovering shows all of it. A
-        popup whose title, picture and buttons alone need more is as tall as they are."""
+    def limit_height(self, window, key, parts, width, limit):
+        """Cut the body of KEY's window, a line at a time, until WINDOW is at most LIMIT px tall; hovering shows
+        all of it. A popup whose title, picture and buttons alone need more is as tall as they are."""
         def tall():
             return window.get_child().get_preferred_height_for_width(width)[1] > limit
         if parts['body'] is None or not tall():
@@ -731,7 +776,7 @@ class GtkRenderer:
             capped = cap_lines(full, lines)
             self.set_markup(body, capped or full)
             body.set_lines(lines)
-            self.bodies[n.id] = (body, lines, full, capped)
+            self.bodies[key] = (body, lines, full, capped)
             if not tall():
                 break
 
@@ -1266,9 +1311,26 @@ class GtkRenderer:
             monitor = display.get_primary_monitor() or display.get_monitor(0)
         return monitor.get_workarea()
 
+    def monitors(self):
+        """The work area of every monitor, the primary one's first; monitors that show the same count once."""
+        display = Gdk.Display.get_default()
+        found = [display.get_monitor(i) for i in range(display.get_n_monitors())]
+        found.sort(key=lambda monitor: not monitor.is_primary())
+        areas = {}
+        for monitor in found:
+            at = monitor.get_geometry()
+            areas.setdefault((at.x, at.y, at.width, at.height), monitor.get_workarea())
+        return list(areas.values())
+
+    def stack_areas(self, position):
+        """The work areas a stack at POSITION is on: one, or every monitor's (position.monitor: all)."""
+        return (self.monitors() if on_all_monitors(position) else []) or [self.monitor_geometry(position)]
+
     def configured_monitor(self, display, value):
         """position.monitor: an index, or an output name (DP-1, as xrandr lists it; any case). None when
         there is no such monitor, with a warning (once per name) for a name."""
+        if isinstance(value, str) and value.lower() == ALL_MONITORS:   # for what is on one only: the center
+            return None
         if isinstance(value, str) and not value.lstrip('-').isdigit():
             monitors = [display.get_monitor(i) for i in range(display.get_n_monitors())]
             found = next((m for m in monitors if (m.get_model() or '').lower() == value.lower()), None)
@@ -1296,7 +1358,9 @@ class GtkRenderer:
                 and frame.x + frame.width >= geometry.x + geometry.width
                 and frame.y + frame.height >= geometry.y + geometry.height):
             return False
-        area = self.areas.get(self.main_stack()) or self.monitor_geometry()
+        if on_all_monitors(self.manager.config.settings['position']):
+            return True                            # the stack is on whichever it covers
+        area = (self.areas.get(self.main_stack()) or [self.monitor_geometry()])[0]
         return display.get_monitor_at_point(area.x + area.width // 2, area.y + area.height // 2) == monitor
 
     def main_stack(self):
@@ -1317,30 +1381,42 @@ class GtkRenderer:
         stacks = self.stacks()
         for stack in [s for s in self.areas if s not in stacks]:
             del self.areas[stack]                # an emptied stack picks its monitor again next time
-        for stack, ids in stacks.items():
-            self.layout_stack(stack, ids)
+        def position(ids):
+            return self.manager.active[ids[0]].settings.get('position') or self.manager.config.settings['position']
+        ends = {}                                # (x, y, anchor) of a work area's corner -> where its stack ends
+        # those on every monitor last: they go after a stack that is in the same corner of one
+        for stack, ids in sorted(stacks.items(), key=lambda item: on_all_monitors(position(item[1]))):
+            at = position(ids)
+            if stack not in self.areas or (on_all_monitors(at)
+                                           and len(self.areas[stack]) != 1 + len(self.copies(ids[0]))):
+                self.areas[stack] = self.stack_areas(at)
+            for number, area in enumerate(self.areas[stack]):
+                windows = [self.windows.get((nid, number) if number else nid) for nid in ids]
+                self.layout_stack([w for w in windows if w is not None], at, area, ends)
         self.waiting_changed()
 
-    def layout_stack(self, stack, ids):
-        """Place one stack's windows (IDS, newest first) from its anchor, on the monitor it opened on."""
-        position = self.manager.active[ids[0]].settings.get('position') or self.manager.config.settings['position']
+    def layout_stack(self, windows, position, area, ends):
+        """Place one stack's WINDOWS (newest first) from the anchor of its POSITION, on the monitor with AREA. ENDS
+        has where the stacks placed before it end."""
+        if not windows:
+            return
         anchor = position.get('anchor', 'top-right')
         margin = position.get('margin', [30, 5])
         margin_v, margin_h = (margin, margin) if isinstance(margin, (int, float)) else (margin[0], margin[-1])
         gap = int(position.get('gap', 10))
-        if stack not in self.areas:
-            self.areas[stack] = self.monitor_geometry(position)
-        area = self.areas[stack]
         offset = margin_v
         at_x, at_y = position.get('x'), position.get('y')
         vertical = anchor.split('-')[0] if at_y is None else 'bottom' if at_y < 0 else 'top'
         if at_y is not None:
             offset = abs(at_y)
         elif vertical == 'center':
-            tall = sum(self.window_height(self.windows[nid]) + gap for nid in ids) - gap
+            tall = sum(self.window_height(window) + gap for window in windows) - gap
             offset = max((area.height - tall) // 2, 0)
-        for nid in ids:
-            window = self.windows[nid]
+        corner = (area.x, area.y, anchor)
+        cornered = at_x is None and at_y is None
+        if cornered and on_all_monitors(position):
+            offset = max(offset, ends.get(corner, 0))
+        for window in windows:
             _minimum, natural = window.get_preferred_size()
             # its size request; get_size() still has the old one right after an update made it narrower
             width, height = _minimum.width, natural.height
@@ -1356,52 +1432,54 @@ class GtkRenderer:
                 y = area.y + area.height - offset - height
             else:
                 y = area.y + offset
-            if at_y is not None and nid == ids[0]:
+            if at_y is not None and window is windows[0]:
                 y = max(min(y, area.y + area.height - height), area.y)
             window.move(int(x), int(y))
             offset += height + gap
+        if cornered:
+            ends[corner] = max(offset, ends.get(corner, 0))
 
     # -- input ----------------------------------------------------------
-    def on_enter(self, _widget, event, nid):
-        """The pointer is over NID's popup. Its clock stops only once the pointer moves there
+    def on_enter(self, _widget, event, key):
+        """The pointer is over KEY's popup. Its clock stops only once the pointer moves there
         (on_popup_motion): a popup that opens, or is moved by the stack, under a resting pointer
         sends an enter too, and holding it then would keep it up until the pointer moved away."""
         if event.detail != Gdk.NotifyType.INFERIOR:
-            self.entered[nid] = (event.x_root, event.y_root)
+            self.entered[key] = (event.x_root, event.y_root)
 
-    def on_popup_motion(self, _widget, event, nid):
-        start = self.entered.get(nid)
+    def on_popup_motion(self, _widget, event, key):
+        start = self.entered.get(key)
         if start is not None and (event.x_root, event.y_root) != start:
-            del self.entered[nid]
-            self.manager.hold(nid)
-        if nid in self.manager.hovered and not self.below_text(nid, event):
-            self.expand(nid, True)
+            del self.entered[key]
+            self.manager.hold(nid_of(key))
+        if nid_of(key) in self.manager.hovered and not self.below_text(key, event):
+            self.expand(key, True)
         return False
 
-    def below_text(self, nid, event):
+    def below_text(self, key, event):
         """Whether EVENT's pointer is under the body of a popup with buttons, on them or around them. The body
         does not expand there: that pushes the buttons down, away from a pointer that came for one from below."""
-        window, n = self.windows.get(nid), self.manager.active.get(nid)
-        if window is None or n is None or nid not in self.bodies \
+        window, n = self.windows.get(key), self.manager.active.get(nid_of(key))
+        if window is None or n is None or key not in self.bodies \
                 or all(key == 'default' for key, _label in n.actions) \
                 or 'actions' in (n.settings.get('hide') or []):
             return False
-        label = self.bodies[nid][0]
+        label = self.bodies[key][0]
         _x, bottom = label.translate_coordinates(window, 0, label.get_allocated_height()) or (0, 0)
         return event.y_root >= window.get_position()[1] + bottom
 
-    def on_leave(self, _widget, event, nid):
-        if event.detail == Gdk.NotifyType.INFERIOR or self.pointer_inside(nid, event):
+    def on_leave(self, _widget, event, key):
+        if event.detail == Gdk.NotifyType.INFERIOR or self.pointer_inside(key, event):
             return
-        self.entered.pop(nid, None)
-        self.manager.release(nid)
-        self.expand(nid, False)
+        self.entered.pop(key, None)
+        self.manager.release(nid_of(key))
+        self.expand(key, False)
 
-    def pointer_inside(self, nid, event):
-        """Whether EVENT's pointer is still over NID's popup. A button has its own input window, a
+    def pointer_inside(self, key, event):
+        """Whether EVENT's pointer is still over KEY's popup. A button has its own input window, a
         sibling of the popup's event box, so moving onto one sends the box a leave that is not
         INFERIOR: collapsing then would move the button out from under the pointer."""
-        window = self.windows.get(nid)
+        window = self.windows.get(key)
         if window is None:
             return False
         x, y = window.get_position()
@@ -1420,7 +1498,8 @@ class GtkRenderer:
             for stack, ids in self.stacks().items():
                 if waiting.get(stack):
                     counts[ids[-1]] = waiting[stack]
-        for nid, label in self.waiting_labels.items():
+        for key, label in self.waiting_labels.items():
+            nid = nid_of(key)
             if nid in counts:
                 label.set_text(f'+{counts[nid]}')
                 label.set_tooltip_text(f'{counts[nid]} more waiting for room')
@@ -1428,35 +1507,35 @@ class GtkRenderer:
             else:
                 label.hide()
 
-    def tick_timeout_bar(self, nid):
-        found = self.timeout_bars.get(nid)
+    def tick_timeout_bar(self, key):
+        found = self.timeout_bars.get(key)
         if found is None:
             return False
         bar, timeout, _source = found
-        remaining = self.manager.remaining(nid)
+        remaining = self.manager.remaining(nid_of(key))
         bar.set_fraction((remaining or 0) / timeout if remaining is not None else 1.0)
         return True
 
-    def stop_timeout_bar(self, nid):
-        found = self.timeout_bars.pop(nid, None)
+    def stop_timeout_bar(self, key):
+        found = self.timeout_bars.pop(key, None)
         if found is not None:
             GLib.source_remove(found[2])
 
-    def expand(self, nid, on):
-        """Show all of NID's body while it is hovered, when max-lines cut it; back to max-lines after."""
-        found = self.bodies.get(nid)
-        window = self.windows.get(nid)
+    def expand(self, key, on):
+        """Show all of the body in KEY's window while it is hovered, when max-lines cut it; back to max-lines after."""
+        found = self.bodies.get(key)
+        window = self.windows.get(key)
         if found is None or window is None:
             return
         label, lines, full, capped = found
-        if on and nid not in self.expanded and (capped is not None or label.get_layout().is_ellipsized()):
-            self.expanded.add(nid)
+        if on and key not in self.expanded and (capped is not None or label.get_layout().is_ellipsized()):
+            self.expanded.add(key)
             if capped is not None:
                 self.set_markup(label, full)
             label.set_lines(-1)
             label.set_ellipsize(Pango.EllipsizeMode.NONE)
-        elif not on and nid in self.expanded:
-            self.expanded.discard(nid)
+        elif not on and key in self.expanded:
+            self.expanded.discard(key)
             if capped is not None:
                 self.set_markup(label, capped)
             label.set_lines(lines)

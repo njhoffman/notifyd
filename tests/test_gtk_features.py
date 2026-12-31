@@ -1207,3 +1207,94 @@ def test_the_center_groups_by_a_rules_group(display):
         clear.clicked()                                        # its x forgets that site only
         assert [e['summary'] for e in manager.history] == ['y.org', 'Ann']
     """)
+
+
+TWO_MONITORS = """
+        def area(x, y, width, height):
+            found = Gdk.Rectangle()
+            found.x, found.y, found.width, found.height = x, y, width, height
+            return found
+        areas = [area(0, 0, 640, 1024), area(640, 0, 640, 700)]
+        GtkRenderer.monitors = lambda self: areas
+        def at(key):
+            window = renderer.windows[key]
+            x, y = window.get_position()
+            return x, y, window.get_preferred_size()[1].height
+"""
+
+
+def test_a_popup_on_every_monitor(display):
+    run_gtk(display, TWO_MONITORS + """
+        from types import SimpleNamespace
+        manager, renderer = setup('position: {monitor: all, anchor: top-right, margin: [30, 5]}\\n'
+                                  'max-visible: 2\\nbody: {max-lines: 1}\\ntimeout-bar: true')
+        first = manager.notify('a', summary='one', body='l1\\nl2\\nl3', actions=['open', 'Open'])
+        assert at(first)[:2] == (640 - 5 - 350, 30) and at((first, 1))[:2] == (1280 - 5 - 350, 30)
+        second = manager.notify('a', summary='two')                # newest on top, on each
+        for key in (first, second), ((first, 1), (second, 1)):
+            assert at(key[0])[1] == 30 + at(key[1])[2] + 10
+        third = manager.notify('a', summary='waits')
+        assert third not in renderer.windows and (third, 1) not in renderer.windows
+        assert [renderer.waiting_labels[k].get_text() for k in (first, (first, 1))] == ['+1', '+1']
+
+        # the pointer on one: it alone expands, the clock stops for both
+        def event(x, y):
+            return SimpleNamespace(x_root=x, y_root=y, detail=Gdk.NotifyType.NONLINEAR)
+        x, y, _h = at((first, 1))
+        renderer.on_enter(None, event(x + 5, y + 5), (first, 1))
+        renderer.on_popup_motion(None, event(x + 6, y + 6), (first, 1))
+        assert first in manager.hovered and renderer.expanded == {(first, 1)}
+        manager.notify('a', replaces_id=first, summary='new', body='l1\\nl2\\nl3', actions=['open', 'Open'])
+        assert renderer.expanded == {(first, 1)}                  # an update of the one under the pointer too
+        for key in (first, (first, 1)):
+            assert 'new' in [w.get_text() for w in widgets(renderer.windows[key], Gtk.Label)]
+        renderer.on_leave(None, event(0, 0), (first, 1))
+        assert manager.hovered == {} and renderer.expanded == set()
+
+        # one monitor less, then back
+        gone = areas.pop()
+        renderer.screen.emit('monitors-changed')
+        assert set(renderer.windows) == {first, second}
+        areas.append(gone)
+        renderer.screen.emit('monitors-changed')
+        assert set(renderer.windows) == {first, second, (first, 1), (second, 1)}
+        assert at((second, 1))[:2] == (1280 - 5 - 350, 30)
+
+        # its button on the other monitor answers for both, and all that belonged to it goes
+        [b for b in widgets(renderer.windows[(first, 1)], Gtk.Button)][0].clicked()
+        assert first not in manager.active and (first, 1) not in renderer.windows
+        assert third in renderer.windows and (third, 1) in renderer.windows      # the one that waited
+        manager.close_all()
+        for kept in (renderer.windows, renderer.bodies, renderer.timeout_bars, renderer.waiting_labels,
+                     renderer.window_scopes, renderer.fade_out, renderer.entered, renderer.areas):
+            assert not kept, kept
+    """)
+
+
+def test_a_rule_for_every_monitor_goes_below_the_main_stack(display):
+    run_gtk(display, TWO_MONITORS + """
+        manager, renderer = setup('position: {follow: none}\\nrules:\\n'
+                                  '- match: {urgency: critical}\\n  position: {monitor: all}\\n')
+        renderer.monitor_geometry = lambda position=None: areas[0]
+        loud = manager.notify('a', summary='disk', hints={'urgency': 2})
+        assert at(loud)[1] == at((loud, 1))[1] == 30
+        plain = manager.notify('a', summary='hi')
+        assert (plain, 1) not in renderer.windows and at(plain)[1] == 30
+        assert at(loud)[1] == 30 + at(plain)[2] + 10 and at((loud, 1))[1] == 30   # below it, where there is one
+        manager.close(plain)
+        assert at(loud)[1] == 30
+        # a reload that takes the rule away leaves one
+        manager.reload(load_config(text='position: {follow: none}'))
+        assert set(renderer.windows) == {loud}
+    """)
+
+
+def test_the_center_is_on_one_monitor(display):
+    run_gtk(display, """
+        manager, renderer = setup('position: {follow: none, monitor: all}\\ncenter: {keyboard: false, mpris: false}')
+        renderer.center.show()
+        assert renderer.center.window.get_position()[0] == 1280 - 400
+        assert len(renderer.monitors()) == 1 and 'no such monitor' not in stream.getvalue()
+        nid = manager.notify('a', summary='s')
+        assert list(renderer.windows) == [nid]
+    """)
