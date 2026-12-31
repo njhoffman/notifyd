@@ -939,6 +939,29 @@ def test_players_follow_the_bus_without_blocking(bus):
             proc.wait(5)
 
 
+def test_notifyd_send_writes_to_descriptors(bus, daemon):
+    daemon('', '--renderer', 'none')
+    pipes = {name: os.pipe() for name in ('id', 'selected-action', 'activation-token')}
+    ends = {name: os.fdopen(read) for name, (read, _write) in pipes.items()}
+    sender = subprocess.Popen([*NOTIFYD_SEND, *(f'--{name}-fd={write}' for name, (_r, write) in pipes.items()),
+                               '-n', 'mail-unread', '-A', 'Yes', '-A', 'No', 'Question'], env=bus,
+                              pass_fds=[write for _r, write in pipes.values()], stdout=subprocess.PIPE, text=True)
+    for _read, write in pipes.values():
+        os.close(write)
+    nid = ends['id'].readline().strip()
+    entry, = json.loads(run(bus, 'ctl', 'list', '--json').stdout)
+    assert str(entry['id']) == nid and entry['app_icon'] == 'mail-unread' and entry['actions'] == ['1', '2']
+    run(bus, 'ctl', 'action', nid, '2')
+    assert sender.wait(10) == 0 and sender.stdout.read() == '2\n'
+    assert ends['selected-action'].read() == '2\n'
+    assert ends['activation-token'].read().startswith('notifyd-')
+    for end in ends.values():
+        end.close()
+    bad = subprocess.run([*NOTIFYD_SEND, '--id-fd', '77', 'x'], env=bus, capture_output=True, text=True, timeout=10)
+    assert bad.returncode == 2 and '--id-fd 77: not an open file descriptor' in bad.stderr
+    assert json.loads(run(bus, 'ctl', 'list', '--json').stdout) == []      # nothing was sent
+
+
 def test_editing_the_config_or_a_preset_reloads(bus, daemon, tmp_path):
     presets = Path(bus['XDG_CONFIG_HOME']) / 'notifyd' / 'presets'
     presets.mkdir(parents=True)

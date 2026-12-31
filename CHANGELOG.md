@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `notifyd-send` takes notify-send 0.8.9's `-n, --app-icon`, `--id-fd`, `--selected-action-fd` and
+  `--activation-token-fd`.
+
 ### Changed
 
 - `notifyd-send -A TEXT` without a name prints the button's place from 1, as notify-send does since 0.8.9 (it was

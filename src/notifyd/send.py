@@ -193,7 +193,9 @@ def icon_source(icon):
 
 def app_icon_of(args):
     """The app_icon sent: -i only beside --image. Alone, -i is sent as the image-path hint and app_icon is
-    empty, as notify-send 0.8 does, so a script moved from notify-send looks the same."""
+    empty, as notify-send 0.8 does, so a script moved from notify-send looks the same. -n is the app icon."""
+    if args.app_icon:
+        return icon_source(args.app_icon)
     return icon_source(args.icon) if args.image else ''
 
 
@@ -351,6 +353,7 @@ def build_parser(prog='notifyd send', standalone=False):
         help='How long to show it, in ms; 0 until closed; a rule\'s timeout wins over it')
     arg(parser, '-i', '--icon', default='', metavar='ICON',
         help="An icon name or a path: the picture, as notify-send sends it; with --image, the app icon")
+    arg(parser, '-n', '--app-icon', default='', metavar='ICON', help='The app icon alone: an icon name or a path')
     arg(parser, '-c', '--category', default=None, metavar='TYPE', help='The category hint, e.g. email.arrived')
     arg(parser, '-e', '--transient', action='store_true', help='Keep it out of the history')
     arg(parser, '-h', '--hint', action='append', default=[], metavar='TYPE:NAME:VALUE',
@@ -414,6 +417,13 @@ def build_parser(prog='notifyd send', standalone=False):
     arg(parser, '--replace-name', '--replaces-process', dest='replace_name', default=None, metavar='NAME',
         help='Replace the last notification sent with this NAME')
     arg(parser, '-p', '--print-id', action='store_true', help='Print the notification id')
+    arg(parser, '--id-fd', type=int, default=0, metavar='FD',
+        help='Write the notification id to this open file descriptor (above 0), whatever else is printed')
+    arg(parser, '--selected-action-fd', type=int, default=0, metavar='FD',
+        help='Write the NAME of each action chosen to this file descriptor too')
+    arg(parser, '--activation-token-fd', type=int, default=0, metavar='FD',
+        help="Write the token that lets a program raise its window after the action to this file descriptor, "
+             "an empty line when the daemon sent none")
     arg(parser, '--close', type=NOTIFICATION_ID, default=None, metavar='ID', complete='ids',
         help='Close notification ID and exit')
 
@@ -461,10 +471,33 @@ def call(connection, method, params, reply):
                                 GLib.VariantType(reply) if reply else None, Gio.DBusCallFlags.NONE, 5000, None)
 
 
+def write_fd(fd, text):
+    """TEXT and a newline to descriptor FD; 0 and below: nowhere, as in notify-send. A reader that left is no
+    reason to stop."""
+    if fd > 0:
+        try:
+            os.write(fd, f'{text}\n'.encode())
+        except OSError:
+            pass
+
+
+def check_fds(args, parser):
+    """Refuse a descriptor that is not open before anything is sent."""
+    for name in ('id_fd', 'selected_action_fd', 'activation_token_fd'):
+        fd = getattr(args, name)
+        if fd > 0:
+            try:
+                os.fstat(fd)
+            except (OSError, OverflowError):
+                parser.error(f'--{name.replace("_", "-")} {fd}: not an open file descriptor')
+
+
 class Waiter:
     """Subscribed before Notify is sent, so a close that comes at once is not missed."""
 
-    def __init__(self, connection, out, quit_on_action=False):
+    def __init__(self, connection, out, quit_on_action=False, action_fd=0, token_fd=0):
+        self.action_fd, self.token_fd = action_fd, token_fd
+        self.token = ''        # the activation token that came last: the one of the action after it
         self.connection = connection
         self.out = out
         self.quit_on_action = quit_on_action
@@ -475,7 +508,7 @@ class Waiter:
         self.loop = GLib.MainLoop()
         self.subscriptions = [connection.signal_subscribe(None, IFACE, member, OBJECT_PATH, None,
                                                           Gio.DBusSignalFlags.NONE, self.on_signal)
-                              for member in ('ActionInvoked', 'NotificationClosed')]
+                              for member in ('ActionInvoked', 'NotificationClosed', 'ActivationToken')]
 
     def on_signal(self, _conn, sender, _path, _iface, member, params):
         if self.owner and sender != self.owner:
@@ -485,8 +518,13 @@ class Waiter:
             self.closed.add(values[0])
             if values[0] == self.nid:
                 self.loop.quit()
+        elif member == 'ActivationToken' and values[0] == self.nid:
+            self.token = values[1]
         elif member == 'ActionInvoked' and values[0] == self.nid:
             print(values[1], file=self.out, flush=True)
+            write_fd(self.action_fd, values[1])
+            write_fd(self.token_fd, self.token)
+            self.token = ''
             if self.quit_on_action:
                 self.loop.quit()
 
@@ -564,6 +602,7 @@ def main(argv=None, out=None, err=None, prog='notifyd send', standalone=False):
         from notifyd.completion import script
         out.write(script(args.completion, parser, name=prog))
         return 0
+    check_fds(args, parser)
     try:
         connection = Gio.bus_get_sync(Gio.BusType.SESSION, None)
         if args.close is not None and args.listen is not None:
@@ -584,7 +623,8 @@ def main(argv=None, out=None, err=None, prog='notifyd send', standalone=False):
             replace_id = int(load_ids().get(args.replace_name, 0))
         waiter = None
         if (args.wait or actions) and not args.no_wait:
-            waiter = Waiter(connection, out, quit_on_action=bool(actions) and not args.dont_quit)
+            waiter = Waiter(connection, out, quit_on_action=bool(actions) and not args.dont_quit,
+                            action_fd=args.selected_action_fd, token_fd=args.activation_token_fd)
         params = GLib.Variant('(susssasa{sv}i)', (args.app_name or 'notifyd-send', replace_id, app_icon_of(args),
                                                   unescape(args.summary), unescape(args.body), actions, hints,
                                                   args.expire_time))
@@ -593,6 +633,7 @@ def main(argv=None, out=None, err=None, prog='notifyd send', standalone=False):
             save_id(args.replace_name, nid)
         if args.print_id:
             print(nid, file=out, flush=True)
+        write_fd(args.id_fd, nid)
         if waiter:
             waiter.wait(nid)
             if waiter.gone:
@@ -608,7 +649,7 @@ def main(argv=None, out=None, err=None, prog='notifyd send', standalone=False):
 
 
 # what --listen goes with: the rest shape a notification it does not send
-LISTEN_OPTIONS = {'listen', 'dont_quit', 'help', 'version', 'completion'}
+LISTEN_OPTIONS = {'listen', 'dont_quit', 'selected_action_fd', 'activation_token_fd', 'help', 'version', 'completion'}
 
 
 def listen(connection, args, parser, out, err, prog):
@@ -620,7 +661,8 @@ def listen(connection, args, parser, out, err, prog):
                and getattr(args, action.dest, action.default) != action.default]
     if sending:
         parser.error(f'--listen sends nothing: not with {", ".join(sending)}')
-    waiter = Waiter(connection, out, quit_on_action=not args.dont_quit)
+    waiter = Waiter(connection, out, quit_on_action=not args.dont_quit, action_fd=args.selected_action_fd,
+                    token_fd=args.activation_token_fd)
     if not waiter.wait(args.listen, listening=True):
         print(f'{prog}: no open notification {args.listen}', file=err)
         return 1

@@ -180,6 +180,9 @@ How long to show it, in ms; 0 until closed; a rule's timeout wins over it
 \fB\-i, \-\-icon=\fR\fIICON\fR
 An icon name or a path: the picture, as notify\-send sends it; with \-\-image, the app icon
 .TP
+\fB\-n, \-\-app\-icon=\fR\fIICON\fR
+The app icon alone: an icon name or a path
+.TP
 \fB\-c, \-\-category=\fR\fITYPE\fR
 The category hint, e.g. email.arrived
 .TP
@@ -284,6 +287,15 @@ Replace the last notification sent with this NAME
 .TP
 \fB\-p, \-\-print\-id\fR
 Print the notification id
+.TP
+\fB\-\-id\-fd=\fR\fIFD\fR
+Write the notification id to this open file descriptor (above 0), whatever else is printed
+.TP
+\fB\-\-selected\-action\-fd=\fR\fIFD\fR
+Write the NAME of each action chosen to this file descriptor too
+.TP
+\fB\-\-activation\-token\-fd=\fR\fIFD\fR
+Write the token that lets a program raise its window after the action to this file descriptor, an empty line when the daemon sent none
 .TP
 \fB\-\-close=\fR\fIID\fR
 Close notification ID and exit

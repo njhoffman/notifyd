@@ -320,9 +320,11 @@ the event log has a `warn` line for it.
 ## Sending
 
 `notifyd-send` (or `notifyd send`) works with any notification daemon. It takes notify-send's flags
-(`-a -u -t -i -c -e -h TYPE:NAME:VALUE -A [NAME=]Text -r -p -w -v`) and notify-send.py's
+(`-a -u -t -i -n -c -e -h TYPE:NAME:VALUE -A [NAME=]Text -r -p -w -v`) and notify-send.py's
 (`--replaces-id`, `--replaces-process NAME`, `--dontQuitOnAction`, `--close ID`, several values after
-one `--hint` or `--action`, `\n` and `\t` in the summary and body). `-h` is `--hint`, as in
+one `--hint` or `--action`, `\n` and `\t` in the summary and body). `--id-fd`, `--selected-action-fd` and
+`--activation-token-fd` write each of these to an open descriptor of its own, for scripts that rather not
+parse stdout. `-h` is `--hint`, as in
 notify-send. With actions it waits, prints the key of the one chosen and exits;
 `--dont-quit-on-action` keeps it waiting (and printing) until the notification closes.
 

@@ -102,7 +102,7 @@ Reviewed: 2026-12-31
 - [x] **Unnamed actions count from 0; notify-send counts from 1 since 0.8.9.** (p2) [bug] (added 2026-12-31) (done 2026-12-31 16:45) `-A Yes -A No` prints 0 or 1 here, 1 or 2 there
       libnotify 97c8122 made it match its own documentation. `parse_actions` (`send.py`) uses the index: start
       at 1, note it in the changelog as a change and check the scripts in ~/.shell that read the number.
-- [~] **notify-send flags notifyd-send lacks.** (p3) [feature] (added 2026-12-31) `-n, --app-icon`, `--id-fd`, `--selected-action-fd`, `--activation-token-fd`
+- [x] **notify-send flags notifyd-send lacks.** (p3) [feature] (added 2026-12-31) (done 2026-12-31 16:45) `-n, --app-icon`, `--id-fd`, `--selected-action-fd`, `--activation-token-fd`
       In libnotify 0.8.9's `tools/notify-send.c`. The fd flags write the id, the action and the token apart
       from each other, so a script need not parse stdout; take only descriptors above 0, as it does.
 
