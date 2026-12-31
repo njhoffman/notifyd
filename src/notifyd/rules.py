@@ -17,6 +17,7 @@ import re
 from dataclasses import dataclass, field
 
 from notifyd.config import (
+    AUTO,
     HIDE_PARTS,
     TOP_LEVEL,
     ConfigError,
@@ -403,6 +404,17 @@ def resolve(config, n, extra=None, enabled=None, rewrite=True):
     return settle(config, n)
 
 
+# timeout: auto, in ms
+READ_BASE, READ_PER_CHARACTER, READ_LEAST, READ_MOST = 3000, 60, 4000, 30_000
+
+
+def reading_time(n):
+    """How long N should stay for its title and body to be read, in ms."""
+    from notifyd.markup import plain_text
+    body = n.body if n.settings.get('markup') == 'plain' else plain_text(n.body)
+    return min(max(READ_BASE + READ_PER_CHARACTER * len(f'{n.summary}{body}'), READ_LEAST), READ_MOST)
+
+
 def settle(config, n):
     """N's settings and timeout from CONFIG, its hints and what its rules said (n.ruled): resolve()'s second
     half, and again once a filter changed the hints."""
@@ -429,4 +441,6 @@ def settle(config, n):
         n.timeout = settings['timeout-critical']
     else:
         n.timeout = settings['timeout']
+    if n.timeout == AUTO:
+        n.timeout = reading_time(n)
     return n

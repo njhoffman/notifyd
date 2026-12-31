@@ -12,6 +12,7 @@ All notable changes to this project are documented here. The format follows
   `--activation-token-fd`.
 - `match: {not: {app: discord}}`: a rule for everything but what these fields match.
 - `include: [common.yaml]` in the config: other files read first, their `rules` joined, and watched for changes.
+- `timeout: auto`, also in a rule: a notification stays for as long as its text takes to read, from 4 to 30 seconds.
 
 ### Changed
 

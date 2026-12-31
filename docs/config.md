@@ -31,7 +31,7 @@ names the file of each problem, and the daemon reloads when any of them changes 
 | `width` | `350` | px |
 | `height` | none | px, at least; body text past it is cut (hovering shows it) |
 | `max-width` / `max-height` | none | instead of `width` / `height`: as large as the content, up to this many px; body text past it is cut. Of `width` and `max-width` (and the heights) the one set last counts: the config, then the sender's flags, then each rule; both in one place: the maximum. A popup whose title, picture and buttons need more height gets it |
-| `timeout` | `8s` | `8000`, `8s`, `1500ms`, `2m`, `1h`, `2d`, `1w`, `never` |
+| `timeout` | `8s` | `8000`, `8s`, `1500ms`, `2m`, `1h`, `2d`, `1w`, `never`; or `auto`: by how much there is to read, 3 s and 60 ms for each character of the title and body, from 4 s to 30 s (also in a rule; a sender's own time still wins over the one at the top) |
 | `timeout-critical` | `never` | for critical notifications no rule gives a timeout |
 | `max-visible` | `6` | more wait until one closes (`0`: no limit), in each stack (a rule's `position` makes another); one that would not fit in the monitor's work area waits too (oldest first), except the first on screen |
 | `indicate-waiting` | `true` | the last popup of each stack shows `+N` while N wait for room in it (`max-visible`, or no space on screen); daemon-wide |

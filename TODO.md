@@ -134,7 +134,7 @@ Reviewed: 2026-12-31
       mako and fnott 1.9 have `include`; dunst #796, swaync #607. `include: [rules.yaml, ~/x.yaml]`: relative to
       the file, read first, the including file on top, `rules` lists joined; loops refused, a missing file a
       warning; `check` names the file of each error, and the reload watch follows them all.
-- [~] **A timeout that depends on how much there is to read.** (p3) [feature] (added 2026-12-31) 8 s is long for "Volume 60%" and short for a paragraph
+- [x] **A timeout that depends on how much there is to read.** (p3) [feature] (added 2026-12-31) (done 2026-12-31 16:50) 8 s is long for "Volume 60%" and short for a paragraph
       runst estimates the reading time (`auto_clear`). `timeout: auto` (also in a rule): about 3 s plus 60 ms per
       character of plain text, between 4 and 30 s.
 - [~] **A list in the `hlcolor` hint is ignored.** (p3) [feature] (added 2026-12-31) dunst draws a gradient from a string array

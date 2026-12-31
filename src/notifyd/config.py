@@ -30,7 +30,7 @@ DEFAULTS = {
     'height': None,              # px, at least; text past it is cut (hovering shows it)
     'max-width': None,           # instead of width: as wide as the content, up to this
     'max-height': None,          # no taller than this: text past it is cut (hovering shows it)
-    'timeout': 8000,             # ms; 0 never expires
+    'timeout': 8000,             # ms; 0 never expires; auto: by how much there is to read
     'timeout-critical': 0,       # critical notifications without a rule timeout
     'max-visible': 6,            # more wait until one closes
     'stack-duplicates': True,    # an identical notification (app, summary, body, urgency) replaces it, counted
@@ -85,6 +85,7 @@ STYLE_PARTS = ('title', 'title-end', 'body', 'appname', 'time', 'count', 'low', 
 MAX_DURATION = 49 * 86400_000    # ms: GLib's timers count to about 49.7 days
 DURATION_KEYS = ('timeout', 'timeout-critical', 'idle-threshold', 'filter-timeout', 'copy-code-clear',
                  'snooze-default')
+AUTO = 'auto'             # timeout: reading_time() of its text
 GROUP_FIELDS = ('app', 'summary', 'category', 'urgency')
 RELATIVE = 'relative'     # center.time-format: 5 min ago
 FOLLOW = ('mouse', 'focus', 'none')
@@ -300,6 +301,8 @@ def normalize(settings, where='config'):
     _check_numbers(settings, where)
     for key in DURATION_KEYS:
         if key in settings:
+            if key == 'timeout' and settings[key] == AUTO:
+                continue
             settings[key] = parse_duration(settings[key], f'{where}: {key}')
     if 'snooze-default' in settings and not 1000 <= settings['snooze-default'] <= 30 * 86400_000:
         raise ConfigError(f'{where}: snooze-default: from 1s to 30 days')

@@ -315,3 +315,17 @@ def test_match_not_leaves_out_what_matches_all_its_fields():
 def test_match_not_is_checked(match):
     with pytest.raises(ConfigError, match=r'match\.not'):
         load_config(text=f'rules: [{{match: {match}, skip: true}}]')
+
+
+def test_timeout_auto_goes_by_the_length_of_the_text():
+    text = 'timeout: auto\nrules: [{match: {app: fixed}, timeout: 2s}, {match: {app: slow}, timeout: auto}]'
+    assert resolved(text, app='a', summary='Volume 60%').timeout == 4000
+    assert resolved(text, app='a', summary='x' * 50, body='<b>' + 'y' * 50 + '</b>').timeout == 9000
+    assert resolved(text, app='a', summary='x', body='y' * 5000).timeout == 30_000
+    assert resolved(text, app='fixed', summary='x').timeout == 2000
+    assert resolved(text, app='a', summary='x', requested_timeout=1000).timeout == 1000
+    assert resolved(text, app='slow', summary='x' * 100, requested_timeout=1000).timeout == 9000
+    assert resolved(text, app='a', summary='x', hints={'urgency': 2}).timeout == 0
+    for bad in ('timeout: autos', 'timeout-critical: auto'):
+        with pytest.raises(ConfigError, match='expected a duration'):
+            load_config(text=bad)
