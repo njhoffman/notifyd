@@ -164,7 +164,7 @@ def test_tools_with_a_private_state_have_a_private_cache(script):
 
 def test_server_information_and_capabilities(bus, daemon):
     daemon('', '--renderer', 'none')
-    assert gdbus(bus, 'GetServerInformation').stdout.strip() == f"('notifyd', 'njhoffman', '{__version__}', '1.2')"
+    assert gdbus(bus, 'GetServerInformation').stdout.strip() == f"('notifyd', 'njhoffman', '{__version__}', '1.3')"
     caps = gdbus(bus, 'GetCapabilities').stdout
     for cap in ('body-markup', 'actions', 'x-dunst-stack-tag', 'persistence', 'inline-reply'):
         assert cap in caps
@@ -835,7 +835,7 @@ def test_check_lock_follows_the_setting():
 def bare_server(sound):
     from notifyd.server import Server
     server = Server.__new__(Server)
-    server.manager = type('M', (), {'sound': sound})()
+    server.manager = type('M', (), {'sound': sound, 'renderer': None})()
     server.sent = []
     server._signal = lambda iface, name, value: server.sent.append((name, value.unpack()))
     return server
@@ -857,6 +857,9 @@ def test_activation_token_comes_before_action_invoked():
     (first, (nid, token)), second = server.sent
     assert first == 'ActivationToken' and nid == 7 and token.startswith('notifyd-') and token.endswith('_TIME0')
     assert second == ('ActionInvoked', (7, 'open'))
+    server.manager.renderer = type('R', (), {'event_time': lambda self: 123456})()     # the click's
+    server.emit_action(7, 'open')
+    assert server.sent[2][1][1].endswith('-7_TIME123456')
 
 
 HIDPI_SCRIPT = r"""

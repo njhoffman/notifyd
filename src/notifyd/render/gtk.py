@@ -668,6 +668,11 @@ class GtkRenderer:
         if source is not None:
             GLib.source_remove(source)
 
+    @staticmethod
+    def event_time():
+        """The X time of the click or key being handled; 0 when it is none."""
+        return Gtk.get_current_event_time()
+
     def on_monitors_changed(self, _screen):
         self.areas.clear()
         self.log.info('monitors changed; placing notifications again')

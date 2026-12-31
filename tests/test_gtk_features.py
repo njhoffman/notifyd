@@ -1298,3 +1298,26 @@ def test_the_center_is_on_one_monitor(display):
         nid = manager.notify('a', summary='s')
         assert list(renderer.windows) == [nid]
     """)
+
+
+def test_the_activation_time_is_the_clicks(display):
+    run_gtk(display, """
+        manager, renderer = setup('position: {follow: none}\\nclick: {left: default-action}')
+        times = []
+        manager.on_action = lambda nid, key: times.append((key, renderer.event_time()))
+        nid = manager.notify('a', summary='s', actions=['default', 'Open'])
+        window = renderer.windows[nid]
+        while Gtk.events_pending():
+            Gtk.main_iteration()
+        for kind in (Gdk.EventType.BUTTON_PRESS, Gdk.EventType.BUTTON_RELEASE):
+            event = Gdk.Event.new(kind)
+            event.button.window = window.get_window().get_children()[0]   # the event box's
+            event.button.button, event.button.time, event.button.x, event.button.y = 1, 4242, 5, 5
+            event.button.x_root, event.button.y_root = 5, 5
+            event.set_device(Gdk.Display.get_default().get_default_seat().get_pointer())
+            Gtk.main_do_event(event)
+        assert times == [('default', 4242)], times
+        nid = manager.notify('a', summary='s', actions=['default', 'Open'])
+        manager.invoke(nid, 'default')                         # ctl: no event
+        assert times[1] == ('default', 0)
+    """)

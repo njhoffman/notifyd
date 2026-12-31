@@ -1,4 +1,4 @@
-"""D-Bus: org.freedesktop.Notifications (spec 1.2) and notifyd's own control interface.
+"""D-Bus: org.freedesktop.Notifications (spec 1.3) and notifyd's own control interface.
 
 Both live at /org/freedesktop/Notifications. notifyd also owns io.github.njhoffman.Notifyd, so
 `notifyd ctl` reaches notifyd itself and not whichever daemon owns the notification name.
@@ -315,9 +315,11 @@ class Server:
             return False
 
     def emit_action(self, nid, key):
-        # spec 1.2: the token comes first, so the app can raise its window with it (an X11
-        # startup-notification id; no X timestamp is known here)
-        token = f'notifyd-{os.getpid()}-{socket.gethostname()}-{nid}_TIME0'
+        # the token comes first, so the app can raise its window with it: an X11 startup-notification id, whose time
+        # is that of the click or key. A window manager compares it with the last input to tell an answer to the user
+        # from a window that steals the focus. 0: none is known (ctl)
+        clock = getattr(self.manager.renderer, 'event_time', None)
+        token = f'notifyd-{os.getpid()}-{socket.gethostname()}-{nid}_TIME{clock() if clock else 0}'
         self._signal(IFACE, 'ActivationToken', GLib.Variant('(us)', (nid, token)))
         self._signal(IFACE, 'ActionInvoked', GLib.Variant('(us)', (nid, key)))
 
@@ -364,7 +366,7 @@ class Server:
             if method == 'GetCapabilities':
                 return GLib.Variant('(as)', (self.capabilities(),))
             if method == 'GetServerInformation':
-                return GLib.Variant('(ssss)', ('notifyd', 'njhoffman', __version__, '1.2'))
+                return GLib.Variant('(ssss)', ('notifyd', 'njhoffman', __version__, '1.3'))
         elif iface == CONTROL_IFACE:
             if method == 'Status':
                 return GLib.Variant('(s)', (json.dumps({'version': __version__, **m.status()}),))

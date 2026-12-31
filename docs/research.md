@@ -15,7 +15,7 @@ documentation and configs of the daemons below, this desktop's configs
 | `Notify(app_name, replaces_id, app_icon, summary, body, actions, hints, expire_timeout) -> id` | `replaces_id` must replace in place and return the same id (deadd returns a new one; backdrop works around it) |
 | `CloseNotification(id)` | emits `NotificationClosed(id, 3)` |
 | `GetCapabilities()` | advertise `body`, `body-markup`, `body-hyperlinks`, `body-images`, `actions`, `action-icons`, `icon-static`, `persistence`, `x-*` extras |
-| `GetServerInformation()` | name, vendor, version, spec version `1.2` |
+| `GetServerInformation()` | name, vendor, version, spec version (1.3 since 0.78.0: it only adds the `call` categories) |
 | `NotificationClosed(id, reason)` | 1 expired, 2 dismissed, 3 closed by call, 4 undefined |
 | `ActionInvoked(id, key)` / `ActivationToken(id, token)` | actions, incl. `default` |
 

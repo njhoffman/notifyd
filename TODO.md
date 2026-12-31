@@ -159,7 +159,7 @@ Reviewed: 2026-12-31
       `Server.emit_reply` emits with no destination. Send it to the bus name that sent the notification (keep
       the sender's unique name in `n.sender`), and broadcast only when that name is gone. `ActionInvoked` has
       to stay a broadcast: `notifyd-send --listen` waits in another process.
-- [~] **Activation tokens carry no time, and the spec version is 1.2.** (p3) [feature] (added 2026-12-31) an app may not be allowed to raise its window after a click
+- [x] **Activation tokens carry no time, and the spec version is 1.2.** (p3) [feature] (added 2026-12-31) (done 2026-12-31 16:54) an app may not be allowed to raise its window after a click
       `emit_action` (`server.py`) ends the token in `_TIME0`. Pass the click's event time from the renderer
       (`_TIME<ms>`; keys and `ctl` have none), or let `GdkAppLaunchContext` make it, as xfce4-notifyd does
       (37de512). It, swaync and mate report spec 1.3: read what 1.3 adds before saying so too.

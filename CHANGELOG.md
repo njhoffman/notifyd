@@ -21,6 +21,8 @@ All notable changes to this project are documented here. The format follows
   from 0): a script that reads the number has to follow.
 - Switching the mode (`ctl mode`, the center, the schedule) counts for open notifications: they take the look its
   rules give, and those it skips are hidden, still open, until the mode ends.
+- The activation token sent with an action carries the time of the click or key, so a window manager that guards
+  the focus lets the program raise its window; notifyd reports spec version 1.3, which only adds the call categories.
 
 ### Fixed
 

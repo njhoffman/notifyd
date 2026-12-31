@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 
 URGENCY_NAMES = ('low', 'normal', 'critical')
 
-# NotificationClosed reasons (spec 1.2)
+# NotificationClosed reasons (spec 1.3)
 EXPIRED, DISMISSED, CLOSED, UNDEFINED = 1, 2, 3, 4
 REASON_NAMES = {EXPIRED: 'expired', DISMISSED: 'dismissed', CLOSED: 'closed', UNDEFINED: 'undefined'}
 
