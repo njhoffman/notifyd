@@ -223,8 +223,8 @@ def build_css(style, scope):
     # one class more specific, so its style wins over the center's
     css += card_rules(style, f'.center {s} .notification')
     css += block(f'.center {s}.center-card', {'border-radius': px(style.get('radius', 4) or 4), 'margin': '2px'})
-    css += block(f'.center {s}.center-card.unread', {
-        'border-left': f"3px solid {style.get('center-unread', '#00d7d7')}"})
+    css += block(f'.center {s}.center-card.unread .notification', {     # inset: the text stays where it is
+        'box-shadow': f"inset 3px 0 0 0 {style.get('center-unread', '#00d7d7')}"})
     css += block(f'.center {s}.center-card.selected', {
         'box-shadow': f"0 0 0 2px {style.get('center-selected', 'rgba(255, 255, 255, 0.45)')}"})
     # the center: only its top part keeps the padding, so cards line up with the popups' text
