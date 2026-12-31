@@ -56,12 +56,40 @@ class TimedMixin:
         if seconds and mode != after:
             self._time_mode(time.time() + seconds, after)
         if mode != self.mode:
-            self.mode = mode
+            self._switch_mode(mode)
             self.log.emit('mode', message=mode + (f' for {_span(seconds)}' if self.mode_until else ''))
             self._save_state()
         elif timed or self.mode_until is not None:
             self._save_state()
         return self.mode
+
+    def _switch_mode(self, mode):
+        """MODE counts for what is open too: what its rules skip and the last mode's did not goes off the screen,
+        open, until a mode that does not skip it; the rest gets its look. One hidden or shown again by hand
+        since, or brought back from the history, is left as it is."""
+        def skipped():
+            fresh = {nid: self._resolved(n) for nid, n in self.active.items() if not n.again}
+            return {nid for nid, n in fresh.items() if n is not None and n.settings.get('skip')}
+        before = skipped()
+        self.mode = mode
+        for n in self.active.values():
+            n.mode = mode
+        now = skipped()
+        back = [nid for nid in self.mode_skips if nid not in now]
+        going = [nid for nid in self.active if nid in now - before - self.mode_skips
+                 and nid not in self.hidden and nid not in self.expired]
+        self.filling = False                      # or one of those waiting would show only to be hidden
+        try:
+            for nid in going:
+                if nid not in self.snoozed and nid not in self.held_back:     # these when their time comes
+                    self.hide(nid)
+        finally:
+            self.filling = True
+        self.mode_skips = self.mode_skips.difference(back) | set(going)
+        self.restyle()
+        for nid in sorted(back):
+            if nid in self.hidden and not self._app_hidden(self.active[nid]):
+                self.unhide(nid)
 
     def _check_schedule(self):
         """Open the schedule windows that are open now and have not acted on this opening yet, then look

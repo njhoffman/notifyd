@@ -266,6 +266,52 @@ def test_modes_are_matched_by_rules(make_manager):
     assert m.status()['mode'] == 'normal'
 
 
+def test_a_mode_hides_the_open_ones_it_skips(make_manager):
+    m, scheduler, _r, events, closed, _a = make_manager(
+        'max-visible: 3\ntimeout: 10s\nrules:\n'
+        '  - match: {mode: focus, app: [chat, mail]}\n    skip: true\n'
+        '  - match: {mode: focus, app: other}\n    width: 222\n')
+    timed = m.notify('chat', summary='timed')
+    stays = m.notify('chat', summary='stays', timeout=0)
+    other = m.notify('other', summary='other', timeout=0)
+    waits = m.notify('mail', summary='waits', timeout=0)
+    snoozed = m.notify('mail', summary='snoozed', timeout=0)
+    m.snooze(snoozed, 60)
+    mine = m.notify('mail', summary='by hand', timeout=0)
+    m.hide(mine)
+    scheduler.advance(6000)
+    m.set_mode('focus')
+    assert m.displayed == [other] and sorted(m.hidden) == sorted([timed, stays, waits, mine]) and closed == []
+    assert m.active[other].settings['width'] == 222
+    assert 'shown' not in [e['event'] for e in events if e.get('n') and e['n']['id'] == waits]
+    scheduler.advance(4500)
+    assert timed not in m.active                                        # its time ran on
+    m.notify('chat', replaces_id=stays, summary='critical or not', extra={'skip': False})
+    assert stays in m.displayed                                         # an update the mode lets through
+    m.unsnooze(snoozed)
+    assert snoozed in m.hidden                                          # back from its snooze, but skipped
+    m.set_mode('normal')
+    assert waits in m.displayed and snoozed in m.active and snoozed not in m.hidden
+    assert m.hidden == [mine] and m.active[other].settings.get('width') != 222
+    m.set_mode('focus')
+    m.unhide(waits)                                                     # shown by hand: that wins
+    m.hide(waits)
+    m.set_mode('normal')
+    assert waits in m.hidden and m.mode_skips == set()
+
+
+def test_held_back_ones_a_mode_skips_wait_for_its_end(make_manager):
+    m, *_ = make_manager('rules: [{match: {mode: focus}, skip: true}]')
+    m.pause(True)
+    nid = m.notify('a', summary='x', timeout=0)
+    m.set_mode('focus')
+    assert m.held_back == [nid]
+    m.pause(False)
+    assert m.displayed == [] and m.hidden == [nid]
+    m.set_mode('normal')
+    assert m.displayed == [nid] and m.hidden == []
+
+
 def test_history_persists_across_managers(make_manager, tmp_path):
     from notifyd.history import History
     from notifyd.manager import Manager

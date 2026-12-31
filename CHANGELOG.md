@@ -15,6 +15,8 @@ All notable changes to this project are documented here. The format follows
 
 - `notifyd-send -A TEXT` without a name prints the button's place from 1, as notify-send does since 0.8.9 (it was
   from 0): a script that reads the number has to follow.
+- Switching the mode (`ctl mode`, the center, the schedule) counts for open notifications: they take the look its
+  rules give, and those it skips are hidden, still open, until the mode ends.
 
 ### Fixed
 

@@ -123,7 +123,7 @@ Reviewed: 2026-12-31
       with scripts (#1047). Fix: with no target yet, ask `_replace_target` again in `_filtered` (without
       counting it for `rate-limit` twice) and take over that id's place; the sender already has its own id,
       so close the older one instead of reusing its id. Say so in `docs/config.md`.
-- [~] **A mode only affects notifications that arrive later.** (p3) [feature] (added 2026-12-31) `ctl mode focus` leaves popups on screen that focus skips
+- [x] **A mode only affects notifications that arrive later.** (p3) [feature] (added 2026-12-31) (done 2026-12-31 16:47) `ctl mode focus` leaves popups on screen that focus skips
       Checked with a rule `match: {mode: focus}, skip: true`; mako #497. `set_rule` already gives open ones
       their new look. On a switch, resolve them again and hide those now skipped (still open, back when the
       mode ends); their timers stay.

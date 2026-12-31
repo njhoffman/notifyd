@@ -160,6 +160,7 @@ class ParkedMixin:
         n = self.active.get(nid)
         if n is None:
             return False
+        self.mode_skips.discard(nid)              # hidden by hand: the end of a mode does not bring it back
         if nid in self.hidden:
             self._end_hide_timer(nid)
             if seconds:
@@ -212,6 +213,7 @@ class ParkedMixin:
     def unhide(self, nid=None):
         """Show hidden notification NID again (None: every one, and no app stays hidden), as a new arrival;
         how many came back. By its id also one left open after its time (on-expire: hide)."""
+        self.mode_skips = self.mode_skips - {nid} if nid is not None else set()
         if nid is not None and self._drop_expired(nid):
             self.log.emit('unhidden', self.active[nid])
             self._hold_or_place(self.active[nid])

@@ -125,6 +125,7 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
         self.snoozed = {}           # id -> (WallTimer, wall-clock time it shows again): hidden, still open
         self.hidden = []            # ids hidden (ctl hide, a click), still open: updates leave them hidden
         self.expired = {}           # id -> WallTimer: off the screen after their time, still open (on-expire: hide)
+        self.mode_skips = set()     # ids open when a mode came that skips them: hidden while it lasts
         self.hidden_apps = []       # apps whose notifications come in hidden (ctl hide --app), kept over a restart
         self.hide_timers = {}       # id, or an app's casefolded name -> (WallTimer, until): hidden for a while
         self.snooze_restore = None  # while load restores snoozed ones: when the one being restored wakes
@@ -289,7 +290,10 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
         """N, open but in no queue, as a new arrival: placed, or held back for what why_held() says."""
         why = self.why_held(n)
         if not why:
-            self._place(n)
+            if n.id in self.mode_skips:
+                self._park_hidden(n, f'mode {self.mode}')
+            else:
+                self._place(n)
             return
         (self.deferred if why == 'fullscreen' else self.held_back).append(n.id)
         self.log.emit('queued', n, reason=why)
@@ -428,6 +432,8 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
         if n.flood and old.flood:                 # each one the flood card stood for stays in the history
             self._remember(old, closed='flood')
         self.active[n.id] = n
+        skipped = n.id in self.mode_skips
+        self.mode_skips.discard(n.id)             # the mode does not skip its update
         if n.id in self.displayed:
             self._render('update', n.id, n)       # on failure the old window stays, with a fresh timer
             self._cancel_timer(n.id)
@@ -446,7 +452,7 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
         elif n.id in self.hidden:                 # so does a hidden one, with a fresh clock
             self._cancel_timer(n.id)
             n.hidden_at = old.hidden_at
-            if n.urgency >= 2 and old.urgency < 2:
+            if skipped or (n.urgency >= 2 and old.urgency < 2):
                 self.hidden.remove(n.id)
                 self._hold_or_place(n)
             else:
@@ -606,6 +612,7 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
             return True
         self._cancel_timer(nid)
         self.hovered.pop(nid, None)
+        self.mode_skips.discard(nid)
         shown = nid in self.displayed
         held = nid in self.held_back or nid in self.snoozed
         self._unpark(nid)
@@ -1109,11 +1116,10 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
             self.log.emit('waiting', n, reason='its stack is full after a change')
         self.waiting[:0] = [n.id for n in extra]
 
-    def _restyle(self, n):
-        """Apply the (new) rules to what N was sent and take over their look; its text, timer, actions
-        and commands stay as they are, and `run:` does not fire again."""
+    def _resolved(self, n):
+        """What N was sent with today's rules applied, or None when they cannot be."""
         if not n.sent:
-            return
+            return None
         fresh = Notification(app=n.sent['app'], summary=n.sent['summary'], body=n.sent['body'],
                              app_icon=n.app_icon, hints=dict(n.sent['hints']), mode=n.mode)
         fresh.sender, fresh.fullscreen = n.sender, n.fullscreen
@@ -1121,6 +1127,14 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
             resolve(self.config, fresh, n.sent.get('extra'), self.rule_on, rewrite=not n.again)
         except Exception as exc:   # a rule that cannot apply keeps the old look
             self.log.warn(f'#{n.id} reload: {type(exc).__name__}: {exc}')
+            return None
+        return fresh
+
+    def _restyle(self, n):
+        """Apply the (new) rules to what N was sent and take over their look; its text, timer, actions
+        and commands stay as they are, and `run:` does not fire again."""
+        fresh = self._resolved(n)
+        if fresh is None:
             return
         for key in self.RELOAD_LOOK:
             if key in fresh.settings:

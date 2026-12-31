@@ -123,6 +123,9 @@ after `via`; process names are cut to 15 characters), `fullscreen` (`true` when 
 fullscreen as it arrived) and `hint: {name: value}`. A value is an exact string,
 `/regex/` (`/regex/i` ignores case; searched, not anchored), or a list of those (any matches).
 
+A switch of the mode counts for open notifications too: they get their look from its rules, and those it
+skips are hidden: still open (in the center), their time running on, and back on screen when the mode ends.
+
 Rewrites: `summary`, `body`, `app` are templates with `{summary}`, `{body}`, `{app}`, `{category}`,
 `{urgency}` and the regex's named groups; `urgency` sets the urgency; `stack-tag` makes notifications
 replace each other; `group` is a template for what the center's By app view groups it by in place of the
