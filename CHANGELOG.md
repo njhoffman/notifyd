@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.78.0] - 2026-12-31
+
 ### Added
 
 - `notifyd-send` takes notify-send 0.8.9's `-n, --app-icon`, `--id-fd`, `--selected-action-fd` and
