@@ -164,6 +164,8 @@ A rule's `filter` command can rewrite a notification before it shows. It gets th
 `filter-timeout` (default `500ms`; the D-Bus reply and other notifications never wait); no output
 leaves it as it is, and a failure, a timeout or output that is not an object shows it unchanged with a
 warning. The rules are not matched again on what it prints, and `run` sees the filtered notification.
+What it prints does count for replacing: a new notification that has another's stack tag, group or text now
+closes that one and takes its place.
 
 At most 32 rule commands (`run`) and filters run at once, so a flood cannot use up the machine's
 processes: past that a `run` is skipped (one warning for the run of them) and a filter counts as

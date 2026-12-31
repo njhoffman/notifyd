@@ -118,7 +118,7 @@ Reviewed: 2026-12-31
 
 ## Rules and config
 
-- [~] **What a filter prints does not count for replacing or stacking.** (p2) [bug] (added 2026-12-31) two notifications a filter gives the same stack tag, or the same text, both stay on screen
+- [x] **What a filter prints does not count for replacing or stacking.** (p2) [bug] (added 2026-12-31) (done 2026-12-31 16:46) two notifications a filter gives the same stack tag, or the same text, both stay on screen
       Checked: `notify()` picks the target before the filter runs and `_filtered` keeps it. dunst has the same
       with scripts (#1047). Fix: with no target yet, ask `_replace_target` again in `_filtered` (without
       counting it for `rate-limit` twice) and take over that id's place; the sender already has its own id,

@@ -16,6 +16,10 @@ All notable changes to this project are documented here. The format follows
 - `notifyd-send -A TEXT` without a name prints the button's place from 1, as notify-send does since 0.8.9 (it was
   from 0): a script that reads the number has to follow.
 
+### Fixed
+
+- A notification that a filter gives another's stack tag, group or text replaces it; both stayed on screen.
+
 ## [0.77.0] - 2026-12-31
 
 ### Added

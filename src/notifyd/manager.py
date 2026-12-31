@@ -80,6 +80,7 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
         self.next_id = 1
         self.active = {}        # id -> Notification: shown, waiting or held back by pause
         self.displayed = []     # ids on screen, newest first
+        self.place = 0          # where in it the next one goes: 0, or the place of the one it replaces
         self.waiting = []       # ids for which there was no room, oldest first
         self.filling = True     # False while several are closed at once (_close_each)
         self.held_back = []     # ids that arrived while paused, oldest first
@@ -188,7 +189,7 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
             return
         del self.filtering[n.id]
         target = pending[1] if pending[1] in self.active else None
-        command = n.settings['filter']
+        command, instead = n.settings['filter'], 0
         if error:
             self.log.warn(f'#{n.id} filter {command!r}: {error}; shown unchanged')
         else:
@@ -200,12 +201,35 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
             skip = n.settings.get('skip')
             settle(self.config, n)                # its new hints and urgency count
             n.settings['skip'] = skip
+            if not target and not n.replaces_id:  # its new text or tag may be another's now: that one goes
+                other = self._replace_target(n, count=False)
+                instead = other if other in self.active else 0
             for problem in problems:
                 self.log.warn(f'#{n.id} filter {command!r}: {problem}')
-        self._admit(n, target)
+        self._admit(n, target, instead)
 
-    def _admit(self, n, target):
-        """Let N (ready, filtered when it has a filter) in: shown, replacing TARGET, held back or skipped."""
+    def _supersede(self, nid, n):
+        """N, which has an id of its own, replaces open NID: that closes, for its sender too, but like any replaced
+        one it leaves nothing in the history. What waits for room does not get its place: that is N's."""
+        old, filling, self.filling = self.active[nid], self.filling, False
+        try:
+            self.close(nid, CLOSED, quiet=True)
+        finally:
+            self.filling = filling
+        self.log.emit('closed', old, reason=f'replaced by #{n.id}')
+        self.on_closed(nid, CLOSED)
+
+    def _admit(self, n, target, instead=0):
+        """Let N (ready, filtered when it has a filter) in: shown, replacing TARGET (whose id it has), held back or
+        skipped. INSTEAD: an open one it takes the place of, on the screen or off it, under its own id."""
+        place, until, hidden = 0, None, False
+        if instead:
+            place = self.displayed.index(instead) if instead in self.displayed else 0
+            until = self.snoozed[instead][1] if instead in self.snoozed else None
+            hidden = instead in self.hidden
+            if n.urgency >= 2 and self.active[instead].urgency < 2:   # it turned critical: it shows
+                until, hidden = None, False
+            self._supersede(instead, n)
         self._offer_code(n)
         for part, text in (('summary', n.summary), ('body', n.body), (TITLE_END_HINT, n.title_end),
                            (BODY_END_HINT, n.body_end)):
@@ -227,14 +251,24 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
         elif self.snooze_restore is not None:     # snoozed when the daemon stopped: hidden until then
             self.active[n.id] = n
             self._park(n, self.snooze_restore)
+        elif until is not None:
+            self.active[n.id] = n
+            self._park(n, until)
+        elif hidden:
+            self.active[n.id] = n
+            self._park_hidden(n)
         elif self._app_hidden(n) and n.urgency < 2 and not n.again:
             self.active[n.id] = n
             self._park_hidden(n, f'{n.app} is hidden')
         else:
             self.active[n.id] = n
+            self.place = place
             self._hold_or_place(n)
+            self.place = 0
             if n.id in self.held_back:
                 self._state_changed()             # held ones outlive a restart (or a crash), saved soon
+        if instead:
+            self._fill_waiting()                  # it may be held back: then its place is free
         self._open_changed(update=bool(target) and n.urgency < 2)
         return n.id
 
@@ -327,10 +361,11 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
         return [*self.active.items(),
                 *((nid, pending[0]) for nid, pending in self.filtering.items() if nid not in self.active)]
 
-    def _replace_target(self, n):
+    def _replace_target(self, n, count=True):
         """The id N replaces: its replaces_id, the same app and stack tag, its group-by group or an identical
         one (stack-duplicates), open or still in its filter; else 0. The last two and rate-limit pass over a
-        snoozed, hidden or expired one (a new message must not vanish into it) and over a critical one when N is not."""
+        snoozed, hidden or expired one (a new message must not vanish into it) and over a critical one when N is not.
+        COUNT: N counts for rate-limit."""
         if n.replaces_id and (n.replaces_id in self.active or n.replaces_id in self.filtering):
             return n.replaces_id
         others = self._open_and_filtering()
@@ -357,7 +392,7 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
                 if (other.app, other.summary, other.body, other.urgency) == (n.app, n.summary, n.body, n.urgency):
                     n.duplicates = other.duplicates + 1
                     return nid
-        return self._flood_target(n, others)
+        return self._flood_target(n, others) if count else 0
 
     def _flood_target(self, n, others):
         """rate-limit: N would be a new card; past COUNT of those from its app within PER it joins the app's
@@ -489,7 +524,7 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
             return False
 
     def _show(self, n):
-        self.displayed.insert(0, n.id)
+        self.displayed.insert(self.place, n.id)
         if not self._render('show', n.id, n):
             self.close(n.id, UNDEFINED)           # into history, NotificationClosed, slot freed
             return

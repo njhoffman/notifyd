@@ -927,6 +927,42 @@ def test_a_filter_holds_a_notification_until_it_answers(make_manager):
     assert closed == []
 
 
+def test_what_a_filter_prints_counts_for_replacing(make_manager):
+    answers = {}
+
+    def runner(_command, n, _timeout, done):
+        answers[n.id] = done
+    m, _s, _r, events, closed, _a = make_manager('max-visible: 2\nrules: [{match: {app: raw}, filter: x}]',
+                                                 filter_runner=runner)
+
+    def send(title, **result):
+        nid = m.notify('raw', summary=title)
+        answers.pop(nid)(result, None)
+        return nid
+    first = send('a', hints={'x-dunst-stack-tag': 't'})
+    top = m.notify('other', summary='top')
+    waits = m.notify('other', summary='waits')
+    second = send('b', hints={'x-dunst-stack-tag': 't'})
+    assert m.displayed == [top, second] and m.waiting == [waits]        # in its place, not a free one
+    assert closed == [(first, CLOSED)] and len(m.history) == 0          # as replaced: not in the history
+    m.close(top)
+    m.close(waits)
+    same = send('c', summary='same')
+    again = send('d', summary='same')
+    assert same not in m.active and m.active[again].duplicates == 2     # counted as a repeat
+    m.hide(second)
+    third = send('e', hints={'x-dunst-stack-tag': 't'})
+    assert m.hidden == [third] and second not in m.active               # an update stays hidden
+    m.snooze(third, 60)
+    until = m.snoozed[third][1]
+    fourth = send('f', hints={'x-dunst-stack-tag': 't'})
+    assert list(m.snoozed) == [fourth] and m.snoozed[fourth][1] == until
+    loud = send('g', hints={'x-dunst-stack-tag': 't'}, urgency='critical')
+    assert loud in m.displayed and m.snoozed == {}                      # unless it turned critical
+    assert send('h', hints={'x-dunst-stack-tag': 't'}, skip=True) not in m.active and loud not in m.active
+    assert 'replaced by' in str([e.get('reason') for e in events])
+
+
 def test_a_filter_can_skip_and_bad_output_shows_it_unchanged(make_manager):
     filters = PendingFilters()
     m, _s, _r, events, _c, _a = make_manager(FILTERED, filter_runner=filters)
