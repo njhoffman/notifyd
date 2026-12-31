@@ -312,6 +312,20 @@ class Center:
             return
         if event['event'] == 'reload':
             self.group_override = None             # the config's center.group again
+        self.queue_refresh()
+
+    def reload(self):
+        """The styles are gone: load the panel's again. In a new style it is built again at once, or it would be
+        drawn without one; in the same (a mode picked in it, a rule turned on) when idle."""
+        self.dirty = True
+        if self.visible:
+            if self.built and self.built[0] == self.scope()[0]:
+                self.queue_refresh()
+            else:
+                self.refresh()
+
+    def queue_refresh(self):
+        """Build it again when idle (now if it is open): never inside a handler of one of its own widgets."""
         self.dirty = True
         if self.visible and not self.pending:
             self.pending = True
