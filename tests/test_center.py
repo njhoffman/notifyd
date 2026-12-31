@@ -210,6 +210,38 @@ center.toggle('show')
 spin(200)
 assert center.brightness_scale is None                         # center.brightness: false
 """,
+    'own-sliders': r"""
+d = sys.argv[3]
+open(d + '/level', 'w').write('30')
+manager.config.settings['center'].update(volume=False, brightness=False, sliders=[
+    {'label': 'Monitor', 'get': f'cat {d}/level', 'max': 50,
+     'set': f'echo $NOTIFYD_VALUE >> {d}/sets; sleep 0.6; echo $NOTIFYD_VALUE > {d}/level'},
+    {'label': 'Broken', 'get': 'exit 1', 'set': 'true'}])
+center.toggle('show')
+scales = lambda: widgets(center.window, Gtk.Scale)
+assert wait_for(lambda: len(scales()) == 1), 'the row appears when its command answers; a failing one has none'
+scale, = scales()
+assert scale.get_value() == 30 and scale.get_adjustment().get_upper() == 50
+for value in (35, 40, 45, 48):                                 # the set command is slow: only the last one waits
+    scale.set_value(value)
+    spin(70)
+slider = center.sliders[0]
+assert wait_for(lambda: not slider.setting)
+assert open(d + '/sets').read().split() == ['35', '48']
+assert scale.get_value() == 48
+center.hide()
+open(d + '/level', 'w').write('10')
+center.toggle('show')
+assert wait_for(lambda: scale.get_value() == 10) and scales() == [scale]     # read again, in place
+assert wait_for(lambda: not slider.reading)
+spin(100)
+assert open(d + '/sets').read().split() == ['35', '48']        # reading it sets nothing
+center.hide()
+manager.config.settings['center']['sliders'] = []
+log.emit('reload')
+center.toggle('show')
+assert scales() == []
+""",
     'picker-volume-grab': r"""
 center.toggle('show')
 
@@ -368,6 +400,29 @@ def test_center_brightness_row(center_display, pactl):
     run_center(center_display, pactl, 'brightness')
     changes = [line for line in log_lines(pactl) if ' set ' in line]
     assert changes == ['brightnessctl --class=backlight -q set 70%'], changes
+
+
+def test_center_own_sliders(center_display, pactl):
+    run_center(center_display, pactl, 'own-sliders')
+
+
+def test_slider_commands_that_hang_or_print_nonsense(monkeypatch):
+    from gi.repository import GLib
+
+    from notifyd import sliders
+    assert [sliders.parse(text) for text in ('50\n', '7.5', '40%')] == [50, 7.5, 40]
+    assert [sliders.parse(text) for text in ('VCP 10', '', 'nan')] == [None] * 3
+    monkeypatch.setattr(sliders, 'TIMEOUT', 1)
+    levels = []
+    slider = sliders.CommandSlider({'label': 'x', 'get': 'sleep 30; echo 5', 'set': 'true'},
+                                   lambda slider: levels.append(slider.level))
+    slider.read()
+    context = GLib.MainContext.default()
+    timer = GLib.timeout_add(5000, lambda: levels.append('late'))
+    while not levels:
+        context.iteration(True)
+    GLib.source_remove(timer)
+    assert levels == [None] and not slider.reading
 
 
 def test_center_history_cards_and_show_more(center_display, pactl):

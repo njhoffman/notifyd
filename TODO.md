@@ -74,7 +74,7 @@ Reviewed: 2026-12-31
 - [x] **Mark what is new in the center since it was last opened.** (p3) [feature] (added 2026-12-31) (done 2026-12-31 16:28) missed ones are counted for the bar, but look like the rest in the center
       xfce4-notifyd keeps `is_read` per entry; swaync #214 asks for it. `Manager.seen()` already runs at each
       opening: keep its time, give newer history cards a class (`.unread`, a style key) until it closes.
-- [~] **Sliders that run commands, for monitors without a backlight.** (p3) [feature] (added 2026-12-31) the center's brightness row needs `brightnessctl`, which finds nothing on a desktop
+- [x] **Sliders that run commands, for monitors without a backlight.** (p3) [feature] (added 2026-12-31) (done 2026-12-31 16:34) the center's brightness row needs `brightnessctl`, which finds nothing on a desktop
       swaync has a generic `slider` widget (and #697 for ddcutil). `center.sliders: [{label, get, set, min,
       max}]`, with `get` printing a number and `set` given `NOTIFYD_VALUE`, covers `ddcutil setvcp 10`.
       ddcutil is slow: send only the last value of a drag, one command at a time.

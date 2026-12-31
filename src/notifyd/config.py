@@ -68,7 +68,8 @@ DEFAULTS = {
     'snooze-default': 600000,    # ms: ctl snooze ID and the center's z without a duration (10m)
     'center': {'width': 400, 'side': 'right', 'hide-on-leave': True, 'mpris': True, 'volume': True, 'brightness': True,
                'modes': True, 'time-format': None,      # of its cards: strftime or relative (5 min ago)
-               'cards': 20, 'keyboard': True, 'remote-art': True, 'mpris-ignore': [], 'buttons': [], 'group': False,
+               'cards': 20, 'keyboard': True, 'remote-art': True, 'mpris-ignore': [], 'buttons': [], 'sliders': [],
+               'group': False,
                'toggle-key': '<Super><Control>grave'},   # the WM's toggle binding, which the grab swallows
     'fade': {'in': 0, 'out': 150},   # ms; picom fades windows in, but not translucent ones out
     'style': {},
@@ -283,6 +284,15 @@ def check_style(style, where):
                               f'such as {{foreground: red}}, got {attributes!r}')
 
 
+def _is_slider(spec):
+    if not isinstance(spec, dict) or not set(spec) <= {'label', 'get', 'set', 'min', 'max', 'icon'}:
+        return False
+    low, high = spec.get('min', 0), spec.get('max', 100)
+    return (all(isinstance(spec.get(key), str) and spec[key].strip() for key in ('label', 'get', 'set'))
+            and isinstance(spec.get('icon', ''), str)
+            and all(isinstance(n, int) and not isinstance(n, bool) for n in (low, high)) and low < high)
+
+
 def normalize(settings, where='config'):
     """Parse durations and check value shapes in place; returns the list of warnings."""
     warnings = _check_sections(settings, where)
@@ -388,6 +398,11 @@ def normalize(settings, where='config'):
             raise ConfigError(f'{where}: center.buttons: expected a list of {{label: TEXT, run: COMMAND, '
                               'state: COMMAND, icon: NAME}} (state and icon are optional)')
         center['buttons'] = buttons
+    if isinstance(center, dict) and 'sliders' in center:
+        center['sliders'] = center['sliders'] or []
+        if not isinstance(center['sliders'], list) or not all(map(_is_slider, center['sliders'])):
+            raise ConfigError(f'{where}: center.sliders: expected a list of {{label: TEXT, get: COMMAND, set: COMMAND, '
+                              'min: N, max: N, icon: NAME}} (min, max and icon are optional; min below max)')
     if isinstance(center, dict) and 'mpris-ignore' in center:
         ignore = center['mpris-ignore'] or []
         if not isinstance(ignore, list) or not all(isinstance(name, str) for name in ignore):

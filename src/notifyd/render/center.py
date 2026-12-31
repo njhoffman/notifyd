@@ -28,6 +28,7 @@ from notifyd.markup import plain_text
 from notifyd.model import DISMISSED
 from notifyd.render.css import build_css, resolve_style, style_class
 from notifyd.rules import known_modes
+from notifyd.sliders import CommandSlider
 
 VOLUME_DELAY = 50   # ms after the slider stops moving before pactl is run
 
@@ -168,6 +169,8 @@ class Center:
         self.brightness_level = None   # the same for the backlight (brightnessctl); None: no row
         self.brightness_scale = None
         self.brightness_timer = None
+        self.sliders = []          # center.sliders: CommandSliders
+        self.slider_scales = {}    # of those with a row: slider -> (scale, its value-changed handler)
         self.reply_entries = {}    # id -> the text field of an open card that takes a reply
         self.card_scopes = set()   # style scopes of the cards on the panel (kept while it is open)
         self.reply_drafts = {}     # id -> what was typed there, kept over rebuilds
@@ -210,6 +213,9 @@ class Center:
             self.window.connect('key-press-event', self.on_key)
         self.request_volume()                     # the row updates (or appears) when pactl answers
         self.request_brightness()                 # and when brightnessctl does
+        if opening:                               # not with each tick: these commands may be slow
+            for slider in self.own_sliders():
+                slider.read()
         if opening:
             self.dirty = self.dirty or self.marked    # the marks of the last opening go
             self.manager.seen()                   # what expired unclicked has been seen now
@@ -373,8 +379,13 @@ class Center:
             self.update_live()
 
     def update_live(self):
-        """What changes without an event, in place: the clock, the volume and the brightness."""
+        """What changes without an event, in place: the clock, the volume, the brightness and other sliders."""
         self.update_times()
+        for slider, (scale, changed) in self.slider_scales.items():
+            if slider.level is not None:
+                scale.handler_block_by_func(changed)
+                scale.set_value(slider.level)
+                scale.handler_unblock_by_func(changed)
         if self.brightness_scale is not None and self.brightness_level is not None:
             scale = self.brightness_scale
             scale.handler_block_by_func(self.on_brightness)
@@ -473,6 +484,10 @@ class Center:
         self.brightness_scale = None
         if lit is not None:
             top.pack_start(self.brightness_row(lit), False, False, 0)
+        self.slider_scales = {}
+        for slider in self.own_sliders():
+            if slider.level is not None:
+                top.pack_start(self.slider_row(slider), False, False, 0)
         buttons = self.buttons_row()
         if buttons is not None:
             top.pack_start(buttons, False, False, 0)
@@ -633,6 +648,67 @@ class Center:
         picker.connect('changed', lambda p: p.get_active_id() and self.manager.set_mode(p.get_active_id()))
         return picker
 
+    def slider(self, low, high, value, on_change, text=lambda value: f'{int(value)}%'):
+        """A slider from LOW to HIGH at VALUE, TEXT(value) beside it; the panel is not rebuilt while it is held."""
+        scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, low, high, 1)
+        scale.set_value(max(low, min(high, value)))
+        scale.set_digits(0)
+        scale.set_value_pos(Gtk.PositionType.RIGHT)
+        scale.connect('format-value', lambda _s, value: text(value))
+        scale.connect('value-changed', on_change)
+        scale.connect('button-press-event', self.on_drag, True)
+        scale.connect('button-release-event', self.on_drag, False)
+        return scale
+
+    # -- sliders of the config (center.sliders) ---------------------------------
+    def own_sliders(self):
+        """The config's sliders; new ones when a reload changed them."""
+        specs = self.settings().get('sliders') or []
+        if [slider.spec for slider in self.sliders] != specs:
+            self.sliders = [CommandSlider(spec, self.on_slider_level, self.renderer.log.warn) for spec in specs]
+        return self.sliders
+
+    def on_slider_level(self, slider):
+        if slider not in self.sliders:             # gone with a reload
+            return
+        if (slider.level is None) == (slider in self.slider_scales):   # its row comes or goes
+            self.dirty = True
+            if self.visible:
+                self.on_event({'event': 'shown'})
+        elif self.visible and not self.dragging:
+            self.update_live()
+
+    def slider_row(self, slider):
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        row.get_style_context().add_class('center-card')
+        row.get_style_context().add_class('center-slider')
+        label, icon = slider.spec['label'], slider.spec.get('icon')
+        if icon:
+            name = Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.BUTTON)
+            name.set_tooltip_text(label)
+        else:
+            name = self.renderer.label(GLib.markup_escape_text(label), 'appname', wrap=False)
+        name.set_margin_start(6)
+        name.set_margin_end(6)
+        row.pack_start(name, False, False, 0)
+        timer = None
+
+        def apply(value):
+            nonlocal timer
+            timer = None
+            slider.set(value)
+            return False
+
+        def changed(scale):
+            nonlocal timer
+            if timer is not None:
+                GLib.source_remove(timer)
+            timer = GLib.timeout_add(VOLUME_DELAY, apply, scale.get_value())
+        scale = self.slider(slider.low, slider.high, slider.level, changed, text=lambda value: f'{value:.0f}')
+        row.pack_start(scale, True, True, 0)
+        self.slider_scales[slider] = (scale, changed)
+        return row
+
     def volume_row(self, level):
         row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         row.get_style_context().add_class('center-card')
@@ -644,14 +720,7 @@ class Center:
         mute.set_tooltip_text('mute')
         mute.connect('toggled', self.on_mute)
         row.pack_start(mute, False, False, 0)
-        scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)
-        scale.set_value(min(100, level['volume']))
-        scale.set_digits(0)
-        scale.set_value_pos(Gtk.PositionType.RIGHT)
-        scale.connect('format-value', lambda _s, value: f'{int(value)}%')
-        scale.connect('value-changed', self.on_volume)
-        scale.connect('button-press-event', self.on_drag, True)
-        scale.connect('button-release-event', self.on_drag, False)
+        scale = self.slider(0, 100, min(100, level['volume']), self.on_volume)
         row.pack_start(scale, True, True, 0)
         self.volume_widgets = (mute, scale)
         return row
@@ -666,14 +735,7 @@ class Center:
         icon.set_margin_start(6)
         icon.set_margin_end(6)
         row.pack_start(icon, False, False, 0)
-        scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, brightness.LOWEST, 100, 1)
-        scale.set_value(max(brightness.LOWEST, min(100, level['brightness'])))
-        scale.set_digits(0)
-        scale.set_value_pos(Gtk.PositionType.RIGHT)
-        scale.connect('format-value', lambda _s, value: f'{int(value)}%')
-        scale.connect('value-changed', self.on_brightness)
-        scale.connect('button-press-event', self.on_drag, True)
-        scale.connect('button-release-event', self.on_drag, False)
+        scale = self.slider(brightness.LOWEST, 100, level['brightness'], self.on_brightness)
         row.pack_start(scale, True, True, 0)
         self.brightness_scale = scale
         return row

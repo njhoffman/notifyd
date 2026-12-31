@@ -16,6 +16,8 @@ All notable changes to this project are documented here. The format follows
   also be `relative` (`5 min ago`).
 - A rule's `group: '{template}'` says what the center's By app view groups a notification by, so the sites of a
   browser can be groups of their own.
+- `center.sliders`: sliders that run your own commands, such as `ddcutil` for the brightness of an external
+  monitor.
 
 ## [0.76.3] - 2026-12-31
 

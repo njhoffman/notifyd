@@ -37,6 +37,7 @@ that stays until it is fixed, and the old config is kept. `notifyd check` valida
 | `image.wrap` | `false` | body lines under the picture use the card's full width: a line number (the title is line 1, then each body line; `4` puts line 4 and the rest under it), or `auto`, the lines that start below the picture's bottom. Whole lines move: one that starts beside the picture stays there. The last-line row (`--body-end`) and the progress bar follow the lines under it, and `body.max-lines` and hovering act on them. A sender asks with `x-notifyd-wrap` (`notifyd-send --wrap`); a rule's wins |
 | `title.max-lines` / `body.max-lines` | `0` / `6` | longer summaries and bodies end in … (`0`: no limit), counting both wrapped lines and line breaks; hovering a popup (moving the pointer on it) shows its whole body (with action buttons, moving it on the text: over the buttons the popup keeps its size, so they stay put), and `e` does on the selected center card |
 | `time-format` | `%H:%M` | how times are written on popups and in the center, as strftime: `'%I:%M %p'` for 02:30 PM |
+| `center.sliders` | `[]` | sliders of your own under the volume and brightness: `[{label, get, set, min, max, icon}]`. `get` prints the value when the center opens (no row while it fails), `set` gets the new one in `$NOTIFYD_VALUE`; both run with `sh`, one at a time, stopped after 10 s, and a drag sends only its last value. `min` and `max` default to 0 and 100. See below for a monitor's brightness |
 | `center.time-format` | none | the same for the center's cards only; `relative` writes how long ago each came (`5 min ago`) |
 | `markup` | `full` | `full` (Pango), `strip` (text only), `plain` (tags shown as typed) |
 | `snooze-default` | `10m` | how long `ctl snooze ID` and the center's `z` snooze for. Not settable in a rule |
@@ -63,6 +64,18 @@ that stays until it is fixed, and the old config is kept. `notifyd check` valida
 | `fade.in` / `fade.out` | `0` / `150ms` | opacity fades; picom fades windows in but not translucent ones out |
 | `click.left` / `middle` / `right` | `dismiss` / `dismiss-all` / `default-action` | `default-action`: the sender's default, else the first button that is not notifyd's own Snooze or Copy, else it closes. Or `hide` (it and its updates leave the screen but stay open, see `ctl hide`), `hide-app` (its app's new ones too), `none`, or `exec: CMD` (runs CMD, see below, and dismisses) |
 | `rules` | `[]` | see Rules |
+
+A slider for the brightness of a monitor without a backlight, through `ddcutil` (your user needs access to
+`/dev/i2c-*`):
+
+```yaml
+center:
+  sliders:
+    - label: Monitor
+      icon: display-brightness-symbolic
+      get: ddcutil getvcp 10 --brief | cut -d' ' -f4
+      set: ddcutil setvcp 10 $NOTIFYD_VALUE
+```
 
 ## Rules
 
