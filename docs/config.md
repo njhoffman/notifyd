@@ -435,8 +435,8 @@ one that never expires you dismissed or hid shows again, then the one before it.
 `list --json` gives each notification's `action_labels` (key to label).
 `hide ID` takes a notification off the screen and leaves it open: updates and replacements of it stay hidden
 too, its clock runs on, and one that turns critical shows. `hide --app NAME` hides an app's notifications and
-those still to come (but critical ones), also after a restart; `ctl status` lists such apps, and `list --hidden` what is hidden. `--for 1h`
-ends either on its own. `unhide ID`, `unhide
+those still to come (but critical ones); `ctl status` lists such apps, and `list --hidden` what is hidden. `--for 1h`
+ends either on its own. Both outlast a restart of notifyd: a hidden notification comes back hidden, with its id. `unhide ID`, `unhide
 --app NAME` or the center's Unhide buttons bring them back; `unhide` alone brings back everything. Asked for like
 that they show although notifications are paused (not over the lock); at the end of a `--for` they wait for it.
 `notifyd ctl inhibit -- obs` runs a command and holds notifications back (as `pause`) until it exits,

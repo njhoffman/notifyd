@@ -65,8 +65,9 @@ without inventing a second language, and plain notify-send keeps working. (*Buil
 make one stack.
 
 *Built:* a hidden notification (`ctl hide`, a `hide` click) stays open off the screen: its updates and replacements
-stay hidden and its clock runs on, until it turns critical or is unhidden. A hidden app does that for each new one;
-the state file keeps it, with the time it ends, across a restart.
+stay hidden and its clock runs on, until it turns critical or is unhidden. A hidden app does that for each new one.
+The state file keeps both, with the time they end, across a restart; a hidden notification keeps its id, since its sender
+may go on updating it by that (the senders hear `undefined` when the daemon stops). Those a mode hid close.
 
 ## 5. Logging
 

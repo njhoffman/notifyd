@@ -166,7 +166,7 @@ Reviewed: 2026-12-31
 
 ## History and restoring
 
-- [ ] **A notification hidden by hand is shown again after a restart.** (p3) [bug] (added 2027-01-01) `ctl hide ID` puts
+- [x] **A notification hidden by hand is shown again after a restart.** (p3) [bug] (added 2027-01-01) (done 2027-01-01 04:21) `ctl hide ID` puts
       it in `hidden`, which the state file does not keep (only `hidden_apps` and `hidden_until`, `state.py:206`), so the
       next daemon shows it. Keep which open ones are hidden, and until when, with them.
 

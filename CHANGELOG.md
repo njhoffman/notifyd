@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.79.1] - 2027-01-01
+
+### Fixed
+
+- A hidden notification (`ctl hide`, a `hide` click, a hidden app's) stays hidden over a restart of notifyd, with its id and the end of its `--for`. It was
+  closed, and its sender's next update showed it again.
+
 ## [0.79.0] - 2027-01-01
 
 ### Added

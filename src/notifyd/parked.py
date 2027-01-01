@@ -119,6 +119,32 @@ class ParkedMixin:
             finally:
                 self.snooze_restore = None
 
+    def _hidden_record(self, n):
+        """Hidden N for the state file, with its id: its sender may go on updating it by that."""
+        timer = self.hide_timers.get(n.id)
+        return {**self._held_record(n), 'id': n.id, 'hidden_at': n.hidden_at, 'until': timer[1] if timer else None}
+
+    def _restore_hidden(self, records):
+        """Hidden ones from the state file: hidden again, those hidden for a while until their time."""
+        def number(value):
+            return isinstance(value, (int, float)) and not isinstance(value, bool)
+        for record in records if isinstance(records, list) else []:
+            if not isinstance(record, dict):
+                continue
+            until = record.get('until') if number(record.get('until')) else None
+            # one whose time came while notifyd was down shows now, as a new arrival
+            self.hidden_restore = until is None or until > time.time()
+            try:
+                nid = self._restore_record(record, 'hidden')
+            finally:
+                self.hidden_restore = False
+            if nid in self.hidden:
+                self.active[nid].hidden_at = record['hidden_at'] if number(record.get('hidden_at')) else 0
+                if until is not None:
+                    self._hide_until(nid, until)
+        if records:
+            self._save_state()                    # they are open again: after a crash open.json has them
+
     def _app_hidden(self, n):
         sent = n.sent.get('app', n.app)           # a rule may have rewritten the name: either one counts
         return any(app.casefold() in (n.app.casefold(), sent.casefold()) for app in self.hidden_apps)

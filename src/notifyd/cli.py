@@ -1296,7 +1296,8 @@ def build_parser():
         commands, 'hide', "Take a notification, or an app's, off the screen and keep it open",
         usage_forms=['ID [--for=DURATION]', '--app=NAME [--for=DURATION]'],
         details="""Its updates and replacements stay hidden too and its time runs on; one that turns critical
-        shows. With --app, all of an app's and those still to come, also after a restart.""",
+        shows. With --app, all of an app's and those still to come. Hidden ones stay hidden after a
+        restart of notifyd.""",
         examples=[('notifyd ctl hide 42', 'Hide notification 42'),
                   ('notifyd ctl hide --app zsh --for 2h', "zsh's for two hours")],
         see_also=['notifyd ctl unhide'])

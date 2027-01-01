@@ -553,7 +553,7 @@ def test_held_back_notifications_and_pause_survive_a_restart(make_manager, tmp_p
     assert json.loads(state.read_text()) == {'mode': 'normal', 'paused': False, 'held': [], 'missed': 0,
                                              'paused_until': None, 'mode_until': None, 'mode_after': None,
                                              'rules': {}, 'schedule': {}, 'inhibited': False, 'next_id': again.next_id,
-                                             'snoozed': [], 'hidden_apps': [], 'hidden_until': {},
+                                             'snoozed': [], 'hidden': [], 'hidden_apps': [], 'hidden_until': {},
                                              'seen_at': again.seen_at}
 
 
@@ -2344,8 +2344,8 @@ def test_hiding_an_app(make_manager, tmp_path):
     assert {nid for nid, _reason in closed} == {one, new, other, loud}    # none is left without its signal
     m, *_ = make_manager(state_path=state)
     nid = m.notify('Tests', summary='after a restart', timeout=0)
-    assert m.hidden == [nid]
-    assert m.unhide_app('TESTS') == 1 and m.displayed == [nid] and m.status()['hidden_apps'] == []
+    assert m.hidden == [one, new, nid]                              # those open before are still there
+    assert m.unhide_app('TESTS') == 3 and m.displayed == [nid, new, one] and m.status()['hidden_apps'] == []
     assert m.unhide_app('tests') is None
     assert 'tests' not in json.loads(state.read_text())['hidden_apps']
     m.hide_app('x')
@@ -2571,6 +2571,51 @@ def test_hiding_an_app_for_a_while_outlives_a_restart(make_manager, tmp_path):
     state.write_text(json.dumps(saved))
     late, *_ = make_manager(state_path=state)                        # over while notifyd was down
     assert late.hidden_apps == ['mail'] and late.hidden_until() == {}
+
+
+def test_hidden_ones_outlive_a_restart(make_manager, tmp_path):
+    state = tmp_path / 'state.json'
+    m, _s, _r, _e, closed, _a = make_manager('timeout: never', state_path=state)
+    tagged = m.notify('hub', summary='1 running', hints={'x-dunst-stack-tag': 'tasks'}, actions=['stop', 'Stop'])
+    plain, timed, over = (m.notify('a', summary=text) for text in ('plain', 'timed', 'over'))
+    shown = m.notify('a', summary='shown')
+    for nid in (tagged, plain):
+        m.hide(nid)
+    hidden_at = m.active[plain].hidden_at
+    m.hide(timed, 3600)
+    m.hide(over, 3600)
+    m.shutdown()
+    assert {nid for nid, why in closed if why == UNDEFINED} == {tagged, plain, timed, over}
+    assert (shown, CLOSED) in closed and [e['summary'] for e in m.history] == ['shown']
+    saved = json.loads(state.read_text())
+    assert [r['summary'] for r in saved['hidden']] == ['1 running', 'plain', 'timed', 'over']
+    saved['hidden'][3]['until'] = 1.0                                # its time came while notifyd was down
+    saved['hidden'] += ['odd', {'summary': 'bad', 'timeout': 'x'}]
+    state.write_text(json.dumps(saved))
+    again, s, renderer, *_ = make_manager('timeout: never', state_path=state)
+    assert again.hidden == [tagged, plain, timed] and again.active[plain].hidden_at == hidden_at
+    assert [again.active[nid].summary for nid in again.displayed] == ['over']
+    assert again.active[tagged].actions == [('stop', 'Stop')]
+    assert json.loads(state.read_text())['hidden'] == []             # open again: a crash must not double them
+    # their senders' updates, by the tag and by the id, leave them hidden
+    assert again.notify('hub', summary='2 running', hints={'x-dunst-stack-tag': 'tasks'}) == tagged
+    assert again.notify('a', summary='plain 2', replaces_id=plain) == plain
+    assert again.hidden == [tagged, plain, timed] and again.active[plain].summary == 'plain 2'
+    assert again.notify('a', summary='new') not in (tagged, plain, timed, over, shown)
+    s.advance(3601_000)
+    assert timed in again.displayed and again.hidden == [tagged, plain]
+    assert again.unhide(plain) == 1 and ('show', plain) in renderer.calls
+
+
+def test_one_a_mode_hid_closes_with_the_daemon(make_manager, tmp_path):
+    state = tmp_path / 'state.json'
+    m, _s, _r, _e, closed, _a = make_manager(
+        'timeout: never\nrules:\n- match: {mode: focus}\n  skip: true\n', state_path=state)
+    nid = m.notify('a', summary='x')
+    m.set_mode('focus')
+    assert m.hidden == [nid]
+    m.shutdown()
+    assert (nid, CLOSED) in closed and json.loads(state.read_text())['hidden'] == []
 
 
 def test_a_click_hides_the_app(make_manager):

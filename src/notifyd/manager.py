@@ -130,6 +130,8 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
         self.mode_skips = set()     # ids open when a mode came that skips them: hidden while it lasts
         self.hidden_apps = []       # apps whose notifications come in hidden (ctl hide --app), kept over a restart
         self.hide_timers = {}       # id, or an app's casefolded name -> (WallTimer, until): hidden for a while
+        self.hidden_kept = []       # records of the hidden ones while the daemon stops, for the state file
+        self.hidden_restore = False # while start() brings those back: the one being restored stays hidden
         self.snooze_restore = None  # while load restores snoozed ones: when the one being restored wakes
         self.inhibitors = {}        # cookie -> (reason, owner): ctl inhibit holding notifications back
         self.inhibit_paused = False # the pause is theirs: it ends with the last of them
@@ -265,6 +267,9 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
             return n.id
         if target:
             self._replace(n, self.active[target])
+        elif self.hidden_restore:                 # hidden when the daemon stopped
+            self.active[n.id] = n
+            self._park_hidden(n)
         elif self.snooze_restore is not None:     # snoozed when the daemon stopped: hidden until then
             self.active[n.id] = n
             self._park(n, self.snooze_restore)
@@ -885,8 +890,11 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
             self._save_state()
 
     def shutdown(self):
-        """The daemon stops: keep the paused state and the held-back queue for the next start (their
-        ids end here, so their senders hear UNDEFINED), and close the rest."""
+        """The daemon stops: keep the paused state, the held-back queue and the snoozed and hidden ones for the
+        next start (their senders hear UNDEFINED), and close the rest."""
+        # those a mode hid are not kept: the end of the mode would have to show them
+        hidden = [nid for nid in self.hidden if nid not in self.mode_skips] if self.state_path else []
+        self.hidden_kept = [self._hidden_record(self.active[nid]) for nid in hidden]
         self._save_state()
         # updates of open ones still in their filter never showed: they go with them (one signal per id)
         self.filtering = {nid: pending for nid, pending in self.filtering.items() if nid not in self.active}
@@ -894,6 +902,12 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
             self._unpark(nid)
             if self.active.pop(nid, None) is not None:
                 self.on_closed(nid, UNDEFINED)
+        for nid in hidden:
+            self.hidden.remove(nid)
+            self._end_hide_timer(nid)
+            self._cancel_timer(nid)
+            del self.active[nid]
+            self.on_closed(nid, UNDEFINED)
         held, self.held_back = self.held_back, []
         for nid in held:
             if not self.paused:                 # held only by the lock: not kept, so into history
@@ -958,6 +972,7 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
         if state:
             self._restore_timers(state)
             self._restore_snoozed(state.get('snoozed'))   # their time may have come while notifyd was down
+            self._restore_hidden(state.get('hidden'))
         if self.inhibit_paused and self.paused and not self.inhibitors:
             # the clients of the last daemon (ctl inhibit) register again when they see this one
             self.inhibit_wait = self.scheduler.call_later(REINHIBIT_WAIT, self._inhibitors_gone)

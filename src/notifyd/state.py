@@ -87,10 +87,13 @@ class StateMixin:
         self.log.emit('paused', message=f'restored, {restored} held back' if restored else 'restored')
 
     def _restore_record(self, record, what):
-        """Bring back a notification _held_record() kept; its new id, or 0 when the record is broken."""
+        """Bring back a notification _held_record() kept; its id (a new one, unless the record has one that is
+        free), or 0 when the record is broken."""
         try:
+            kept = record.get('id')
+            kept = kept if isinstance(kept, int) and kept not in self.active else 0
             actions = [item for pair in record.get('actions') or [] for item in pair]
-            nid = self.notify(app=str(record.get('app', '')), summary=str(record.get('summary', '')),
+            nid = self.notify(app=str(record.get('app', '')), replaces_id=kept, summary=str(record.get('summary', '')),
                               body=str(record.get('body', '')), app_icon=str(record.get('app_icon', '')),
                               actions=actions, hints=dict(record.get('hints') or {}),
                               timeout=int(record.get('timeout', -1)),
@@ -204,6 +207,7 @@ class StateMixin:
                 'seen_at': self.seen_at,
                 'paused_until': self.pause_until, 'mode_until': self.mode_until, 'mode_after': self.mode_after,
                 'hidden_apps': self.hidden_apps, 'hidden_until': self.hidden_until(),
+                'hidden': self.hidden_kept,
                 'rules': self.rule_overrides, 'schedule': self.schedule_opened,
                 'inhibited': self.paused and self.inhibit_paused, 'next_id': self.next_id,
                 'snoozed': [{**self._held_record(self.active[nid]), 'until': until}
