@@ -21,6 +21,7 @@ from notifyd.model import (
     COPY_CODE_ACTION,
     DISMISSED,
     EXPIRED,
+    IMAGE_CAPTION_HINT,
     KEEP_ACTIONS_HINT,
     REASON_NAMES,
     REPLY_ACTION,
@@ -148,7 +149,7 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
         hints = dict(hints or {})
         whole = summary, body
         summary, body = cut(summary, MAX_SUMMARY), cut(body, MAX_BODY, MAX_BODY_LINES)
-        for hint in (TITLE_END_HINT, BODY_END_HINT):
+        for hint in (TITLE_END_HINT, BODY_END_HINT, IMAGE_CAPTION_HINT):
             if isinstance(hints.get(hint), str):
                 hints[hint] = cut(hints[hint], MAX_SUMMARY)
         n = Notification(app=app, summary=summary, body=body, app_icon=app_icon,
@@ -248,7 +249,7 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
         freed = bool(instead) + self._close_same_tag(n)
         self._offer_code(n)
         for part, text in (('summary', n.summary), ('body', n.body), (TITLE_END_HINT, n.title_end),
-                           (BODY_END_HINT, n.body_end)):
+                           (BODY_END_HINT, n.body_end), (IMAGE_CAPTION_HINT, n.image_caption)):
             error = markup_error(text, n.settings.get('markup', 'full'))
             if error:
                 self.log.warn(f'#{n.id} {part} is not valid markup, shown as typed: {error}')
@@ -1000,7 +1001,7 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
         return restored
 
     def entry_hints(self, entry):
-        """The hints a history entry brings back: urgency, category, stack tag, the title end, its picture,
+        """The hints a history entry brings back: urgency, category, stack tag, the ends, its picture,
         desktop entry, progress and look (KEPT_HINTS)."""
         hints = {**kept_hints(entry.get('hints') or {}),
                  'urgency': ('low', 'normal', 'critical').index(entry.get('urgency', 'normal'))}
@@ -1012,6 +1013,8 @@ class Manager(StateMixin, TimedMixin, ParkedMixin):
             hints[TITLE_END_HINT] = entry['title_end']
         if entry.get('body_end'):
             hints[BODY_END_HINT] = entry['body_end']
+        if entry.get('image_caption'):
+            hints[IMAGE_CAPTION_HINT] = entry['image_caption']
         image = entry.get('image') or entry.get('thumb')
         if image:
             hints['image-path'] = image

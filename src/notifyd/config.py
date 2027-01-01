@@ -80,8 +80,8 @@ DEFAULTS = {
 TOP_LEVEL = set(DEFAULTS)
 SECTIONS = {key: set(value) for key, value in DEFAULTS.items() if isinstance(value, dict)}   # their known keys
 # the parts of a style that are mappings themselves
-STYLE_PARTS = ('title', 'title-end', 'body', 'appname', 'time', 'count', 'low', 'normal', 'critical', 'progress',
-               'timeout-bar', 'button', 'classes')
+STYLE_PARTS = ('title', 'title-end', 'body', 'appname', 'time', 'count', 'image-caption', 'low', 'normal', 'critical',
+               'progress', 'timeout-bar', 'button', 'classes')
 MAX_DURATION = 49 * 86400_000    # ms: GLib's timers count to about 49.7 days
 DURATION_KEYS = ('timeout', 'timeout-critical', 'idle-threshold', 'filter-timeout', 'copy-code-clear',
                  'snooze-default')

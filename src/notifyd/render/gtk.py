@@ -49,7 +49,7 @@ from notifyd.markup import (  # noqa: E402
     split_action_links,
     split_at_line,
 )
-from notifyd.model import BODY_END_HINT, REPLY_ACTION, TITLE_END_HINT  # noqa: E402
+from notifyd.model import BODY_END_HINT, IMAGE_CAPTION_HINT, REPLY_ACTION, TITLE_END_HINT  # noqa: E402
 from notifyd.render.center import Center  # noqa: E402
 from notifyd.render.css import (  # noqa: E402
     animation_phase,
@@ -865,7 +865,8 @@ class GtkRenderer:
             header.pack_end(when, False, False, 0)
         title_end = (n.title_end or None) if 'title' not in hide else None
         body_end = (n.body_end or None) if 'body' not in hide else None
-        flag = self.markup_flag(n.summary, n.body, mode, classes, title_end, body_end)
+        caption = (n.image_caption or None) if picture is not None else None
+        flag = self.markup_flag(n.summary, n.body, mode, classes, title_end, body_end, caption)
         if flag is not None:
             header.pack_end(flag, False, False, 0)
         if header_end is not None:
@@ -876,14 +877,16 @@ class GtkRenderer:
         content = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
         content.get_style_context().add_class('content')
         image = None
+        link_nid = n.id if actions else None     # a closed card in the center has no actions to invoke
         if picture is not None:
             image = self.picture_widget(picture, scale)
             image.get_style_context().add_class('image')
+            if caption is not None:
+                image = self.captioned(image, caption, mode, classes, link_nid)
             image.set_valign(Gtk.Align.START)
             image.set_margin_end(int(image_settings.get('margin-right', 0)) + 12)
             content.pack_start(image, False, False, 0)
         text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-        link_nid = n.id if actions else None     # a closed card in the center has no actions to invoke
         titled = 'title' not in hide and bool(n.summary)
         if titled:
             title = self.label(prepare(n.summary, mode, classes), 'title', nid=link_nid)
@@ -1092,6 +1095,24 @@ class GtkRenderer:
             label.set_ellipsize(Pango.EllipsizeMode.END)
             label.set_max_width_chars(max(len(label.get_text()) * most // wide, 1))
 
+    def captioned(self, image, caption, mode, classes, nid):
+        """IMAGE with CAPTION centered under it, cut to the picture's width so the text beside keeps its room."""
+        column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        label = self.label(prepare(caption, mode, classes), 'image-caption', wrap=False, nid=nid)
+        label.set_ellipsize(Pango.EllipsizeMode.NONE)
+        label.set_justify(Gtk.Justification.CENTER)
+        label.set_halign(Gtk.Align.CENTER)
+        for widget in (image, label):
+            widget.show()                          # a hidden widget has no size
+            column.pack_start(widget, False, False, 0)
+        most = image.get_preferred_width()[1]
+        if label.get_preferred_width()[1] > most:
+            label.set_halign(Gtk.Align.FILL)
+            label.set_xalign(0.5)
+            label.set_ellipsize(Pango.EllipsizeMode.END)
+            label.set_max_width_chars(1)           # it asks for next to nothing, and gets the picture's width
+        return column
+
     def last_line(self, text, end, mode, classes, nid, settings):
         """The body's last line TEXT (cut in the middle, as a path reads best) with END at its right end."""
         row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
@@ -1182,10 +1203,11 @@ class GtkRenderer:
         accessible.set_name(text(n.summary) or n.app or 'notification')
         accessible.set_description(text(n.body))
 
-    def markup_flag(self, summary, body, mode, classes, title_end=None, body_end=None):
-        """A "markup error" label when SUMMARY, BODY, TITLE_END or BODY_END (the end hints) is invalid markup
-        (shown as typed), else None."""
-        parts = (('summary', summary), ('body', body), (TITLE_END_HINT, title_end), (BODY_END_HINT, body_end))
+    def markup_flag(self, summary, body, mode, classes, title_end=None, body_end=None, caption=None):
+        """A "markup error" label when SUMMARY, BODY, TITLE_END, BODY_END (the end hints) or the picture's
+        CAPTION is invalid markup (shown as typed), else None."""
+        parts = (('summary', summary), ('body', body), (TITLE_END_HINT, title_end), (BODY_END_HINT, body_end),
+                 (IMAGE_CAPTION_HINT, caption))
         errors = [f'{part}: {error}' for part, text in parts
                   if (error := markup_error(text, mode, classes))]
         if not errors:

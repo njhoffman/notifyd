@@ -1,4 +1,4 @@
-.TH NOTIFYD 1 "" "notifyd 0.78.1" "User Commands"
+.TH NOTIFYD 1 "" "notifyd 0.79.0" "User Commands"
 .SH NAME
 notifyd \- Desktop notification daemon for X11: rules, presets, a colorful log
 .SH SYNOPSIS
@@ -206,6 +206,9 @@ Shown at the right end of the title: a rating, a count; notifyd only
 .TP
 \fB\-\-body\-end=\fR\fIMARKUP\fR
 Shown at the right end of the last line of the body: the time left; notifyd only
+.TP
+\fB\-\-image\-caption=\fR\fIMARKUP\fR
+Shown centered under the picture: its colors, a name; notifyd only
 .TP
 \fB\-\-desktop\-entry=\fR\fINAME\fR
 The sender's .desktop file name, without .desktop: gives the icon, and rules match it
@@ -1644,7 +1647,7 @@ regex's named groups), urgency and stack\-tag. A rule's timeout wins over the se
 .PP
 Presets are YAML files with a
 .B style
-mapping: colors, radius, border, padding, fonts per part (title, title-end, body, appname, time), urgency
+mapping: colors, radius, border, padding, fonts per part (title, title-end, body, appname, time, image-caption), urgency
 colors, progress bar, buttons, raw CSS, and named
 .B classes
 that notification text can use as

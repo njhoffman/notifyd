@@ -2522,6 +2522,15 @@ def test_the_body_end_is_kept_and_its_markup_checked(make_manager):
     assert m.active[m.pop()].body_end == '<b>x'
 
 
+def test_the_image_caption_is_kept_cut_and_its_markup_checked(make_manager):
+    m, _s, _r, events, *_ = make_manager()
+    m.close(m.notify('a', summary='s', hints={'x-notifyd-image-caption': '<b>x'}))
+    assert any('x-notifyd-image-caption is not valid markup' in e.get('message', '') for e in events)
+    assert m.active[m.pop()].image_caption == '<b>x'
+    assert len(m.active[m.notify('a', summary='s', hints={'x-notifyd-image-caption': 'x' * 5000})].image_caption) < 1100
+    assert m.active[m.notify('a', summary='s', hints={'x-notifyd-image-caption': 5})].image_caption == ''
+
+
 def test_hiding_for_a_while(make_manager):
     m, s, *_ = make_manager('timeout: never')
     nid, other = m.notify('a', summary='1'), m.notify('b', summary='2')

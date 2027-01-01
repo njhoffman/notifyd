@@ -738,6 +738,44 @@ def test_body_end_is_on_the_last_line(display):
     """)
 
 
+def test_the_image_caption_is_centered_under_the_picture(display):
+    run_wrap(display, """
+        import time
+        manager, renderer = setup('position: {follow: none}\\nimage: {size: 60}')
+        image = picture(60)
+        def captions(nid):
+            return [w for w in widgets(renderer.windows[nid], Gtk.Label)
+                    if w.get_style_context().has_class('image-caption')]
+        def pictures(nid):
+            return [w for w in widgets(renderer.windows[nid], Gtk.Image) if w.get_style_context().has_class('image')]
+        def settle(widget):          # until GTK has laid it out, at most 5 s
+            end = time.monotonic() + 5
+            while widget.get_allocation().width <= 1 and time.monotonic() < end:
+                Gtk.main_iteration_do(False)
+                time.sleep(0.005)
+        for text, cut in (('<b>ab</b>', False), ('word ' * 40, True)):
+            nid = manager.notify('a', summary='s', body='b', hints={'image-path': image,
+                                                                    'x-notifyd-image-caption': text})
+            (label,), (shown,) = captions(nid), pictures(nid)
+            settle(label)
+            assert (label.get_ellipsize() != 0) is cut
+            a, b = label.get_allocation(), shown.get_allocation()
+            assert b.width == 60 and a.width <= 60 and a.y >= b.y + b.height, (a.y, a.width, b.y, b.height, b.width)
+            assert abs((a.x + a.width / 2) - (b.x + b.width / 2)) <= 1, (a.x, a.width, b.x, b.width)
+            assert renderer.windows[nid].get_preferred_size()[0].width == 350
+        # nothing to be under, or nothing in it
+        caption, with_picture = {'x-notifyd-image-caption': 'x'}, {'image-path': image}
+        assert not captions(manager.notify('a', summary='no picture', hints=caption))
+        assert not captions(manager.notify('a', summary='hidden', hints={
+            **with_picture, 'x-notifyd-hide-parts': 'image', **caption}))
+        assert not captions(manager.notify('a', summary='blank', hints={
+            **with_picture, 'x-notifyd-image-caption': ' '}))
+        assert 'markup' not in stream.getvalue(), stream.getvalue()
+        broken = manager.notify('a', summary='broken', hints={**with_picture, 'x-notifyd-image-caption': '<b>x'})
+        assert captions(broken)[0].get_text() == '<b>x' and 'markup' in stream.getvalue()
+    """)
+
+
 def test_hidden_ones_in_the_center(display):
     run_gtk(display, """
         manager, renderer = setup('position: {follow: none}\\ncenter: {keyboard: false, mpris: false}\\n')

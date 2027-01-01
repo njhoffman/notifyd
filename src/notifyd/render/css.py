@@ -4,8 +4,9 @@ Style keys, all optional:
 
     font-family, font-size, background, foreground, radius, border-width, border-color,
     padding: [vertical, horizontal] or one number, spacing (between rows),
-    title / title-end / body / appname / time / count: { size, weight, style, color, family, opacity },
-        (title-end: the x-notifyd-title-end hint at the right of the title; quieter than it by default)
+    title / title-end / body / appname / time / count / image-caption: { size, weight, style, color, family, opacity },
+        (title-end: the x-notifyd-title-end hint at the right of the title; quieter than it by default;
+        image-caption: the x-notifyd-image-caption hint under the picture)
     low / normal / critical: { background, foreground, border-color },
     progress: { color, background, height, radius, fill, colors, animation },
         (fill: solid, gradient (over colors, laid out across the whole trough) or striped;
@@ -186,7 +187,7 @@ def card_rules(style, card):
         'color': style.get('markup-error', '#e0af68'), 'font-size': '80%', 'font-weight': 'bold'})
     css += block(f'{card} .title-end', TITLE_END_DEFAULTS)
     css += block(f'{card} .body-end', part_props(style.get('body')))
-    for name in ('title', 'title-end', 'body', 'body-end', 'appname', 'time', 'count'):
+    for name in ('title', 'title-end', 'body', 'body-end', 'appname', 'time', 'count', 'image-caption'):
         css += block(f'{card} .{name}', part_props(style.get(name)))
     progress = style.get('progress') or {}
     height = px(progress.get('height', PROGRESS_DEFAULTS['height']))

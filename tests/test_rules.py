@@ -145,7 +145,7 @@ def test_dunst_color_hints_become_style_and_rules_override_them():
 
 def test_fgcolor_colors_every_part_and_urgency():
     style = resolved('', app='x', hints={'fgcolor': '#123456'}).settings['style']
-    for part in ('title', 'title-end', 'body', 'count', 'appname', 'time'):
+    for part in ('title', 'title-end', 'body', 'count', 'image-caption', 'appname', 'time'):
         assert style[part]['color'] == '#123456', part
     assert style['appname']['opacity'] < 1 and 'opacity' not in style['title']
     assert {u: style[u] for u in ('low', 'normal', 'critical')} == {u: {'foreground': '#123456'}

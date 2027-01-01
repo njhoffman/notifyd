@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.79.0] - 2027-01-01
+
+### Added
+
+- The hint `x-notifyd-image-caption` (`notifyd-send --image-caption`, Pango markup) is drawn centered under the picture, in popups and in the center: the
+  picture's colors, a name. It is cut to the picture's width, and the `image-caption` style key restyles it.
+
 ## [0.78.1] - 2026-12-31
 
 ### Fixed

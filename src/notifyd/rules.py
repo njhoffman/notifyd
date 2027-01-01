@@ -54,8 +54,8 @@ COLOR_HINTS = {'fgcolor': ('foreground',), 'bgcolor': ('background',), 'frcolor'
                'hlcolor': ('progress', 'color')}
 # fgcolor colors all the text, as in dunst, so it also replaces the colors presets give the parts and the
 # urgencies; the header's app name and time stay quieter than the text by opacity
-FG_PARTS = {'title': {}, 'title-end': {}, 'body': {}, 'count': {}, 'appname': {'opacity': 0.75},
-            'time': {'opacity': 0.75}}
+FG_PARTS = {'title': {}, 'title-end': {}, 'body': {}, 'count': {}, 'image-caption': {},
+            'appname': {'opacity': 0.75}, 'time': {'opacity': 0.75}}
 REWRITE_KEYS = {'summary', 'body', 'app', 'urgency', 'stack-tag', 'group'}
 SETTING_KEYS = TOP_LEVEL - {'rules', 'log', 'max-visible', 'center', 'lock',
                             'indicate-waiting', 'schedule', 'snooze-default'}

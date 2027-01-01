@@ -233,6 +233,7 @@ style:
   title: { size: 16px, weight: bold, color: '#fff', style: italic, family: Sans }
   title-end: { size: 12px, color: '#888', opacity: 1 }   # the x-notifyd-title-end hint (see Markup)
   body: { ... }  appname: { ... }  time: { ... }  count: { ... }   # each part also takes opacity
+  image-caption: { size: 12px }      # the x-notifyd-image-caption hint, under the picture (see Markup)
   body: { line-spacing: 2 }          # px between the body's lines (wrapped ones too)
   low: { background: ..., foreground: ..., border-color: ... }   # also normal, critical
   progress: { color: '#acf', background: '...', height: 6, radius: 3 }   # the value hint's bar
@@ -270,7 +271,7 @@ or `animation` is logged once as a `warn` line and drawn as if unset (`notifyd c
 config). `tools/demo.sh --section progress` shows each.
 
 For anything else, `css` can target the widgets' classes: `.title`, `.title-row`, `.title-end`, `.body`, `.appname`, `.time`,
-`.count`, `.waiting` (the `+N`), `.markup-error`, `.image`, `.appicon`, and in the center
+`.count`, `.waiting` (the `+N`), `.markup-error`, `.image`, `.image-caption`, `.appicon`, and in the center
 `.center-card`, `.center-group`, `.center-button`, `.center-more`.
 
 The shadow comes from the compositor. The windows are named `notifyd`, class `Notifyd`, so picom
@@ -319,6 +320,14 @@ notifyd send -h 'string:x-notifyd-title-end:<span foreground="#ff8fc7">♥</span
 
 `x-notifyd-body-end` (`--body-end`) does the same on the last line of the body, for a time left or a size: that
 line is cut in the middle when it is too long.
+
+`x-notifyd-image-caption` (`--image-caption`) is drawn centered under the picture, cut to the picture's width: the
+picture's colors, a name. Without a picture, or with `image` hidden, it is not shown. The `image-caption` style key
+changes its look:
+
+```
+notifyd-send --image cover.png --image-caption '<span foreground="#2796a2">●</span> <span foreground="#b10bae">●</span>' 'Song'
+```
 
 A class takes Pango's span attributes (`foreground`, `background`, `weight`, `size`, `rise`, `line-height`,
 ...), with `-` for `_`. `line-height` makes a span's background taller along with its line, so it does
@@ -385,6 +394,7 @@ Flags for hints that otherwise take `-h TYPE:NAME:VALUE`:
 | `--progress N` | `value` |
 | `--title-end MARKUP` | `x-notifyd-title-end` (see Markup) |
 | `--body-end MARKUP` | `x-notifyd-body-end` (see Markup) |
+| `--image-caption MARKUP` | `x-notifyd-image-caption` (see Markup) |
 | `--desktop-entry NAME` | `desktop-entry` |
 | `--sound-name NAME`, `--sound-file PATH`, `--suppress-sound` | `sound-name`, `sound-file`, `suppress-sound` |
 | `--resident` | `resident`: stays open after an action |

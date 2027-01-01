@@ -9,6 +9,7 @@ the text, --dontQuitOnAction, --close). On top, flags for hints that otherwise n
   --progress N          value hint: a progress bar at N percent
   --title-end MARKUP    x-notifyd-title-end: drawn at the right of the title (notifyd only)
   --body-end MARKUP     x-notifyd-body-end: drawn at the right of the body's last line (notifyd only)
+  --image-caption MARKUP  x-notifyd-image-caption: drawn centered under the picture (notifyd only)
   --width, --height, --max-width, --max-height PX, --position ANCHOR|X,Y, --hide-parts LIST, --click-hide
                         the popup's size, place, left-out parts, and a left click that hides it (notifyd only)
   --keep-actions        x-notifyd-keep-actions: a replace that sends no actions keeps the old ones (notifyd only)
@@ -57,6 +58,7 @@ HINT_TYPES = {'int': 'i', 'double': 'd', 'string': 's', 'byte': 'y', 'boolean': 
 FLAG_HINTS = {
     'title_end': ('x-notifyd-title-end', 's'),
     'body_end': ('x-notifyd-body-end', 's'),
+    'image_caption': ('x-notifyd-image-caption', 's'),
     'width': ('x-notifyd-width', 'i'),
     'height': ('x-notifyd-height', 'i'),
     'max_width': ('x-notifyd-max-width', 'i'),
@@ -367,6 +369,8 @@ def build_parser(prog='notifyd send', standalone=False):
         help='Shown at the right end of the title: a rating, a count; notifyd only')
     arg(parser, '--body-end', default=None, metavar='MARKUP',
         help='Shown at the right end of the last line of the body: the time left; notifyd only')
+    arg(parser, '--image-caption', default=None, metavar='MARKUP',
+        help='Shown centered under the picture: its colors, a name; notifyd only')
     arg(parser, '--desktop-entry', default=None, metavar='NAME',
         help="The sender's .desktop file name, without .desktop: gives the icon, and rules match it")
     arg(parser, '--sound-name', default=None, metavar='NAME', help='A freedesktop sound name to play')

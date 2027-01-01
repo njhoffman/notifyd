@@ -17,6 +17,8 @@ TAG_HINTS = ('x-dunst-stack-tag', 'x-canonical-private-synchronous', 'synchronou
 TITLE_END_HINT = 'x-notifyd-title-end'
 # markup drawn at the right end of the body's last line (the time left), cut only past half the width
 BODY_END_HINT = 'x-notifyd-body-end'
+# markup drawn centered under the picture (its colors, a name), cut to the picture's width
+IMAGE_CAPTION_HINT = 'x-notifyd-image-caption'
 # the size, place and parts of one notification, and whether a left click hides it (rules.hint_settings)
 SIZE_HINTS = {'x-notifyd-width': 'width', 'x-notifyd-height': 'height', 'x-notifyd-max-width': 'max-width',
               'x-notifyd-max-height': 'max-height'}
@@ -137,6 +139,12 @@ class Notification:
         return value if isinstance(value, str) and value.strip() else ''
 
     @property
+    def image_caption(self):
+        """The x-notifyd-image-caption hint's markup, or '' when it is not set or blank."""
+        value = self.hints.get(IMAGE_CAPTION_HINT)
+        return value if isinstance(value, str) and value.strip() else ''
+
+    @property
     def stack(self):
         """Which stack of popups it goes in: the same position (anchor, x, y, margin, gap, follow, monitor) is the
         same stack; a rule's `position` starts another one."""
@@ -172,6 +180,7 @@ class Notification:
             'summary': self.summary,
             **({'title_end': self.title_end} if self.title_end else {}),
             **({'body_end': self.body_end} if self.body_end else {}),
+            **({'image_caption': self.image_caption} if self.image_caption else {}),
             'body': self.body,
             'urgency': self.urgency_name,
             'category': self.category,
