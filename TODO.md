@@ -166,6 +166,10 @@ Reviewed: 2026-12-31
 
 ## History and restoring
 
+- [ ] **A notification hidden by hand is shown again after a restart.** (p3) [bug] (added 2027-01-01) `ctl hide ID` puts
+      it in `hidden`, which the state file does not keep (only `hidden_apps` and `hidden_until`, `state.py:206`), so the
+      next daemon shows it. Keep which open ones are hidden, and until when, with them.
+
 - [x] **A notification restored from the history loses its buttons, progress bar and layout hints.** (p3) [feature] (added 2026-12-30) (done 2026-12-31 16:55) `ctl pop` and the center bring back text, picture and tag only
       `Manager.entry_hints` (`manager.py`) knows urgency, category, stack tag, the ends and the picture; the
       `value` hint and the `x-notifyd-*` size, place and wrap hints are not in `summary_dict`, so a restored
